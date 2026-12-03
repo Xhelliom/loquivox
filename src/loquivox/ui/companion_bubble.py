@@ -8,9 +8,10 @@ Colours are crossfaded by springs, never cut. The waves say the voice: their
 height follows the real audio level, rightwards when the user talks, leftwards
 (with a faint white glow) when the companion does, a barely-there sway on
 standby, flat and still when silent. While a reply is awaited (``thinking``) the
-water rests and a white arc circles inside the rim. Never takes focus. Drag it anywhere; the
-spot is remembered in settings.json. A click calls ``on_click``, a right click
-pops a menu of presence modes.
+water rests and a white arc circles inside the rim. Never takes focus, and only the
+drop (or the stowed tab) takes the pointer: the margin around lets clicks through.
+Drag it anywhere; the spot is remembered in settings.json. A click calls
+``on_click``, a right click pops a menu of presence modes.
 
 Stowing: drop it against the left or right edge (or throw it toward it: the
 release velocity is projected like a scroll's) and it flattens against the edge
@@ -73,6 +74,7 @@ DRAG_THRESHOLD = 4               # px of travel before a press becomes a drag
 SILENT_ALPHA = 0.6               # the grey water of the silent mode
 WATER = 0.55                     # share of the drop filled with water
 LOUD = 0.02                      # level above which the waves count as moving
+HOVER_SCALE = 1.04               # the drop under the pointer
 
 # state → water colour (r, g, b). Cost reads from colour, who talks from motion.
 _BLUE, _RED, _GREY = (0.353, 0.706, 0.941), (0.898, 0.282, 0.302), (0.55, 0.57, 0.60)
@@ -332,6 +334,34 @@ def _smooth(x: float) -> float:
     return x * x * (3 - 2 * x)
 
 
+def tab_length(unit: float, pulse: float = 0.0) -> float:
+    """The stowed tab's length, px; ``pulse`` 0..1 is its breathing."""
+    return max(14.0, DROP * unit * 0.55) * (1 + 0.25 * pulse)
+
+
+def input_region(w: int, drop: float, dock: float, edge: str) -> cairo.Region:
+    """Where the ``w`` px window takes the pointer: the drop (``drop`` px, hovered size
+    plus its 1 px rim) while it is drawn, the on-screen strip along the tab while that
+    is (``dock`` 0 → 1 = stowed against ``edge``). The rest of the window — shadow and
+    glow margin — lets every click through to what lies below."""
+    c = w / 2
+    rects = []
+    if dock < 0.8:                      # paint_window has faded the drop out by there
+        r = drop / 2 * HOVER_SCALE + 1
+        for y in range(w):              # a disc, one row at a time
+            dy = max(0.0, abs(y + 0.5 - c) - 0.5)
+            if dy < r:
+                half = math.sqrt(r * r - dy * dy)
+                x0, x1 = max(0, math.floor(c - half)), min(w, math.ceil(c + half))
+                rects.append(cairo.RectangleInt(x0, y, x1 - x0, 1))
+    if dock > 0.7:                      # the tab is showing
+        length = tab_length(drop / DROP, 1.0)    # at full breath: the target does not throb
+        y0, y1 = math.floor(c - length / 2), math.ceil(c + length / 2)
+        x = 0 if edge == "right" else w - TAB_HIT
+        rects.append(cairo.RectangleInt(x, y0, TAB_HIT, y1 - y0))
+    return cairo.Region(rects)
+
+
 def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 1.0,
                  dock: float = 0.0, edge: int = 1, edge_x: float = 0.0, pulse: float = 0.0,
                  draw: Callable = None) -> None:
@@ -362,7 +392,7 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
     tab = _smooth((s - 0.7) / 0.3)
     if tab > 0.002:
         thick = TAB_THICK + 2 * pulse
-        length = max(14.0, DROP * unit * 0.55) * (1 + 0.25 * pulse)
+        length = tab_length(unit, pulse)
         x = (TAB_HIT if edge > 0 else w - TAB_HIT) - thick    # centred on the screen edge: the outer half is offscreen
         y = (w - length) / 2
         rad = thick
@@ -457,6 +487,7 @@ class CompanionBubble(Gtk.Window):
         self._reveal_id = 0      # hover-to-reveal timer
         self._breath = 0.0
         self._applied = None
+        self._hit = None         # what the current input region was built from
         self._press = None       # (x, y, pos) while the left button is down
         self._drag = Drag()
         self._hover = False
@@ -647,11 +678,22 @@ class CompanionBubble(Gtk.Window):
             self.resize(w, w)
 
     def _sync_geometry(self) -> None:
-        """Re-apply the margins when the window size or the stowing spring moved."""
+        """Re-apply the margins and the input region when the window size or the stowing
+        spring moved."""
         self._fit_window()
+        self._sync_input()
         key = (self._w, round(self._sp["dock"].value, 3), self._pos)
         if key != self._applied:
             self._apply_position()
+
+    def _sync_input(self) -> None:
+        """The input region follows the drop's size and the stowing (see ``input_region``)."""
+        d = self._sp["dock"].value
+        key = (self._w, round(self._sp["size"].value), d < 0.8, d > 0.7, self._edge)
+        if key != self._hit:
+            self._hit = key
+            self.input_shape_combine_region(
+                input_region(self._w, self._sp["size"].value, d, self._edge))
 
     def _margin_right(self, screen_w: int) -> int:
         """Where the window really is: ``_pos`` blended toward the stowed margin by the spring."""
@@ -677,7 +719,7 @@ class CompanionBubble(Gtk.Window):
     def _rest_scale(self) -> None:
         """Press 0.95, hover 1.04, else 1; every change restarts from the shown value."""
         sc = self._sp["scale"]
-        sc.target = 0.95 if self._press is not None else 1.04 if self._hover else 1.0
+        sc.target = 0.95 if self._press is not None else HOVER_SCALE if self._hover else 1.0
         sc.response, sc.damping = (0.4, 1.0) if self._press is None else (0.25, 0.8)
         self._kick()
 
