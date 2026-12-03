@@ -21,6 +21,9 @@ from outside the tree. A plugin is a module in this package plus a line in
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import importlib
 import json
 import queue
@@ -788,7 +791,11 @@ if __name__ == "__main__":
         # A source is never routed to, and never offered to the model.
         assert desks.get("src") is None
         assert "src" not in [t["name"] for t in desks.realtime_tools]
-        assert seen.wait(2), "the source's watch never ran"
+        for _ in range(200):     # ``seen`` is shared with the Desks opened above
+            if desks.ready():
+                break
+            time.sleep(0.01)
+        assert seen.is_set() and desks.ready(), "the source's watch never ran"
         found = desks.take()
         assert found is not None and "ping" in found[1]["content"]
         desks.close()

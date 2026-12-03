@@ -17,6 +17,9 @@ Reads ``config.CFG`` through the module so settings changes apply live
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 from typing import Optional
 
 import loquivox.config as config_module
@@ -227,4 +230,4 @@ if __name__ == "__main__":
         assert got == want, (over, got, want)
     config_module.CFG = live
     print(f"✓ current_label OK on {len(cases)} cases — "
-          f"live config → {PostProcessor.current_label()!r}")
+          f"default config → {PostProcessor.current_label()!r}")

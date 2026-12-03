@@ -26,6 +26,9 @@ Model and feature extraction: Smart Turn v3 by Daily/Pipecat, BSD 2-Clause
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import json
 import threading
 import urllib.request
