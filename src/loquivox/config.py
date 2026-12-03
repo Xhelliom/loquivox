@@ -512,7 +512,7 @@ class Config:
     COMPANION_LIVE_BACKEND_MODEL: str = ""
     COMPANION_LIVE_WEB_SEARCH: str = ""
     COMPANION_INSTRUCTIONS: str = ""
-    #: Look of the bubble: "goutte" (the drop), "plasma", "radar" or "reacteur".
+    #: Look of the bubble: "goutte" (the drop), "plasma", "radar", "reacteur" or "signal".
     COMPANION_BUBBLE_STYLE: str = "goutte"
     #: Leave the keyboard to the user during a conversation: no exclusive grab,
     #: so typing and shortcuts keep working in other apps. Every key then also
@@ -995,7 +995,7 @@ def _build_config() -> Config:
         overrides["COMPANION_CLICK_MODE"] = str(companion["click_mode"]).strip().lower()
     if str(companion.get("wake_word", "")).strip():
         overrides["COMPANION_WAKE_WORD"] = str(companion["wake_word"]).strip()
-    if companion.get("bubble_style") in ("goutte", "plasma", "radar", "reacteur"):
+    if companion.get("bubble_style") in ("goutte", "plasma", "radar", "reacteur", "signal"):
         overrides["COMPANION_BUBBLE_STYLE"] = companion["bubble_style"]
     if str(companion.get("live_voice", "")).strip():
         overrides["COMPANION_LIVE_VOICE"] = str(companion["live_voice"]).strip().lower()
