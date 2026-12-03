@@ -366,16 +366,16 @@ assert shapes_set[0].contains_point(13, c) and not shapes_set[0].contains_point(
 assert cb.CompanionBubble._margin_right(stowed_live, 1920) == cb.docked_margin("right", cb.SIZE, 1920, 14)
 st._style = None
 
-# Apply repaints the live bubble even when it has no timer (silent)
+# Appearance repaints the live bubble even when it has no timer (silent)
 from loquivox.handlers import companion as comp
 kicked = []
 class _Bubble:
-    def _kick(self): kicked.append(1)
+    def restyle(self): kicked.append(1)
 comp._companion = comp.Companion.__new__(comp.Companion)
 comp._companion.bubble = _Bubble()
 comp.restyle()
 assert kicked, "restyle() must repaint the bubble"
 src = (Path(__file__).parent.parent / "src/loquivox/ui/settings_dialog.py").read_text()
-assert "companion.restyle()" in src.split("def _on_apply_companion")[1].split("def ")[0]
+assert "companion.restyle()" in src.split("def _on_bubble_style_changed")[1].split("def ")[0]
 
 print("✓ companion bubble styles OK")

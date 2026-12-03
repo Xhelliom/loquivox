@@ -485,17 +485,17 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Sa veille ne redessine pas à la cadence de la goutte
   - [x] Un rendu de tous les états est publié en livrable
 
-### Lot — Lot 38 — Aperçu de la bulle dans Apparence (planned, one at a time)
+### Lot — Lot 38 — Aperçu de la bulle dans Apparence (launched, one at a time)
 
-- **Réglages › Apparence : choisir le thème de la bulle avec son aperçu animé** — ready
+- **Réglages › Apparence : choisir le thème de la bulle avec son aperçu animé** — done
   - after: Bulle : ajouter le thème « Regard »
 
   Demande de l’opérateur (03/12) : l’apparence de la transcription a son aperçu dans Réglages › Apparence, mais le style de la bulle du compagnon est ailleurs (Compagnon) et sans aperçu. Déplacer le choix du thème de bulle dans Apparence, avec un aperçu animé dessiné par le vrai code de la bulle (companion_bubble_styles / companion_bubble), comme l’aperçu existant de src/loquivox/ui/settings_dialog.py (_build_appearance_page, _tick_preview) : tous les thèmes, les états qui défilent (veille, réflexion, écoute, parole, silence) avec leur nom, et la forme rangée. Même règle d’écriture que le reste de la page Apparence (immédiate, la page le dit) : la bulle à l’écran suit. Aucun libellé en double dans la fenêtre ; mettre à jour tests/test_settings_layout.py, locale_fr.py et CLAUDE.md (le réglage du thème quitte l’onglet Compagnon ; y laisser au plus une phrase qui renvoie vers Apparence). Le minuteur de l’aperçu s’arrête quand la page ou la fenêtre est fermée.
 
-  - [ ] Le thème de la bulle se choisit dans Apparence et nulle part ailleurs
-  - [ ] L’aperçu animé montre le thème choisi dans tous ses états et rangé
-  - [ ] Choisir un thème change la bulle à l’écran sans redémarrage
-  - [ ] tests/test_settings_layout.py et tests/test_i18n.py passent
+  - [x] Le thème de la bulle se choisit dans Apparence et nulle part ailleurs
+  - [x] L’aperçu animé montre le thème choisi dans tous ses états et rangé
+  - [x] Choisir un thème change la bulle à l’écran sans redémarrage
+  - [x] tests/test_settings_layout.py et tests/test_i18n.py passent
 
 ### Not in a lot
 

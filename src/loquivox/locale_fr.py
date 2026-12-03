@@ -404,6 +404,22 @@ CATALOG = {
         "0 = jamais · effectif au prochain lancement",
     "Idle (min)":
         "Inactivité (min)",
+    "Standby":
+        "Veille",
+    "Session open":
+        "Session ouverte",
+    "Thinking":
+        "Réflexion",
+    "Speaking":
+        "Parole",
+    "Stowed":
+        "Rangée",
+    "Companion bubble":
+        "Bulle du compagnon",
+    "Applies immediately, to the preview below and to the bubble on screen. On the right, the bubble stowed against the screen edge.":
+        "S'applique immédiatement, à l'aperçu ci-dessous et à la bulle à l'écran. À droite, la bulle rangée contre le bord de l'écran.",
+    "The bubble's theme is chosen in <b>Appearance</b>.":
+        "Le thème de la bulle se choisit dans <b>Apparence</b>.",
     "Bubble style":
         "Style de la bulle",
     "Bubble size (px)":
