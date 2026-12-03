@@ -236,7 +236,6 @@ class ModeHandler:
     @staticmethod
     def _handle_dictation(text: str) -> None:
         """Handle dictation mode: transcribe and type."""
-        HistoryManager.add_answer(f"[Dictation] {text}")
         # Recorded, not shown: dictation's answer is the text landing at the
         # cursor. Opening a window for it would put something in front of what
         # the user is typing into — see ChatManager.add_message.
@@ -267,7 +266,6 @@ class ModeHandler:
 
         HistoryManager.add_message("user", history_user)
         HistoryManager.add_message("assistant", response)
-        HistoryManager.add_answer(response)
 
         if chat_user_text is not None:
             ChatManager.add_message("user", chat_user_text)
@@ -1174,7 +1172,6 @@ class ModeHandler:
         if typed:
             ClipboardService.type_text(text)
         get_clipboard().copy(text)
-        HistoryManager.add_answer(text)
         # Not added to the overlay: it is already there, as the result block
         # the user just accepted.
         print("📋 Talk mode: text typed and copied" if typed

@@ -998,9 +998,8 @@ form, and there is a self-check for it.
 
 `set_talk(True)` also calls `ChatManager.clear()`: a session opens on an empty
 bubble, because reading the previous conversation's turns as this one's is the
-whole confusion. It clears what is on screen only — `answer_history` and the
-models' own histories belong to `HistoryManager`, which now routes its own
-reset through the same `clear()`.
+whole confusion. It clears what is on screen only — the models' own histories
+belong to `HistoryManager`.
 
 The end-of-session review lives in the bubble:
 `ChatManager.set_result()` adds a message with `role="result"`, which `role`
