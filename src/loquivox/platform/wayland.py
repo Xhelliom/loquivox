@@ -6,6 +6,9 @@ Compositor-specific: niri msg (optional, for terminal detection)
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import json
 import os
 import subprocess

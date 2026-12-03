@@ -20,6 +20,9 @@ card — and nothing in the conversation core mentions it by name.
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import re
 import time
 from typing import Any, Dict

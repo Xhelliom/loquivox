@@ -24,6 +24,9 @@ its own thread, so it may block (and call ``release``).
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import threading
 import time
 from typing import Callable, Optional
@@ -267,6 +270,8 @@ class Presence:
 
 if __name__ == "__main__":
     import runpy
+    import sys
     from pathlib import Path
-    runpy.run_path(str(Path(__file__).resolve().parents[3] / "tests" / "test_presence.py"),
-                   run_name="__main__")
+    tests = Path(__file__).resolve().parents[3] / "tests"
+    sys.path.insert(0, str(tests))   # for its ``import _hermetic``
+    runpy.run_path(str(tests / "test_presence.py"), run_name="__main__")

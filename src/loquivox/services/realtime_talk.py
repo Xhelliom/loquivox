@@ -19,6 +19,9 @@ a barge-in only has to empty that queue.
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import asyncio
 import base64
 import math

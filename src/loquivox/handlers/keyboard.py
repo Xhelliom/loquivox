@@ -7,6 +7,9 @@ user to be in the 'input' group.
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import logging
 import selectors
 from contextlib import contextmanager

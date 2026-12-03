@@ -13,6 +13,9 @@ never steals desktop space). On X11: a keep-above POPUP moved to the top edge.
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 from typing import List, Tuple
 
 import cairo

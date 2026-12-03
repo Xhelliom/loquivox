@@ -15,6 +15,9 @@ Animation notes:
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import math
 import queue
 from typing import List, Optional, Tuple
@@ -957,8 +960,7 @@ class GtkOverlay(Gtk.Window):
 
 if __name__ == "__main__":
     # Self-check for the pure hints logic (no window / audio device needed).
-    # Reads the live bindings, so it asserts on shape, not on specific keys —
-    # 'refine' is unbound by default but may be bound in the user's config.toml.
+    # Asserts on shape, not on specific keys.
     recording = GtkOverlay.hint_items(transcribing=False, paused=False)
     actions = [action for _keys, action in recording]
     assert "pause" in actions, recording
