@@ -39,9 +39,10 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional, Sequence, Tuple
+from typing import Callable, Mapping, Optional, Sequence, Tuple
 
 import cairo
 
@@ -119,15 +120,18 @@ def wave_dir(state: str) -> int:
 
 
 def tick_interval(state: str, *, moving: bool, loud: bool, anim: bool, visible: bool,
-                  docked: bool = False) -> int:
+                  docked: bool = False, rates: Optional[Mapping[str, int]] = None) -> int:
     """Render timer period in ms; 0 = no timer. ``moving``: a spring is still travelling.
-    ``docked``: stowed, where only a session's breathing tab is worth a timer."""
+    ``docked``: stowed, where only a session's breathing tab is worth a timer.
+    ``rates``: a style's own periods per state, which then override the level too."""
     if not visible or not anim:
         return 0
     if moving:
         return 16
     if docked:
         return 33 if state in ("cloud", "listening", "thinking", "speaking") else 0
+    if rates and state in rates:
+        return rates[state]
     if loud or state in ("listening", "thinking", "speaking"):
         return 16
     return 0 if state == "silent" else 66
@@ -299,9 +303,15 @@ def rest_margin(edge: str, w: int, screen_w: int) -> int:
     return 0 if edge == "right" else screen_w - w
 
 
-def docked_margin(edge: str, w: int, screen_w: int) -> int:
-    """margin-right once stowed: only ``TAB_HIT`` px of the window stay on screen."""
-    return -(w - TAB_HIT) if edge == "right" else screen_w - TAB_HIT
+def shown_px(reach: float, w: int) -> int:
+    """``TAB_HIT``, or what a style's tab ``reach``es at the default size, scaled to a ``w``
+    px window: the px left on screen when stowed (``Theme.reach``), or clickable (``Theme.hit``)."""
+    return max(TAB_HIT, round(reach * w / SIZE))
+
+
+def docked_margin(edge: str, w: int, screen_w: int, shown: int = TAB_HIT) -> int:
+    """margin-right once stowed: only ``shown`` px of the window stay on screen."""
+    return -(w - shown) if edge == "right" else screen_w - shown
 
 
 def release_edge(pos: Tuple[int, int], vx: float, drop: int, screen_w: int) -> Optional[str]:
@@ -339,11 +349,15 @@ def tab_length(unit: float, pulse: float = 0.0) -> float:
     return max(14.0, DROP * unit * 0.55) * (1 + 0.25 * pulse)
 
 
-def input_region(w: int, drop: float, dock: float, edge: str) -> cairo.Region:
+def input_region(w: int, drop: float, dock: float, edge: str,
+                 tab_len: Optional[float] = None, shown: int = TAB_HIT,
+                 hit: int = TAB_HIT) -> cairo.Region:
     """Where the ``w`` px window takes the pointer: the drop (``drop`` px, hovered size
     plus its 1 px rim) while it is drawn, the on-screen strip along the tab while that
     is (``dock`` 0 → 1 = stowed against ``edge``). The rest of the window — shadow and
-    glow margin — lets every click through to what lies below."""
+    glow margin — lets every click through to what lies below. ``tab_len``: the length
+    of a style's own tab (default: the pill's); ``shown``: what the stowed window leaves
+    on screen, of which the ``hit`` px along the edge take the click."""
     c = w / 2
     rects = []
     if dock < 0.8:                      # paint_window has faded the drop out by there
@@ -355,20 +369,22 @@ def input_region(w: int, drop: float, dock: float, edge: str) -> cairo.Region:
                 x0, x1 = max(0, math.floor(c - half)), min(w, math.ceil(c + half))
                 rects.append(cairo.RectangleInt(x0, y, x1 - x0, 1))
     if dock > 0.7:                      # the tab is showing
-        length = tab_length(drop / DROP, 1.0)    # at full breath: the target does not throb
+        length = tab_len or tab_length(drop / DROP, 1.0)    # at full breath: the target does not throb
         y0, y1 = math.floor(c - length / 2), math.ceil(c + length / 2)
-        x = 0 if edge == "right" else w - TAB_HIT
-        rects.append(cairo.RectangleInt(x, y0, TAB_HIT, y1 - y0))
+        x = shown - hit if edge == "right" else w - shown
+        rects.append(cairo.RectangleInt(x, y0, hit, y1 - y0))
     return cairo.Region(rects)
 
 
 def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 1.0,
                  dock: float = 0.0, edge: int = 1, edge_x: float = 0.0, pulse: float = 0.0,
-                 draw: Callable = None) -> None:
+                 draw: Callable = None, tab: Callable = None, shown: int = TAB_HIT) -> None:
     """The whole window: the drop (``draw``, in its SIZE box, scaled by ``unit`` and
     centred in ``w``), squashed against the screen edge as ``dock`` goes 0 → 1 (``edge``:
     +1 right, -1 left; ``edge_x`` = where the screen edge falls in window coordinates),
-    then the tab that stays on screen. Everything fades by springs' values, never cut."""
+    then the tab that stays on screen: a style's ``tab(cr, look, unit)``, drawn with the
+    origin on the screen edge (``shown`` px of the window in from it) and -x into the
+    screen, else the pill. Everything fades by springs' values, never cut."""
     draw = draw or paint
     cr.set_operator(cairo.OPERATOR_SOURCE)
     cr.set_source_rgba(0, 0, 0, 0)
@@ -389,8 +405,17 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
         cr.translate(-SIZE / 2, -SIZE / 2)
         draw(cr, Look(**{**look.__dict__, "opacity": look.opacity * fade}))
         cr.restore()
-    tab = _smooth((s - 0.7) / 0.3)
-    if tab > 0.002:
+    tabbed = _smooth((s - 0.7) / 0.3)
+    if tabbed > 0.002 and tab:
+        cr.save()
+        cr.translate(shown if edge > 0 else w - shown, w / 2)
+        cr.scale(edge, 1)
+        cr.push_group()
+        tab(cr, look, unit)
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(tabbed)
+        cr.restore()
+    elif tabbed > 0.002:
         thick = TAB_THICK + 2 * pulse
         length = tab_length(unit, pulse)
         x = (TAB_HIT if edge > 0 else w - TAB_HIT) - thick    # centred on the screen edge: the outer half is offscreen
@@ -401,11 +426,17 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
                            (x + rad, y + length - rad, 90), (x + rad, y + rad, 180)):
             cr.arc(cx, cy, rad, math.radians(a0), math.radians(a0 + 90))
         cr.close_path()
-        cr.set_source_rgba(*look.rgb, (0.7 + 0.3 * pulse) * look.alpha * tab)
+        cr.set_source_rgba(*look.rgb, (0.7 + 0.3 * pulse) * look.alpha * tabbed)
         cr.fill_preserve()
-        cr.set_source_rgba(1, 1, 1, 0.25 * tab)
+        cr.set_source_rgba(1, 1, 1, 0.25 * tabbed)
         cr.set_line_width(1)
         cr.stroke()
+
+
+def _theme():
+    """The chosen style's ``Theme``; imported here because the styles import this module."""
+    from loquivox.ui.companion_bubble_styles import current_theme
+    return current_theme()
 
 
 class Drag:
@@ -498,6 +529,7 @@ class CompanionBubble(Gtk.Window):
         self._vel = (0.0, 0.0)   # pointer velocity while dragging, px/s
         self._last_move = 0.0
         self._timer = self._timer_ms = 0
+        self._fading = 0.0       # monotonic s until which a style's state crossfade runs
 
         r, g, b = STATES["idle"]
         self._sp = dict(
@@ -565,6 +597,7 @@ class CompanionBubble(Gtk.Window):
         """Thread-safe. Unknown names are ignored."""
         if state in STATES and state != self._state:
             self._state = state
+            self._fading = time.monotonic() + _theme().fade
             self._recolor()
             self._kick()
 
@@ -574,7 +607,12 @@ class CompanionBubble(Gtk.Window):
         loud = self._level > LOUD
         if loud != self._loud:
             self._loud = loud
-            GLib.idle_add(self._kick)
+            if not self._deaf():
+                GLib.idle_add(self._kick)
+
+    def _deaf(self) -> bool:
+        """A style with its own standby cadence does not show the room's noise there."""
+        return self._state == "idle" and "idle" in _theme().rates
 
     @run_on_main_thread
     def pulse(self) -> None:
@@ -602,7 +640,7 @@ class CompanionBubble(Gtk.Window):
 
     # ----------------------------------------------------------------- timer
     def _moving(self) -> bool:
-        return not all(s.rest for s in self._sp.values())
+        return time.monotonic() < self._fading or not all(s.rest for s in self._sp.values())
 
     def _kick(self) -> bool:
         """Re-evaluate the render timer (and paint once: the last frame of a stopped animation)."""
@@ -611,8 +649,7 @@ class CompanionBubble(Gtk.Window):
                 s.jump()
             self._sp["calm"].value = 0.0
         self._sync_geometry()
-        want = tick_interval(self._state, moving=self._moving(), loud=self._loud,
-                             anim=self._anim(), visible=self.get_mapped(), docked=self._docked)
+        want = self._interval()
         if want != self._timer_ms:
             self._stop_timer()
             if want:
@@ -620,6 +657,10 @@ class CompanionBubble(Gtk.Window):
                 self._timer, self._timer_ms = GLib.timeout_add(want, self._tick), want
         self.area.queue_draw()
         return False
+
+    def _interval(self) -> int:
+        return tick_interval(self._state, moving=self._moving(), loud=self._loud, anim=self._anim(),
+                             visible=self.get_mapped(), docked=self._docked, rates=_theme().rates)
 
     def _stop_timer(self) -> None:
         if self._timer:
@@ -639,7 +680,7 @@ class CompanionBubble(Gtk.Window):
         dt = min(0.05, (now - self._last) / 1e6)
         self._last = now
         sp = self._sp
-        sp["level"].target = self._level
+        sp["level"].target = 0.0 if self._deaf() else self._level
         # the stretch eases back once the pointer stops
         if self._drag.dragging and now / 1e6 - self._last_move > 0.08:
             sp["stretch"].target = 0.0
@@ -652,8 +693,7 @@ class CompanionBubble(Gtk.Window):
         self._phase[0] -= d * dt * 5.0 * speed
         self._phase[1] -= d * dt * 3.1 * speed
         self._phase = [p % (2 * math.pi) for p in self._phase]
-        want = tick_interval(self._state, moving=self._moving(), loud=self._loud,
-                             anim=self._anim(), visible=self.get_mapped(), docked=self._docked)
+        want = self._interval()
         self.area.queue_draw()
         if want != self._timer_ms:
             self._timer = 0          # returning False below removes this source
@@ -682,30 +722,35 @@ class CompanionBubble(Gtk.Window):
         spring moved."""
         self._fit_window()
         self._sync_input()
-        key = (self._w, round(self._sp["dock"].value, 3), self._pos)
-        if key != self._applied:
+        if CompanionBubble._geometry(self) != self._applied:
             self._apply_position()
 
     def _sync_input(self) -> None:
         """The input region follows the drop's size and the stowing (see ``input_region``)."""
-        d = self._sp["dock"].value
-        key = (self._w, round(self._sp["size"].value), d < 0.8, d > 0.7, self._edge)
+        d, drop = self._sp["dock"].value, self._sp["size"].value
+        theme = _theme()
+        own, shown, hit = theme.tab_len, shown_px(theme.reach, self._w), shown_px(theme.hit, self._w)
+        tab_len = own(drop / DROP) if own else None
+        key = (self._w, round(drop), d < 0.8, d > 0.7, self._edge, own, shown, hit)
         if key != self._hit:
             self._hit = key
-            self.input_shape_combine_region(
-                input_region(self._w, self._sp["size"].value, d, self._edge))
+            self.input_shape_combine_region(input_region(self._w, drop, d, self._edge, tab_len, shown, hit))
+
+    def _geometry(self) -> tuple:
+        """What the applied margins depend on."""
+        return (self._w, round(self._sp["dock"].value, 3), self._pos, shown_px(_theme().reach, self._w))
 
     def _margin_right(self, screen_w: int) -> int:
         """Where the window really is: ``_pos`` blended toward the stowed margin by the spring."""
         d = self._sp["dock"].value
         if d <= 0.0005:
             return self._pos[0]
-        goal = docked_margin(self._edge, self._w, screen_w)
+        goal = docked_margin(self._edge, self._w, screen_w, shown_px(_theme().reach, self._w))
         return round(self._pos[0] + (goal - self._pos[0]) * d)
 
     def _apply_position(self) -> None:
         self._pos = clamp(self._pos, self._screen_size(), self._w)
-        self._applied = (self._w, round(self._sp["dock"].value, 3), self._pos)
+        self._applied = CompanionBubble._geometry(self)
         mr, mt = self._margin_right(self._screen_size()[0]), self._pos[1]
         if self._wl:
             GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, mr)
@@ -908,7 +953,8 @@ class CompanionBubble(Gtk.Window):
             thinking=max(0.0, min(1.0, sp["think"].value)), state=self._state)
 
     def _on_draw(self, _w, cr: cairo.Context) -> bool:
-        from loquivox.ui.companion_bubble_styles import draw_current
+        from loquivox.ui.companion_bubble_styles import current_tab, draw_current
+        snap = not self._anim()
         sp, sw = self._sp, self._screen_size()[0]
         e = 1 if self._edge == "right" else -1
         live = self._state in ("cloud", "listening", "thinking", "speaking")
@@ -917,7 +963,8 @@ class CompanionBubble(Gtk.Window):
         edge_x = self._w + self._margin_right(sw) if e > 0 else self._w + self._margin_right(sw) - sw
         paint_window(cr, self.look(), w=self._w, unit=max(0.1, sp["size"].value / DROP),
                      dock=sp["dock"].value, edge=e, edge_x=edge_x, pulse=pulse,
-                     draw=draw_current)    # the shipped drop unless another style is chosen
+                     draw=lambda c, look: draw_current(c, look, snap),   # the shipped drop unless
+                     tab=current_tab(snap), shown=shown_px(_theme().reach, self._w))  # another is chosen
         return True
 
 
@@ -928,9 +975,9 @@ if __name__ == "__main__":
     import sys
     ap = argparse.ArgumentParser(description="Companion bubble demo (the only life it has outside the app)")
     ap.add_argument("--demo", action="store_true")
-    ap.add_argument("--style", help="goutte (default), plasma, radar, reacteur")
+    ap.add_argument("--style", help="goutte (default), orbe, plasma, radar, reacteur, regard, signal")
     ap.add_argument("--state", help="pin one state instead of cycling (e.g. idle, to measure CPU)")
-    ap.add_argument("--gallery", action="store_true", help="the four styles side by side")
+    ap.add_argument("--gallery", action="store_true", help="all the styles side by side")
     ap.add_argument("--frames", metavar="DIR", help="render PNG frames of every style and exit")
     args = ap.parse_args()
     # `-m` runs this file as __main__: share it, or the styles would import a second copy.

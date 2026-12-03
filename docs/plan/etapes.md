@@ -460,17 +460,54 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] L’auto-test de gemini_live.py passe avec la config de la machine comme avec un HOME vide
   - [x] Les autres auto-tests de modules sont vérifiés, résultat dit
 
+### Lot — Lot 37 — Thèmes de bulle : Signal, Orbe, Regard (launched, one at a time)
+
+- **Bulle : ajouter le thème « Regard »** — done
+  - after: Bulle : ajouter le thème « Orbe »
+
+  Porter la direction C (Regard) comme thème de bulle. Le rapport signale qu’un visage tout rouge a l’air fâché : porter le coût cloud par un anneau comme Signal. Son onglet demande 14 px visibles au lieu de 10 (docked_margin, zone cliquable). Maquettes validées par l’opérateur (03/12) : livrables de la carte 64ae9f1b-09b7-4b82-b47e-059bd3c8ff26 — lire 2026-12-03-bulle-compagnon-design.md et maquettes_bulle.py.txt (GET http://127.0.0.1:8788/api/cards/64ae9f1b-09b7-4b82-b47e-059bd3c8ff26/deliverables/<nom>) ; les fonctions paint y sont réutilisables. Fichiers : src/loquivox/ui/companion_bubble_styles.py, companion_bubble.py, settings_dialog.py, locale_fr.py. Le style s’ajoute au choix existant dans Réglages › Compagnon ; goutte reste le défaut et aucun style existant n’est retiré. L’état thinking (lot 35) et la zone cliquable (input_region) doivent suivre.
+
+  - [x] Regard est choisissable dans Réglages et rend tous les états, rangée comprise
+  - [x] En session cloud le coût reste lisible sans visage entièrement rouge
+  - [x] Un rendu de tous les états est publié en livrable
+- **Bulle : ajouter le thème « Orbe »** — done
+  - after: Bulle : ajouter le thème « Signal »
+
+  Porter la direction A (Orbe) comme thème de bulle, avec son onglet. Maquettes validées par l’opérateur (03/12) : livrables de la carte 64ae9f1b-09b7-4b82-b47e-059bd3c8ff26 — lire 2026-12-03-bulle-compagnon-design.md et maquettes_bulle.py.txt (GET http://127.0.0.1:8788/api/cards/64ae9f1b-09b7-4b82-b47e-059bd3c8ff26/deliverables/<nom>) ; les fonctions paint y sont réutilisables. Fichiers : src/loquivox/ui/companion_bubble_styles.py, companion_bubble.py, settings_dialog.py, locale_fr.py. Le style s’ajoute au choix existant dans Réglages › Compagnon ; goutte reste le défaut et aucun style existant n’est retiré. L’état thinking (lot 35) et la zone cliquable (input_region) doivent suivre.
+
+  - [x] Orbe est choisissable dans Réglages et rend tous les états, rangée comprise, comme la maquette
+  - [x] Un rendu de tous les états est publié en livrable, coût de dessin mesuré
+- **Bulle : ajouter le thème « Signal »** — done
+
+  Porter la direction B (signal et signal_tab du script) comme thème de bulle. Prévoir pour les thèmes suivants ce que le rapport signale : un onglet rangé propre à chaque style (crochet dans paint_window), les fondus par état, une cadence de veille par style. Maquettes validées par l’opérateur (03/12) : livrables de la carte 64ae9f1b-09b7-4b82-b47e-059bd3c8ff26 — lire 2026-12-03-bulle-compagnon-design.md et maquettes_bulle.py.txt (GET http://127.0.0.1:8788/api/cards/64ae9f1b-09b7-4b82-b47e-059bd3c8ff26/deliverables/<nom>) ; les fonctions paint y sont réutilisables. Fichiers : src/loquivox/ui/companion_bubble_styles.py, companion_bubble.py, settings_dialog.py, locale_fr.py. Le style s’ajoute au choix existant dans Réglages › Compagnon ; goutte reste le défaut et aucun style existant n’est retiré. L’état thinking (lot 35) et la zone cliquable (input_region) doivent suivre.
+
+  - [x] Signal est choisissable dans Réglages et rend tous les états, rangée comprise, comme la maquette
+  - [x] Sa veille ne redessine pas à la cadence de la goutte
+  - [x] Un rendu de tous les états est publié en livrable
+
+### Lot — Lot 38 — Aperçu de la bulle dans Apparence (planned, one at a time)
+
+- **Réglages › Apparence : choisir le thème de la bulle avec son aperçu animé** — ready
+  - after: Bulle : ajouter le thème « Regard »
+
+  Demande de l’opérateur (03/12) : l’apparence de la transcription a son aperçu dans Réglages › Apparence, mais le style de la bulle du compagnon est ailleurs (Compagnon) et sans aperçu. Déplacer le choix du thème de bulle dans Apparence, avec un aperçu animé dessiné par le vrai code de la bulle (companion_bubble_styles / companion_bubble), comme l’aperçu existant de src/loquivox/ui/settings_dialog.py (_build_appearance_page, _tick_preview) : tous les thèmes, les états qui défilent (veille, réflexion, écoute, parole, silence) avec leur nom, et la forme rangée. Même règle d’écriture que le reste de la page Apparence (immédiate, la page le dit) : la bulle à l’écran suit. Aucun libellé en double dans la fenêtre ; mettre à jour tests/test_settings_layout.py, locale_fr.py et CLAUDE.md (le réglage du thème quitte l’onglet Compagnon ; y laisser au plus une phrase qui renvoie vers Apparence). Le minuteur de l’aperçu s’arrête quand la page ou la fenêtre est fermée.
+
+  - [ ] Le thème de la bulle se choisit dans Apparence et nulle part ailleurs
+  - [ ] L’aperçu animé montre le thème choisi dans tous ses états et rangé
+  - [ ] Choisir un thème change la bulle à l’écran sans redémarrage
+  - [ ] tests/test_settings_layout.py et tests/test_i18n.py passent
+
 ### Not in a lot
 
-- **Bulle du compagnon : proposer un nouveau design (maquettes à choisir)** — review
+- **Bulle du compagnon : proposer un nouveau design (maquettes à choisir)** — done
 
   Demande de l’opérateur (voix, 03/12) : revoir et améliorer le design de la petite bulle Loquivox (le compagnon : src/loquivox/ui/companion_bubble.py et companion_bubble_styles.py). Étape de proposition seulement : ne pas modifier le code.
   Partir de l’existant : rendre les styles et les états actuels (veille, réflexion, écoute, parole, silence ; rangée sur un bord) et dire ce qui fait faible. Puis proposer 3 directions nettement différentes, chacune montrée dans tous ses états, avec le mouvement (GIF ou WebP animé), sur fond clair et sombre, à taille réelle et agrandie. Rester faisable avec la techno actuelle de la bulle ; dire le coût et le risque compositeur de chacune. Finir par une recommandation. Publier chaque rendu comme livrable de la carte.
 
-  - [ ] L’existant et ses défauts sont montrés en images
-  - [ ] Trois directions, chacune dans tous les états, animées, publiées comme livrables
-  - [ ] Une recommandation avec le coût d’implémentation
-  - [ ] Aucun fichier de src modifié
+  - [x] L’existant et ses défauts sont montrés en images
+  - [x] Trois directions, chacune dans tous les états, animées, publiées comme livrables
+  - [x] Une recommandation avec le coût d’implémentation
+  - [x] Aucun fichier de src modifié
 - **Live : calibrer le filtre anti-écho quand le son sort, pas à la réception** — backlog
 
   Sous le moteur Live, `EchoGate` lance sa calibration (600 ms) dès que `_quiet()` passe à faux, c'est-à-dire à la RÉCEPTION de la première trame audible (`LiveTalk._mic_chunks`). Depuis la PR #43, le tampon anti-gigue (`PREBUFFER` = 200 ms) ne joue cette trame qu'environ 200 ms plus tard. La fenêtre mesure donc en partie autre chose que l'écho : la fin de phrase de l'utilisateur, un bruit.

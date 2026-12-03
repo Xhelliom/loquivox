@@ -1,5 +1,5 @@
 """
-Mock-ups for the companion's bubble: three sci-fi looks beside the shipped drop.
+The companion's other looks beside the shipped drop: three sci-fi mock-ups, ``signal``, ``orbe`` and ``regard``.
 
 Same frame as the bubble (``SIZE`` window, ``DROP`` body, the same ``Look`` fed
 by the same springs), so a style is a drop-in for ``paint``. The shipped look,
@@ -7,7 +7,7 @@ by the same springs), so a style is a drop-in for ``paint``. The shipped look,
 
     LOQUIVOX_BUBBLE_STYLE=reacteur loquivox
     python -m loquivox.ui.companion_bubble --demo --style radar [--state idle]
-    python -m loquivox.ui.companion_bubble --gallery   # the four side by side (goutte included)
+    python -m loquivox.ui.companion_bubble --gallery   # all side by side (goutte included)
     python -m loquivox.ui.companion_bubble --frames DIR  # PNG frames for the GIFs
 
 Every state reads from motion as well as colour: standby turns and breathes
@@ -16,13 +16,26 @@ speaking turns the other and pushes out, thinking adds the drop's circling arc,
 silent is still (``look.amp`` = 0
 freezes every clock here). Spin rates integrate (``Rig``) so a change of state
 never makes a ring jump.
+
+``signal`` reads from SHAPE instead: a dark disc with one pictogram per state
+(dot, three dots, bars, wave, crescent) that crossfade (``Rig.w``), a ring that
+says the cost, its own stowed tab and a slow standby. ``orbe`` is a pearl of
+light whose matter drifts, whirls (thinking adds a comet on its rim), gathers
+while rings come in (listening) or pushes out with rings leaving (speaking); it
+shares those weights and clocks, as does ``regard``, a character with two eyes
+whose blue face never turns red (a coral ring says the cost) and which leans out
+of the edge when stowed. A theme says all that in its ``Theme``; what it leaves
+out is the drop's.
 """
 from __future__ import annotations
 
+import colorsys
 import math
 import os
 import random
-from typing import Callable, Dict, Tuple
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Callable, Dict, Mapping, Optional
 
 import cairo
 
@@ -35,6 +48,7 @@ DEFAULT_STYLE = "goutte"
 SPIN = {"idle": 0.25, "cloud": 0.7, "listening": 1.4, "thinking": 0.5, "speaking": -1.4,
         "silent": 0.0}  # rad/s
 DEMO_STATES = ("idle", "cloud", "listening", "thinking", "speaking", "silent")
+FADE_TAU = 0.11       # s, time constant of the state weights (``Rig.w``)
 
 
 class Rig:
@@ -43,13 +57,34 @@ class Rig:
     def __init__(self) -> None:
         self.t = None
         self.spin = self.spin2 = self.breath = self.rise = 0.0
+        self.w: Dict[str, float] = {}       # one weight per state, for themes that crossfade shapes
+        self.clock = self.sig_spin = self.sig_breath = 0.0       # signal's, orbe's and regard's clocks
+        self.ripple = 0.0                   # orbe's rings: forward = leaving, backward = coming in
         rnd = random.Random(7)
         self.parts = [(rnd.uniform(-.8, .8), rnd.random(), rnd.uniform(.5, 1.2), rnd.uniform(.7, 1.5))
                       for _ in range(14)]
 
-    def step(self, look: Look, t: float) -> None:
-        dt = 0.0 if self.t is None else min(0.1, max(0.0, t - self.t))
+    def step(self, look: Look, t: float, snap: bool = False) -> None:
+        """``snap``: no crossfade (GTK animations off: no timer would finish it)."""
+        gap = 0.0 if self.t is None else max(0.0, t - self.t)
+        dt = min(0.1, gap)
         self.t = t
+        # a late frame (slow standby, no timer) advances a fade by one step only, never skips it
+        k = 1 - math.exp(-min(0.05, gap) / FADE_TAU)
+        if snap or not self.w:
+            self.w = {s: float(s == look.state) for s in STATES}
+        else:
+            for s in self.w:
+                self.w[s] += ((s == look.state) - self.w[s]) * k
+        # these clocks run true across the gaps of a slow standby (signal: 4 fps)
+        slow = min(0.3, gap) * look.amp
+        w = self.w
+        busy = w["cloud"] + w["thinking"]
+        talk = w["listening"] + w["speaking"]
+        self.clock += slow
+        self.sig_spin += slow * (0.35 * w["idle"] + 3.4 * busy + 0.9 * talk)
+        self.sig_breath += slow * (0.9 + 0.9 * (busy + talk))
+        self.ripple += slow * (0.9 + 0.8 * look.level) * (w["speaking"] - w["listening"])
         rate = SPIN[look.state] * (1 + 3 * look.level) * look.amp
         self.spin += rate * dt
         self.spin2 -= 0.6 * rate * dt
@@ -82,8 +117,9 @@ def _begin(cr: cairo.Context, look: Look, clear: bool = True) -> None:
     cr.rotate(-look.angle)
 
 
-def _end(cr: cairo.Context, look: Look) -> None:
-    cb.paint_thinking(cr, look)
+def _end(cr: cairo.Context, look: Look, thinking: bool = True) -> None:
+    if thinking:
+        cb.paint_thinking(cr, look)
     cr.pop_group_to_source()
     cr.paint_with_alpha(look.opacity)
 
@@ -105,6 +141,32 @@ def _glow(cr, rgb, radius, alpha) -> None:
     g.add_color_stop_rgba(1, *rgb, 0)
     cr.set_source(g)
     cr.arc(0, 0, radius, 0, TAU)
+    cr.fill()
+
+
+def _smooth(x: float) -> float:
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _capsule(cr, x, y, w, h) -> None:
+    r = min(w, h) / 2
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    cr.close_path()
+
+
+def _shadow(cr, radius: float, alpha: float) -> None:
+    """A drop shadow in one gradient: no steps on a light desktop."""
+    g = cairo.RadialGradient(0, 3, radius * .6, 0, 3, radius + 11)
+    g.add_color_stop_rgba(0, 0, 0, 0, alpha)
+    g.add_color_stop_rgba(.45, 0, 0, 0, alpha * .45)
+    g.add_color_stop_rgba(1, 0, 0, 0, 0)
+    cr.set_source(g)
+    cr.arc(0, 3, radius + 11, 0, TAU)
     cr.fill()
 
 
@@ -226,7 +288,399 @@ def plasma(cr, look: Look, rig: Rig) -> None:
     _end(cr, look)
 
 
-STYLES: Dict[str, Callable] = {"reacteur": reacteur, "radar": radar, "plasma": plasma}
+# ------------------------------------------------------------------ 5. signal
+_SIG_BLUE, _SIG_CORAL, _SIG_SLATE = cb._BLUE, (0.957, 0.357, 0.325), (0.56, 0.59, 0.64)
+_SIG_INK = (0.97, 0.98, 1.0)
+_TAB_LEN, _TAB_HALF = 40.0, 7.0      # the stowed tab at the drop's default size, px
+
+
+def _sig_colour(w):
+    """(rgb, share of "a cloud session is open"): the colour follows the same weights as the shapes."""
+    cloud = w["cloud"] + w["thinking"] + w["listening"] + w["speaking"]
+    return tuple(_SIG_BLUE[i] * w["idle"] + _SIG_CORAL[i] * cloud + _SIG_SLATE[i] * w["silent"]
+                 for i in range(3)), cloud
+
+
+@contextmanager
+def _glyph(cr, weight: float):
+    """A pictogram grows and fades in with its state's weight; yields its alpha."""
+    cr.save()
+    a = _smooth(weight)
+    k = 0.7 + 0.3 * a
+    cr.scale(k, k)
+    cr.set_source_rgba(*_SIG_INK, a)
+    cr.new_path()
+    yield a
+    cr.restore()
+
+
+def signal(cr, look: Look, rig: Rig) -> None:
+    """A dark disc, one white pictogram per state (dot, three dots, bars, wave, crescent);
+    the ring says the cost: thin and blue on local standby, thick and coral once a cloud
+    session is open. "thinking" breaks that ring into a turning arc."""
+    _begin(cr, look)
+    w, lv, t = rig.w, look.level, rig.clock
+    c, cloud = _sig_colour(w)
+    think, listen, speak = w["thinking"], w["listening"], w["speaking"]
+    dots = w["cloud"] + think
+    _shadow(cr, R, .34)
+    g = cairo.LinearGradient(0, -R, 0, R)
+    g.add_color_stop_rgba(0, 0.130, 0.145, 0.175, 0.97)
+    g.add_color_stop_rgba(1, 0.060, 0.068, 0.085, 0.97)
+    cr.set_source(g)
+    cr.arc(0, 0, R, 0, TAU)
+    cr.fill()
+    cr.set_line_width(1)
+    cr.set_source_rgba(1, 1, 1, 0.16)
+    cr.arc(0, 0, R - 0.5, 0, TAU)
+    cr.stroke()
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)                        # the cost ring
+    rr = R - 3.6
+    cr.set_line_width(1.4 * w["idle"] + 3.0 * cloud + 1.2 * w["silent"])
+    cr.set_source_rgba(*c, 0.55 * w["idle"] + (0.30 + 0.70 * (1 - think)) * cloud + 0.35 * w["silent"])
+    cr.arc(0, 0, rr, 0, TAU)
+    cr.stroke()
+    if think > 0.01:
+        cr.set_source_rgba(*_light(c, 0.15), think)
+        a0 = rig.sig_spin * 1.3
+        cr.arc(0, 0, rr, a0, a0 + 1.9 + 0.5 * math.sin(t * 2.1))
+        cr.stroke()
+    if cloud > 0.01 and lv > 0.01:                               # it breathes with the voice
+        cr.set_line_width(1.2)
+        cr.set_source_rgba(*c, min(1.0, 0.45 * lv * (speak + listen)))
+        cr.arc(0, 0, R + 1.5 + 4.5 * lv * (speak + 0.3 * listen), 0, TAU)
+        cr.stroke()
+    if w["idle"] > 0.01:                                         # standby: a breathing dot
+        with _glyph(cr, w["idle"]) as a:
+            s = math.sin(rig.sig_breath)
+            cr.set_source_rgba(*_light(c, 0.45), a * (0.80 + 0.20 * s))
+            cr.arc(0, 0, 3.3 + 0.5 * s, 0, TAU)
+            cr.fill()
+    if dots > 0.01:                                              # waiting: three rolling dots
+        with _glyph(cr, dots):
+            for i in range(3):
+                cr.arc((i - 1) * 8.5, -3.2 * max(0.0, math.sin(t * 5.2 - i * 0.95)), 2.5, 0, TAU)
+                cr.fill()
+    if listen > 0.01:                                            # what comes in: five bars
+        with _glyph(cr, listen):
+            for i, prof in enumerate((0.45, 0.80, 1.0, 0.70, 0.40)):
+                h = 3.4 + 22 * lv * prof * (0.62 + 0.38 * math.sin(t * (9 + 2.3 * i) + i * 1.7))
+                _capsule(cr, (i - 2) * 6.2 - 1.7, -h / 2, 3.4, h)
+                cr.fill()
+    if speak > 0.01:                                             # what goes out: a running wave
+        with _glyph(cr, speak):
+            cr.set_line_width(2.8)
+            cr.set_line_join(cairo.LINE_JOIN_ROUND)
+            amp = 1.0 + 9.5 * lv
+            for j in range(33):
+                x = -15 + 30 * j / 32
+                y = amp * math.sin(math.pi * j / 32) ** 1.3 * math.sin(x * 0.42 - t * 9)
+                (cr.move_to if j == 0 else cr.line_to)(x, y)
+            cr.stroke()
+    if w["silent"] > 0.01:                                       # muted: a crescent
+        with _glyph(cr, w["silent"]) as a:
+            cr.set_source_rgba(0.80, 0.83, 0.88, a)
+            cr.translate(-2.0, 1.2)
+            cr.arc(0, 0, 10.5, 0, TAU)
+            cr.clip()
+            cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+            cr.arc(0, 0, 10.5, 0, TAU)
+            cr.new_sub_path()
+            cr.arc(5.2, -4.4, 8.8, 0, TAU)
+            cr.fill()
+    _end(cr, look, thinking=False)       # signal's own ring and dots say it
+
+
+def signal_tab_length(unit: float) -> float:
+    return _TAB_LEN * unit
+
+
+def signal_tab(cr, look: Look, rig: Rig, unit: float) -> None:
+    """Stowed: a dark capsule astride the screen edge, a stroke in the state's colour that
+    lengthens with the voice. Origin on the edge, -x into the screen."""
+    c, cloud = _sig_colour(rig.w)
+    length = signal_tab_length(unit)
+    half = min(_TAB_HALF * unit, cb.TAB_HIT - 0.5)               # never wider than the strip on screen
+    k = half / _TAB_HALF
+    _capsule(cr, -half, -length / 2, 2 * half, length)
+    cr.set_source_rgba(0.075, 0.085, 0.105, 0.97)
+    cr.fill_preserve()
+    cr.set_source_rgba(1, 1, 1, 0.18)
+    cr.set_line_width(1)
+    cr.stroke()
+    voice = min(1.0, cloud * (0.35 + 0.25 * math.sin(rig.sig_breath * 1.6) + 0.6 * look.level))
+    n = max(9 * unit, (length - 14 * unit) * (0.35 + 0.65 * max(0.0, voice)))
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_line_width(2.6 * k)
+    cr.set_source_rgba(*c, min(1.0, 0.75 + 0.25 * cloud))
+    cr.move_to(-3.3 * k, -n / 2)
+    cr.line_to(-3.3 * k, n / 2)
+    cr.stroke()
+
+
+# -------------------------------------------------------------------- 6. orbe
+def _dark(rgb, w: float):
+    return tuple(c * (1 - w) for c in rgb)
+
+
+def _hue(rgb, dh: float, ds: float, dv: float):
+    h, s, v = colorsys.rgb_to_hsv(*rgb)
+    return colorsys.hsv_to_rgb((h + dh) % 1, min(1, s * ds), min(1, v * dv))
+
+
+def _blob(cr, x: float, y: float, radius: float, rgb, alpha: float) -> None:
+    """Light added to the clip: full at (x, y), gone at ``radius``."""
+    g = cairo.RadialGradient(x, y, 0, x, y, radius)
+    g.add_color_stop_rgba(0, *rgb, alpha)
+    g.add_color_stop_rgba(1, *rgb, 0)
+    cr.set_source(g)
+    cr.paint()
+
+
+def orbe(cr, look: Look, rig: Rig) -> None:
+    """A pearl of light: its matter drifts on standby, whirls while a session opens or
+    thinks (a comet then runs on the rim), gathers to a core lit by the voice while rings
+    come in (listening), pushes to the edge while rings leave (speaking), and lies matt,
+    still and struck through when muted. The colour says the cost."""
+    _begin(cr, look)
+    w, lv = rig.w, look.level
+    c, _cloud = _sig_colour(w)
+    think, listen, speak, silent = w["thinking"], w["listening"], w["speaking"], w["silent"]
+    busy, live = w["cloud"] + think, 1 - silent
+    rad = R * (1 + 0.02 * math.sin(rig.sig_breath) * live + speak * 0.07 * lv - listen * 0.045 * lv)
+    for i in range(2):                                           # the rings
+        p = (rig.ripple * 0.75 + i / 2) % 1.0
+        a = math.sin(math.pi * p) * (0.20 + 0.50 * lv) * (speak + listen)
+        if a > 0.01:
+            cr.set_source_rgba(*_light(c, 0.25), min(1.0, a))
+            cr.set_line_width(1.6)
+            cr.arc(0, 0, rad + 1.5 + p * 11.5, 0, TAU)
+            cr.stroke()
+    _shadow(cr, rad, .30)
+    cr.save()
+    cr.arc(0, 0, rad, 0, TAU)
+    cr.clip()
+    g = cairo.RadialGradient(-rad * .32, -rad * .38, rad * .08, 0, 0, rad * 1.05)
+    g.add_color_stop_rgb(0, *_light(c, 0.18))
+    g.add_color_stop_rgb(0.55, *_dark(c, 0.18))
+    g.add_color_stop_rgb(1, *_dark(c, 0.55))
+    cr.set_source(g)
+    cr.paint()
+    cr.set_operator(cairo.OPERATOR_ADD)
+    if live > 0.01:                                              # the matter: three drifting glows
+        rho = rad * (0.44 * w["idle"] + 0.60 * busy + 0.30 * (1 - lv) * listen
+                     + (0.30 + 0.45 * lv) * speak + 0.30 * silent)
+        for i, col in enumerate((_hue(c, 0.07, 1.0, 1.15), _hue(c, -0.09, 0.9, 1.1), _light(c, 0.55))):
+            ang = rig.sig_spin * (1.0, -0.7, 1.35)[i] + i * 2.2
+            _blob(cr, rho * math.cos(ang), rho * math.sin(ang) * 0.9, rad * (0.80 - 0.12 * i), col,
+                  (0.62 - 0.1 * i) * live)
+    if listen > 0.01:                                            # the core takes your voice
+        _blob(cr, 0, 0, rad * (0.30 + 0.55 * lv), (1, 1, 1), min(1.0, listen * (0.25 + 0.65 * lv)))
+    cr.set_operator(cairo.OPERATOR_OVER)
+    if think > 0.01:                                             # a comet on the rim: "working"
+        cr.set_line_width(2.6)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        head = rig.sig_spin * 1.25
+        for i in range(14):
+            cr.set_source_rgba(1, 1, 1, think * 0.9 * (1 - i / 14) ** 1.5)
+            cr.arc(0, 0, rad - 4.2, head - (i + 1) * 0.13, head - i * 0.13 + 0.02)
+            cr.stroke()
+    _blob(cr, -rad * .30, -rad * .46, rad * .62, (1, 1, 1), 0.42)     # the highlight
+    if silent > 0.01:                                            # muted: struck through
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_width(2.6)
+        cr.set_source_rgba(1, 1, 1, 0.85 * silent)
+        d = 8.5 * _smooth(silent)
+        cr.move_to(-d, d)
+        cr.line_to(d, -d)
+        cr.stroke()
+    cr.restore()
+    cr.set_line_width(1)
+    cr.set_source_rgba(1, 1, 1, 0.30)
+    cr.arc(0, 0, rad - 0.5, 0, TAU)
+    cr.stroke()
+    cr.set_source_rgba(0, 0, 0, 0.22)
+    cr.arc(0, 0, rad + 0.5, 0, TAU)
+    cr.stroke()
+    _end(cr, look, thinking=False)       # the comet says it
+
+
+_ORB_LEN, _ORB_SWELL = 34.0, 8.0     # the stowed tab at rest and what a session adds, px
+_ORB_PEAK = 1.2                      # the largest ``pulse`` of orbe_tab
+_ORB_REACH = 16 + 8 * _ORB_PEAK      # how far its halo goes into the screen, px
+
+
+def orbe_tab_length(unit: float) -> float:
+    return (_ORB_LEN + _ORB_SWELL * _ORB_PEAK) * unit
+
+
+def orbe_tab(cr, look: Look, rig: Rig, unit: float) -> None:
+    """Stowed: a bead of the pearl astride the screen edge in a halo, both swelling with
+    a session and the voice. Origin on the edge, -x into the screen."""
+    c, cloud = _sig_colour(rig.w)
+    pulse = max(0.0, min(_ORB_PEAK, cloud * (0.35 + 0.35 * math.sin(rig.sig_breath * 1.6) + 0.5 * look.level)))
+    length = (_ORB_LEN + _ORB_SWELL * pulse) * unit
+    half = min((6 + 2 * pulse) * unit, cb.TAB_HIT - 0.5)         # never wider than the strip on screen
+    cr.save()
+    cr.scale((16 + 8 * pulse) * unit, (16 + 8 * pulse) * 1.6 * unit)
+    g = cairo.RadialGradient(0, 0, 0, 0, 0, 1)
+    g.add_color_stop_rgba(0, *c, 0.35 + 0.35 * pulse)
+    g.add_color_stop_rgba(1, *c, 0)
+    cr.set_source(g)
+    cr.arc(0, 0, 1, 0, TAU)
+    cr.fill()
+    cr.restore()
+    _capsule(cr, -half, -length / 2, 2 * half, length)
+    g = cairo.LinearGradient(0, -length / 2, 0, length / 2)
+    g.add_color_stop_rgb(0, *_light(c, 0.35))
+    g.add_color_stop_rgb(1, *_dark(c, 0.15))
+    cr.set_source(g)
+    cr.fill_preserve()
+    cr.set_source_rgba(0, 0, 0, 0.25)
+    cr.set_line_width(1)
+    cr.stroke()
+
+
+# ------------------------------------------------------------------- 7. regard
+#          eyes: y, width, height, how a closed eye bends, mouth
+_EYES = {"idle":      (-1.5, 6.4, 12.5, 0.0, 0.0),
+         "cloud":     (-6.5, 6.0, 8.5, 0.0, 0.0),
+         "thinking":  (-6.5, 6.0, 8.5, 0.0, 0.0),
+         "listening": (-2.0, 7.6, 15.5, 0.0, 0.0),
+         "speaking":  (-5.5, 6.4, 9.5, 0.0, 1.0),
+         "silent":    (1.0, 8.5, 0.0, -1.0, 0.0)}
+_EYE_SEP = 9.2
+_PEEK = 0.62                       # size of the half body that leans out when stowed
+_PEEK_OUT = 14.0                   # px of it on screen at the default size, all of them clickable
+_PEEK_SWELL = 0.18                 # how much taller it grows with a session and the voice
+
+
+def _face(cr, look: Look, rig: Rig, peek: bool = False) -> None:
+    """The character itself (origin at its centre, radius ``R``): the body never turns red,
+    the ring on its rim says the cost. ``peek``: stowed, one eye, no mouth."""
+    w, lv, t = rig.w, look.level, rig.clock
+    think, listen, speak, silent = w["thinking"], w["listening"], w["speaking"], w["silent"]
+    cloud = w["cloud"] + think + listen + speak
+    c = tuple(_SIG_BLUE[i] * (1 - silent) + _SIG_SLATE[i] * silent for i in range(3))
+    y0, ew, eh, bend, mouth = (sum(_EYES[s][i] * w[s] for s in STATES) for i in range(5))
+    g = cairo.RadialGradient(-R * .30, -R * .42, R * .05, 0, 0, R * 1.02)
+    g.add_color_stop_rgb(0, *_light(c, 0.30))
+    g.add_color_stop_rgb(0.6, *c)
+    g.add_color_stop_rgb(1, *_dark(c, 0.28))
+    cr.set_source(g)
+    cr.arc(0, 0, R, 0, TAU)
+    cr.fill()
+    cr.set_line_width(1)
+    cr.set_source_rgba(0, 0, 0, 0.20)
+    cr.arc(0, 0, R + 0.5, 0, TAU)
+    cr.stroke()
+    cr.set_source_rgba(1, 1, 1, 0.28)
+    cr.arc(0, 0, R - 0.5, 0, TAU)
+    cr.stroke()
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    if cloud > 0.01:                                             # the cost ring, on a dark bed
+        width = (4.6 if peek else 3.2) * cloud
+        rr = R - (2.4 if peek else 1.8)
+        for rgb, extra, alpha in (((0.07, 0.08, 0.11), 2.0, 0.75), (_SIG_CORAL, 0.0, 1.0)):
+            faint = 1 - 0.7 * think / cloud                      # thinking: a track under the arc
+            cr.set_source_rgba(*rgb, min(1.0, alpha * cloud * (faint if extra == 0 else 1)))
+            cr.set_line_width(width + extra)
+            cr.arc(0, 0, rr, 0, TAU)
+            cr.stroke()
+        if think > 0.01:
+            cr.set_source_rgba(*_SIG_CORAL, min(1.0, think))
+            cr.set_line_width(width)
+            a0 = rig.sig_spin * 1.3
+            cr.arc(0, 0, rr, a0, a0 + 1.9 + 0.5 * math.sin(t * 2.1))
+            cr.stroke()
+    # a blink, 0.18 s every 4.1 s; stowed on standby nothing redraws, so no eye stays shut
+    bt = t % 4.1
+    blink = (1 - abs(bt - 0.09) / 0.09) if bt < 0.18 else 0.0
+    eh *= 1 - 0.92 * blink * (listen + (0.0 if peek else w["idle"]))
+    eh += 3.5 * lv * listen
+    busy = w["cloud"] + think
+    gx = 2.2 * math.sin(t * 0.55) * w["idle"] + 3.4 * math.sin(t * 2.4) * busy     # looking about
+    gy = y0 - 1.2 * abs(math.sin(t * 1.2)) * busy
+    for side in ((-1,) if peek else (-1, 1)):
+        x = -R * 0.50 + gx * 0.4 if peek else side * _EYE_SEP + gx
+        if eh > 3.4:
+            cr.set_source_rgba(0, 0, 0, 0.16)
+            _capsule(cr, x - ew / 2, gy - eh / 2 + 1.2, ew, eh)
+            cr.fill()
+            cr.set_source_rgb(1, 1, 1)
+            _capsule(cr, x - ew / 2, gy - eh / 2, ew, eh)
+            cr.fill()
+        else:                                                    # shut: a line, bent when asleep
+            cr.set_source_rgb(1, 1, 1)
+            cr.set_line_width(2.6)
+            cr.move_to(x - ew / 2, gy)
+            cr.curve_to(x - ew / 4, gy - bend * 4.2, x + ew / 4, gy - bend * 4.2, x + ew / 2, gy)
+            cr.stroke()
+    if mouth > 0.02 and not peek:                                # it opens with the voice
+        mh = (1.6 + 8.5 * lv) * mouth
+        mw = (9.5 - 2.5 * lv) * (0.5 + 0.5 * mouth)
+        cr.set_source_rgba(0.07, 0.10, 0.18, min(1.0, 0.85 * mouth))
+        _capsule(cr, -mw / 2, 9.5 - mh / 2, mw, max(mh, 2.4))
+        cr.fill()
+
+
+def regard(cr, look: Look, rig: Rig) -> None:
+    """A character, two eyes: it blinks and looks about on standby, looks up and searches
+    while a session opens or it thinks (its cost ring then breaks into a turning arc),
+    opens them wide when it listens, talks with a mouth that follows its voice and sleeps
+    when muted."""
+    _begin(cr, look)
+    w, lv = rig.w, look.level
+    bob = w["speaking"] * 0.05 * lv + 0.012 * math.sin(rig.sig_breath) * (1 - w["silent"])
+    _shadow(cr, R, .30)
+    cr.save()
+    cr.scale(1 + bob - w["listening"] * 0.03 * lv, 1 - bob * 0.6 + w["listening"] * 0.04 * lv)
+    _face(cr, look, rig)
+    cr.restore()
+    _end(cr, look, thinking=False)       # its eyes and its ring say it
+
+
+def regard_tab_length(unit: float) -> float:
+    return 2 * R * _PEEK * (1 + _PEEK_SWELL) * unit
+
+
+def regard_tab(cr, look: Look, rig: Rig, unit: float) -> None:
+    """Stowed: it leans out of the edge and looks with one eye, growing taller with a
+    session and the voice. Origin on the edge, -x into the screen."""
+    _rgb, cloud = _sig_colour(rig.w)
+    pulse = max(0.0, min(1.0, cloud * (0.25 + 0.25 * math.sin(rig.sig_breath * 1.6) + 0.5 * look.level)))
+    k = _PEEK * unit
+    out = max(cb.TAB_HIT, _PEEK_OUT * unit)
+    cr.translate(R * k - out, 0)
+    cr.scale(k, k * (1 + _PEEK_SWELL * pulse))
+    _face(cr, look, rig, peek=True)
+
+
+# ------------------------------------------------------------------ the themes
+@dataclass(frozen=True)
+class Theme:
+    """What a look brings beside ``draw``; anything left out behaves as the drop's."""
+    draw: Optional[Callable] = None        # (cr, look, rig); None = cb.paint
+    tab: Optional[Callable] = None         # (cr, look, rig, unit) stowed; None = paint_window's pill
+    tab_len: Optional[Callable] = None     # unit → px, for the click zone
+    rates: Mapping[str, int] = field(default_factory=dict)   # state → timer ms (``cb.tick_interval``);
+    #                                        with an "idle" entry the standby also ignores the mic
+    fade: float = 0.0                      # s the timer runs on after a change of state (``Rig.w``)
+    reach: float = 0.0                     # px the stowed tab draws into the screen, past ``cb.TAB_HIT``
+    hit: float = 0.0                       # px of it that take the click, past ``cb.TAB_HIT``
+
+
+STYLES: Dict[str, Theme] = {
+    "reacteur": Theme(reacteur), "radar": Theme(radar), "plasma": Theme(plasma),
+    # standby: the dot breathes at 4 fps; "cloud" rolls three dots, so it runs at 60
+    "signal": Theme(signal, signal_tab, signal_tab_length, {"idle": 250, "cloud": 16}, 0.5),
+    # standby: the matter drifts at the drop's 15 fps, deaf to the room; "cloud" whirls at 60
+    "orbe": Theme(orbe, orbe_tab, orbe_tab_length, {"idle": 66, "cloud": 16}, 0.5, _ORB_REACH),
+    # standby: 15 fps, so a 0.18 s blink is never stepped over; "cloud" searches at 60
+    "regard": Theme(regard, regard_tab, regard_tab_length, {"idle": 66, "cloud": 16}, 0.5,
+                    _PEEK_OUT, _PEEK_OUT),
+}
+_DROP = Theme()
 VARIANTS = tuple(STYLES)
 CHOICES = (DEFAULT_STYLE,) + tuple(sorted(STYLES))   # Settings → Companion
 
@@ -246,18 +700,47 @@ def set_style(name: str) -> None:
     _style = name if name in STYLES or name == DEFAULT_STYLE else None
 
 
-def draw(name: str, cr, look: Look, rig: Rig, t: float) -> None:
-    fn = STYLES.get(name)
+def theme(name: str) -> Theme:
+    return STYLES.get(name, _DROP)
+
+
+def current_theme() -> Theme:
+    return theme(current_style())
+
+
+def draw(name: str, cr, look: Look, rig: Rig, t: float, snap: bool = False) -> None:
+    fn = theme(name).draw
     if fn is None:
         return cb.paint(cr, look)
-    rig.step(look, t)
+    rig.step(look, t, snap)
     fn(cr, look, rig)
 
 
-def draw_current(cr, look: Look) -> None:
-    """The bubble's single hook: ``_on_draw`` calls this instead of ``paint``."""
+def tab_hook(name: str, rig: Rig, t: float, snap: bool = False) -> Optional[Callable]:
+    """``paint_window``'s ``tab`` for this style, or None for its own pill. It steps the
+    rig too: a stowed bubble draws nothing else."""
+    fn = theme(name).tab
+    if fn is None:
+        return None
+
+    def tab(cr, look: Look, unit: float) -> None:
+        rig.step(look, t, snap)
+        fn(cr, look, rig, unit)
+    return tab
+
+
+def _now() -> float:
     from gi.repository import GLib
-    draw(current_style(), cr, look, _rig, GLib.get_monotonic_time() / 1e6)
+    return GLib.get_monotonic_time() / 1e6
+
+
+def draw_current(cr, look: Look, snap: bool = False) -> None:
+    """The bubble's hook: ``_on_draw`` calls this instead of ``paint``."""
+    draw(current_style(), cr, look, _rig, _now(), snap)
+
+
+def current_tab(snap: bool = False) -> Optional[Callable]:
+    return tab_hook(current_style(), _rig, _now(), snap)
 
 
 # ------------------------------------------------- simulation (gallery, frames)
@@ -313,7 +796,7 @@ def gallery(per_state: float = 3.0, zoom: int = 3) -> None:
     import gi
     gi.require_version('Gtk', '3.0')
     from gi.repository import GLib, Gtk
-    win = Gtk.Window(title="Loquivox — bulle du compagnon, 4 styles")
+    win = Gtk.Window(title=f"Loquivox — bulle du compagnon, {len(CHOICES)} styles")
     box = Gtk.Box(spacing=0)
     win.add(box)
     sim, clock = Sim(), [0.0, GLib.get_monotonic_time()]
