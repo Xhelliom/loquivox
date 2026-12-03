@@ -186,7 +186,7 @@ silence_idle_min = 10
 # Look of the bubble: "goutte" (the drop), "plasma", "radar", "reacteur",
 # "signal" (a dark disc with one pictogram per state), "orbe" (a pearl of light)
 # or "regard" (a character with two eyes).
-# Applied live from Settings → Companion.
+# Applied live from Settings → Appearance.
 bubble_style = "goutte"
 # The companion always talks through the Live engine, and has its own settings
 # for it. Each key below is commented out = "like the conversation": the
