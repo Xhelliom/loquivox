@@ -1,5 +1,5 @@
 """
-The companion's other looks beside the shipped drop: three sci-fi mock-ups, ``signal`` and ``orbe``.
+The companion's other looks beside the shipped drop: three sci-fi mock-ups, ``signal``, ``orbe`` and ``regard``.
 
 Same frame as the bubble (``SIZE`` window, ``DROP`` body, the same ``Look`` fed
 by the same springs), so a style is a drop-in for ``paint``. The shipped look,
@@ -22,8 +22,10 @@ never makes a ring jump.
 says the cost, its own stowed tab and a slow standby. ``orbe`` is a pearl of
 light whose matter drifts, whirls (thinking adds a comet on its rim), gathers
 while rings come in (listening) or pushes out with rings leaving (speaking); it
-shares those weights and clocks. A theme says all that in its ``Theme``; what it
-leaves out is the drop's.
+shares those weights and clocks, as does ``regard``, a character with two eyes
+whose blue face never turns red (a coral ring says the cost) and which leans out
+of the edge when stowed. A theme says all that in its ``Theme``; what it leaves
+out is the drop's.
 """
 from __future__ import annotations
 
@@ -56,7 +58,7 @@ class Rig:
         self.t = None
         self.spin = self.spin2 = self.breath = self.rise = 0.0
         self.w: Dict[str, float] = {}       # one weight per state, for themes that crossfade shapes
-        self.clock = self.sig_spin = self.sig_breath = 0.0       # signal's and orbe's clocks
+        self.clock = self.sig_spin = self.sig_breath = 0.0       # signal's, orbe's and regard's clocks
         self.ripple = 0.0                   # orbe's rings: forward = leaving, backward = coming in
         rnd = random.Random(7)
         self.parts = [(rnd.uniform(-.8, .8), rnd.random(), rnd.uniform(.5, 1.2), rnd.uniform(.7, 1.5))
@@ -539,6 +541,121 @@ def orbe_tab(cr, look: Look, rig: Rig, unit: float) -> None:
     cr.stroke()
 
 
+# ------------------------------------------------------------------- 7. regard
+#          eyes: y, width, height, how a closed eye bends, mouth
+_EYES = {"idle":      (-1.5, 6.4, 12.5, 0.0, 0.0),
+         "cloud":     (-6.5, 6.0, 8.5, 0.0, 0.0),
+         "thinking":  (-6.5, 6.0, 8.5, 0.0, 0.0),
+         "listening": (-2.0, 7.6, 15.5, 0.0, 0.0),
+         "speaking":  (-5.5, 6.4, 9.5, 0.0, 1.0),
+         "silent":    (1.0, 8.5, 0.0, -1.0, 0.0)}
+_EYE_SEP = 9.2
+_PEEK = 0.62                       # size of the half body that leans out when stowed
+_PEEK_OUT = 14.0                   # px of it on screen at the default size, all of them clickable
+_PEEK_SWELL = 0.18                 # how much taller it grows with a session and the voice
+
+
+def _face(cr, look: Look, rig: Rig, peek: bool = False) -> None:
+    """The character itself (origin at its centre, radius ``R``): the body never turns red,
+    the ring on its rim says the cost. ``peek``: stowed, one eye, no mouth."""
+    w, lv, t = rig.w, look.level, rig.clock
+    think, listen, speak, silent = w["thinking"], w["listening"], w["speaking"], w["silent"]
+    cloud = w["cloud"] + think + listen + speak
+    c = tuple(_SIG_BLUE[i] * (1 - silent) + _SIG_SLATE[i] * silent for i in range(3))
+    y0, ew, eh, bend, mouth = (sum(_EYES[s][i] * w[s] for s in STATES) for i in range(5))
+    g = cairo.RadialGradient(-R * .30, -R * .42, R * .05, 0, 0, R * 1.02)
+    g.add_color_stop_rgb(0, *_light(c, 0.30))
+    g.add_color_stop_rgb(0.6, *c)
+    g.add_color_stop_rgb(1, *_dark(c, 0.28))
+    cr.set_source(g)
+    cr.arc(0, 0, R, 0, TAU)
+    cr.fill()
+    cr.set_line_width(1)
+    cr.set_source_rgba(0, 0, 0, 0.20)
+    cr.arc(0, 0, R + 0.5, 0, TAU)
+    cr.stroke()
+    cr.set_source_rgba(1, 1, 1, 0.28)
+    cr.arc(0, 0, R - 0.5, 0, TAU)
+    cr.stroke()
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    if cloud > 0.01:                                             # the cost ring, on a dark bed
+        width = (4.6 if peek else 3.2) * cloud
+        rr = R - (2.4 if peek else 1.8)
+        for rgb, extra, alpha in (((0.07, 0.08, 0.11), 2.0, 0.75), (_SIG_CORAL, 0.0, 1.0)):
+            faint = 1 - 0.7 * think / cloud                      # thinking: a track under the arc
+            cr.set_source_rgba(*rgb, min(1.0, alpha * cloud * (faint if extra == 0 else 1)))
+            cr.set_line_width(width + extra)
+            cr.arc(0, 0, rr, 0, TAU)
+            cr.stroke()
+        if think > 0.01:
+            cr.set_source_rgba(*_SIG_CORAL, min(1.0, think))
+            cr.set_line_width(width)
+            a0 = rig.sig_spin * 1.3
+            cr.arc(0, 0, rr, a0, a0 + 1.9 + 0.5 * math.sin(t * 2.1))
+            cr.stroke()
+    # a blink, 0.18 s every 4.1 s; stowed on standby nothing redraws, so no eye stays shut
+    bt = t % 4.1
+    blink = (1 - abs(bt - 0.09) / 0.09) if bt < 0.18 else 0.0
+    eh *= 1 - 0.92 * blink * (listen + (0.0 if peek else w["idle"]))
+    eh += 3.5 * lv * listen
+    busy = w["cloud"] + think
+    gx = 2.2 * math.sin(t * 0.55) * w["idle"] + 3.4 * math.sin(t * 2.4) * busy     # looking about
+    gy = y0 - 1.2 * abs(math.sin(t * 1.2)) * busy
+    for side in ((-1,) if peek else (-1, 1)):
+        x = -R * 0.50 + gx * 0.4 if peek else side * _EYE_SEP + gx
+        if eh > 3.4:
+            cr.set_source_rgba(0, 0, 0, 0.16)
+            _capsule(cr, x - ew / 2, gy - eh / 2 + 1.2, ew, eh)
+            cr.fill()
+            cr.set_source_rgb(1, 1, 1)
+            _capsule(cr, x - ew / 2, gy - eh / 2, ew, eh)
+            cr.fill()
+        else:                                                    # shut: a line, bent when asleep
+            cr.set_source_rgb(1, 1, 1)
+            cr.set_line_width(2.6)
+            cr.move_to(x - ew / 2, gy)
+            cr.curve_to(x - ew / 4, gy - bend * 4.2, x + ew / 4, gy - bend * 4.2, x + ew / 2, gy)
+            cr.stroke()
+    if mouth > 0.02 and not peek:                                # it opens with the voice
+        mh = (1.6 + 8.5 * lv) * mouth
+        mw = (9.5 - 2.5 * lv) * (0.5 + 0.5 * mouth)
+        cr.set_source_rgba(0.07, 0.10, 0.18, min(1.0, 0.85 * mouth))
+        _capsule(cr, -mw / 2, 9.5 - mh / 2, mw, max(mh, 2.4))
+        cr.fill()
+
+
+def regard(cr, look: Look, rig: Rig) -> None:
+    """A character, two eyes: it blinks and looks about on standby, looks up and searches
+    while a session opens or it thinks (its cost ring then breaks into a turning arc),
+    opens them wide when it listens, talks with a mouth that follows its voice and sleeps
+    when muted."""
+    _begin(cr, look)
+    w, lv = rig.w, look.level
+    bob = w["speaking"] * 0.05 * lv + 0.012 * math.sin(rig.sig_breath) * (1 - w["silent"])
+    _shadow(cr, R, .30)
+    cr.save()
+    cr.scale(1 + bob - w["listening"] * 0.03 * lv, 1 - bob * 0.6 + w["listening"] * 0.04 * lv)
+    _face(cr, look, rig)
+    cr.restore()
+    _end(cr, look, thinking=False)       # its eyes and its ring say it
+
+
+def regard_tab_length(unit: float) -> float:
+    return 2 * R * _PEEK * (1 + _PEEK_SWELL) * unit
+
+
+def regard_tab(cr, look: Look, rig: Rig, unit: float) -> None:
+    """Stowed: it leans out of the edge and looks with one eye, growing taller with a
+    session and the voice. Origin on the edge, -x into the screen."""
+    _rgb, cloud = _sig_colour(rig.w)
+    pulse = max(0.0, min(1.0, cloud * (0.25 + 0.25 * math.sin(rig.sig_breath * 1.6) + 0.5 * look.level)))
+    k = _PEEK * unit
+    out = max(cb.TAB_HIT, _PEEK_OUT * unit)
+    cr.translate(R * k - out, 0)
+    cr.scale(k, k * (1 + _PEEK_SWELL * pulse))
+    _face(cr, look, rig, peek=True)
+
+
 # ------------------------------------------------------------------ the themes
 @dataclass(frozen=True)
 class Theme:
@@ -550,6 +667,7 @@ class Theme:
     #                                        with an "idle" entry the standby also ignores the mic
     fade: float = 0.0                      # s the timer runs on after a change of state (``Rig.w``)
     reach: float = 0.0                     # px the stowed tab draws into the screen, past ``cb.TAB_HIT``
+    hit: float = 0.0                       # px of it that take the click, past ``cb.TAB_HIT``
 
 
 STYLES: Dict[str, Theme] = {
@@ -558,6 +676,9 @@ STYLES: Dict[str, Theme] = {
     "signal": Theme(signal, signal_tab, signal_tab_length, {"idle": 250, "cloud": 16}, 0.5),
     # standby: the matter drifts at the drop's 15 fps, deaf to the room; "cloud" whirls at 60
     "orbe": Theme(orbe, orbe_tab, orbe_tab_length, {"idle": 66, "cloud": 16}, 0.5, _ORB_REACH),
+    # standby: 15 fps, so a 0.18 s blink is never stepped over; "cloud" searches at 60
+    "regard": Theme(regard, regard_tab, regard_tab_length, {"idle": 66, "cloud": 16}, 0.5,
+                    _PEEK_OUT, _PEEK_OUT),
 }
 _DROP = Theme()
 VARIANTS = tuple(STYLES)
