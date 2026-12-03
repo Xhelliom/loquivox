@@ -12,7 +12,8 @@ by the same springs), so a style is a drop-in for ``paint``. The shipped look,
 
 Every state reads from motion as well as colour: standby turns and breathes
 slowly, a cloud session ticks faster, listening turns one way and draws in,
-speaking turns the other and pushes out, silent is still (``look.amp`` = 0
+speaking turns the other and pushes out, thinking adds the drop's circling arc,
+silent is still (``look.amp`` = 0
 freezes every clock here). Spin rates integrate (``Rig``) so a change of state
 never makes a ring jump.
 """
@@ -31,8 +32,9 @@ from loquivox.ui.companion_bubble import DROP, SIZE, SILENT_ALPHA, STATES, Look,
 R = DROP / 2
 TAU = 2 * math.pi
 DEFAULT_STYLE = "goutte"
-SPIN = {"idle": 0.25, "cloud": 0.7, "listening": 1.4, "speaking": -1.4, "silent": 0.0}  # rad/s
-DEMO_STATES = ("idle", "cloud", "listening", "speaking", "silent")
+SPIN = {"idle": 0.25, "cloud": 0.7, "listening": 1.4, "thinking": 0.5, "speaking": -1.4,
+        "silent": 0.0}  # rad/s
+DEMO_STATES = ("idle", "cloud", "listening", "thinking", "speaking", "silent")
 
 
 class Rig:
@@ -81,6 +83,7 @@ def _begin(cr: cairo.Context, look: Look, clear: bool = True) -> None:
 
 
 def _end(cr: cairo.Context, look: Look) -> None:
+    cb.paint_thinking(cr, look)
     cr.pop_group_to_source()
     cr.paint_with_alpha(look.opacity)
 
@@ -265,7 +268,7 @@ class Sim:
         self.state = "idle"
         self.rgb = list(STATES["idle"])
         self.alpha = self.amp = 1.0
-        self.level = self.glow = 0.0
+        self.level = self.glow = self.think = 0.0
         self.phase = [0.0, 0.0]
 
     def step(self, dt: float, state: str, raw: float) -> Look:
@@ -276,12 +279,13 @@ class Sim:
         self.alpha += ((SILENT_ALPHA if state == "silent" else 1.0) - self.alpha) * k
         self.amp += ((0.0 if state == "silent" else 1.0) - self.amp) * k
         self.level += (raw - self.level) * (1 - math.exp(-dt / 0.06))
+        self.think += ((1.0 if state == "thinking" else 0.0) - self.think) * k
         speed = 1 + 2 * self.level
         d = wave_dir(state)
         self.phase[0] = (self.phase[0] - d * dt * 5.0 * speed) % TAU
         self.phase[1] = (self.phase[1] - d * dt * 3.1 * speed) % TAU
         return Look(rgb=tuple(self.rgb), alpha=self.alpha, level=self.level, amp=self.amp,
-                    phase=tuple(self.phase), state=state)
+                    phase=tuple(self.phase), thinking=self.think, state=state)
 
 
 def fake_level(state: str, t: float) -> float:

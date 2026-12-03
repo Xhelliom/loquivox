@@ -8,6 +8,7 @@ from __future__ import annotations
 import _hermetic  # noqa: F401  (must precede any loquivox import)
 
 import json
+import math as _m
 import sys
 import tempfile
 from pathlib import Path
@@ -16,11 +17,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from loquivox.ui import companion_bubble as cb
 
+_tau = 2 * _m.pi
+
 # Every state is there; the water says the cost: blue standby, red for any cloud
 # session (cloud, listening, speaking), grey when silent.
-assert set(cb.STATES) == {"idle", "listening", "speaking", "cloud", "silent"}, cb.STATES
+assert set(cb.STATES) == {"idle", "listening", "thinking", "speaking", "cloud", "silent"}, cb.STATES
 def _is_red(c): return c[0] > 0.8 and c[1] < 0.4 and c[2] < 0.4
-for k in ("cloud", "listening", "speaking"):
+for k in ("cloud", "listening", "thinking", "speaking"):
     assert _is_red(cb.STATES[k]), k
 assert not _is_red(cb.STATES["idle"]) and not _is_red(cb.STATES["silent"])
 assert cb.STATES["idle"][2] > cb.STATES["idle"][0], "standby reads blue"
@@ -180,11 +183,11 @@ assert SW - W - cb.docked_margin("right", W, SW) == SW - cb.TAB_HIT
 assert SW - W - cb.docked_margin("left", W, SW) == -(W - cb.TAB_HIT)
 
 # Painting: dock 0 is the plain drop, dock 1 leaves only the tab in the state's colour.
-def frame(dock, edge=1, w=cb.SIZE, rgb=cb.STATES["cloud"], pulse=0.0):
+def frame(dock, edge=1, w=cb.SIZE, rgb=cb.STATES["cloud"], pulse=0.0, unit=1.0):
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, w)
     edge_x = w + (0 if edge > 0 else -w) if dock < 1 else (cb.TAB_HIT if edge > 0 else w - cb.TAB_HIT)
     cb.paint_window(cairo.Context(surf), cb.Look(rgb=rgb, alpha=1.0), w=w, dock=dock,
-                    edge=edge, edge_x=edge_x, pulse=pulse)
+                    edge=edge, edge_x=edge_x, pulse=pulse, unit=unit)
     return surf
 def px(surf, x, y):
     i = y * surf.get_stride() + x * 4
@@ -213,7 +216,6 @@ with tempfile.TemporaryDirectory() as d:
     SettingsManager.save(AppState())
     assert cb.load_size() == 96, "SettingsManager.save erased the size"
 
-import math as _m
 calls = []
 stub = NS(_sp={"dock": cb.Spring(0.0, 0.4), "size": cb.Spring(56.0)}, _docked=False, _edge="right", _w=cb.SIZE,
           _pos=(100, 50), _drag=cb.Drag(), _screen_size=lambda: (1920, 1080), _kick=lambda: calls.append("kick"),
@@ -238,5 +240,59 @@ assert stub._pos[0] == cb.rest_margin("right", cb.SIZE, 1920), "fully stowed: ou
 stub._docked = False; cb.CompanionBubble.dock(stub, "left", 0.0)
 assert stub._sp["dock"].damping == 1.0, "a plain release settles without bounce"
 print("dock ok")
+
+# ---- the input region: only what is drawn takes the pointer -----------------------
+# The window is bigger than the drop (shadow margin): clicks there go to the window below.
+sizes = range(cb.DROP_MIN, cb.DROP_MAX + 1, cb.DROP_STEP)
+for drop in sizes:
+    w = cb.window_size(drop)
+    c, r = w / 2, drop / 2
+    for edge in ("left", "right"):
+        reg = cb.input_region(w, drop, 0.0, edge)
+        hit = lambda x, y: reg.contains_point(int(x), int(y))
+        assert hit(c, c), drop
+        for k in range(16):          # the whole drop, hovered (1.04) too, takes click and drag
+            a = k * _tau / 16
+            for rr in (r - 0.5, r * 1.04 - 0.5):
+                assert hit(c + rr * _m.cos(a), c + rr * _m.sin(a)), (drop, k, rr)
+            far = r * 1.04 + 3
+            assert not hit(c + far * _m.cos(a), c + far * _m.sin(a)), ("margin", drop, k)
+        for x, y in ((0, 0), (w - 1, 0), (0, w - 1), (w - 1, w - 1), (1, c), (w - 2, c)):
+            assert not hit(x, y), ("margin", drop, x, y)
+
+    # stowed: the on-screen strip of the window, along the tab (breathing included), nothing else
+    for edge, e in (("right", 1), ("left", -1)):
+        reg = cb.input_region(w, drop, 1.0, edge)
+        xs = range(0, cb.TAB_HIT) if e > 0 else range(w - cb.TAB_HIT, w)
+        for pulse in (0.0, 1.0):
+            surf = frame(1.0, e, w=w, pulse=pulse, unit=drop / cb.DROP)
+            drawn = [(x, y) for x in xs for y in range(w) if px(surf, x, y)[3] > 60]
+            assert drawn and all(reg.contains_point(x, y) for x, y in drawn), (drop, edge, pulse)
+        assert all(reg.contains_point(x, w // 2) for x in xs), "the whole TAB_HIT width is the target"
+        assert not any(reg.contains_point(x, y) for x in xs for y in (0, 2, w - 3, w - 1)), "above and below the tab"
+        assert not any(reg.contains_point(x, w // 2) for x in range(w) if x not in xs), "offscreen part"
+# mid-way (the slide is interruptible): the drop still takes a click while it is drawn
+assert cb.input_region(cb.SIZE, cb.DROP, 0.5, "right").contains_point(cb.SIZE // 2, cb.SIZE // 2)
+print("input region ok")
+
+# The bubble keeps the region up to date with the size and the stowing, and only on change.
+shapes = []
+live = NS(_sp={"dock": cb.Spring(0.0), "size": cb.Spring(56.0)}, _edge="right", _w=cb.SIZE, _hit=None,
+          input_shape_combine_region=shapes.append)
+sync = lambda: cb.CompanionBubble._sync_input(live)
+sync(); sync()
+assert len(shapes) == 1 and not shapes[-1].contains_point(1, cb.SIZE // 2), "set once"
+live._sp["size"].value, live._w = 96.0, cb.window_size(96)
+sync()
+assert len(shapes) == 2 and shapes[-1].contains_point(live._w // 2 + 47, live._w // 2), "follows the size"
+live._sp["dock"].value = 1.0
+sync()
+assert len(shapes) == 3 and shapes[-1].contains_point(1, live._w // 2), "follows the stowing"
+assert not shapes[-1].contains_point(live._w // 2, live._w // 2)
+synced = []
+cb.CompanionBubble._sync_geometry(NS(_fit_window=lambda: None, _sync_input=lambda: synced.append(1),
+                                     _w=1, _sp={"dock": cb.Spring()}, _pos=(0, 0), _applied=(1, 0.0, (0, 0))))
+assert synced == [1], "every geometry pass (kick and tick) refreshes the region"
+print("live region ok")
 
 print("✓ companion bubble OK")

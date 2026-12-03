@@ -124,6 +124,7 @@ def test_cascade_idle_prints_idle():
 def test_close_during_consult_sends_nothing():
     talk = LiveTalk.__new__(LiveTalk)
     talk._stop, sent = False, []
+    talk._working = set()
     talk._settle = lambda **k: None
     talk._append = lambda *a, **k: sent.append(a)
     talk._session = SimpleNamespace(

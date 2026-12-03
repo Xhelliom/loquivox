@@ -435,6 +435,22 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Une dictée en direct terminée ou annulée ne laisse aucune tâche en attente ni trace asyncio
   - [x] Un test reproduit la fermeture et échoue sur le code actuel
 
+### Lot — Lot 35 — Bulle : clics et état réflexion (launched, one at a time)
+
+- **Compagnon : montrer un état « réflexion » entre ta phrase et la réponse** — done
+
+  Constat 2 de la revue de design (carte 64ae9f1b) : pendant que le modèle réfléchit ou qu'un outil tourne, la bulle affiche « écoute » à niveau zéro (src/loquivox/handlers/companion.py). Poser un état thinking entre la fin du tour de l'utilisateur et le premier son de la réponse, pour chaque moteur qui le permet proprement (dire lesquels non), le dessiner dans les styles existants de companion_bubble.py / companion_bubble_styles.py sans refonte (le nouveau design n'est pas choisi), et le publier dans companion.state (services/events.py, config.example.toml : ne pas casser les règles existantes de l'opérateur qui lisent idle/listening/speaking — documenter l'effet).
+
+  - [x] Après une question, la bulle montre un état distinct jusqu’au premier son de la réponse, y compris pendant un appel d’outil
+  - [x] companion.state publie thinking et la documentation des règles le dit
+  - [x] Les moteurs non couverts sont nommés dans le rapport
+- **Bulle du compagnon : ne prendre les clics que sur le rond** — done
+
+  Constat 8 de la revue de design (livrable 2026-12-03-bulle-compagnon-design.md de la carte 64ae9f1b) : src/loquivox/ui/companion_bubble.py ne pose aucune région d'entrée ; la fenêtre de 88 px pour une bulle de 56 prendrait les clics dans la marge transparente et ouvrirait une session payante. Lu dans le code, pas essayé : vérifier d'abord, puis poser une région d'entrée à la taille de la bulle (comme src/loquivox/ui/capture_halo.py), tenue à jour avec la taille et l'état rangé. Valable quel que soit le design choisi.
+
+  - [x] Un clic dans la marge transparente atteint la fenêtre dessous
+  - [x] Le clic, le clic droit et le glisser sur la bulle et sur l’onglet rangé marchent toujours, à toutes les tailles
+
 ### Not in a lot
 
 - **Bulle du compagnon : proposer un nouveau design (maquettes à choisir)** — review

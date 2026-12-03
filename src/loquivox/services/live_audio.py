@@ -40,6 +40,10 @@ ECHO_HANGOVER: float = 0.25
 PREBUFFER: float = 0.2
 #: longest a closing session waits for the last reply to finish playing
 SPEECH_TAIL_TIMEOUT: float = 15.0
+#: how long after the user's sentence a reply with nothing at work is still awaited
+REPLY_WAIT: float = 8.0
+#: output level (the bubble's scale) from which the reply counts as heard
+HEARD_LEVEL: float = 0.02
 
 
 class LiveAudio:
@@ -59,6 +63,11 @@ class LiveAudio:
         self._speech_deadline: Optional[float] = None
         #: last transcript or audible audio, never cleared (``idle_for``)
         self._last_activity = time.monotonic()
+        #: when a reply last became due (the user spoke, a tool answered); None
+        #: once it has been heard. With ``_working``, what ``thinking()`` reads.
+        self._asked_at: Optional[float] = None
+        #: delegations / function calls in flight
+        self._working: set = set()
 
     def _init_audio(self) -> None:
         #: the jitter buffer, all under ``_audio_lock``: output chunks as
@@ -191,9 +200,12 @@ class LiveAudio:
             if done < need:
                 outdata[done:] = bytes(need - done)
                 self._primed = False
+        pcm = np.frombuffer(outdata, dtype=np.int16)[:done // 2].astype(np.float32)
+        level = min(1.0, float(np.sqrt(np.mean(pcm ** 2))) / 32768 * 6) if pcm.size else 0.0
+        if level >= HEARD_LEVEL:
+            self._asked_at = None   # heard, not merely received: the wait is over
         if self.on_level:
-            pcm = np.frombuffer(outdata, dtype=np.int16)[:done // 2].astype(np.float32)
-            self.on_level("out", min(1.0, float(np.sqrt(np.mean(pcm ** 2))) / 32768 * 6) if pcm.size else 0.0)
+            self.on_level("out", level)
 
     def _flush_audio(self) -> None:
         """Drop everything not yet played — the user has started speaking."""
@@ -202,6 +214,22 @@ class LiveAudio:
             self._offset = self._queued = self._audible = 0
             self._primed = False
         self._last_audio = 0.0   # this reply is over; nothing more is coming
+
+    def thinking(self) -> bool:
+        """
+        A reply is owed and not yet heard: the user's sentence is over (closed,
+        or quiet for ``TALK_LIVE_TURN_GAP``), or a tool is still at work. Never
+        while the user has the floor; who is audibly speaking is the caller's
+        to say, and wins over this.
+        """
+        now = time.monotonic()
+        last = self._last_delta.get("user")
+        if last is not None and now - last < config_module.CFG.TALK_LIVE_TURN_GAP:
+            return False
+        if self._working:
+            return True
+        asked = self._asked_at
+        return asked is not None and now - asked < REPLY_WAIT
 
     def idle_for(self) -> float:
         """Seconds since anyone last said or heard anything (audible audio, transcript)."""
@@ -259,6 +287,8 @@ class LiveAudio:
         with self._lock:
             text = self._live[role] = self._live.get(role, "") + delta
             self._last_delta[role] = self._last_activity = time.monotonic()
+            if role == "user":
+                self._asked_at = self._last_activity
         ChatManager.stream(role, _strip_marker(text) if role == "assistant" else text)
 
     def _on_user_said(self, text: str) -> None:

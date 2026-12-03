@@ -7,9 +7,11 @@ as a cloud session is open (the cost is visible), faded grey when silent.
 Colours are crossfaded by springs, never cut. The waves say the voice: their
 height follows the real audio level, rightwards when the user talks, leftwards
 (with a faint white glow) when the companion does, a barely-there sway on
-standby, flat and still when silent. Never takes focus. Drag it anywhere; the
-spot is remembered in settings.json. A click calls ``on_click``, a right click
-pops a menu of presence modes.
+standby, flat and still when silent. While a reply is awaited (``thinking``) the
+water rests and a white arc circles inside the rim. Never takes focus, and only the
+drop (or the stowed tab) takes the pointer: the margin around lets clicks through.
+Drag it anywhere; the spot is remembered in settings.json. A click calls
+``on_click``, a right click pops a menu of presence modes.
 
 Stowing: drop it against the left or right edge (or throw it toward it: the
 release velocity is projected like a scroll's) and it flattens against the edge
@@ -72,12 +74,14 @@ DRAG_THRESHOLD = 4               # px of travel before a press becomes a drag
 SILENT_ALPHA = 0.6               # the grey water of the silent mode
 WATER = 0.55                     # share of the drop filled with water
 LOUD = 0.02                      # level above which the waves count as moving
+HOVER_SCALE = 1.04               # the drop under the pointer
 
 # state → water colour (r, g, b). Cost reads from colour, who talks from motion.
 _BLUE, _RED, _GREY = (0.353, 0.706, 0.941), (0.898, 0.282, 0.302), (0.55, 0.57, 0.60)
 STATES = {
     "idle":      _BLUE,   # local standby
     "listening": _RED,    # the user talks to an open cloud session
+    "thinking":  _RED,    # a reply is being worked out (model or tool)
     "speaking":  _RED,    # the companion talks
     "cloud":     _RED,    # a cloud session is open and billed
     "silent":    _GREY,   # muted
@@ -123,8 +127,8 @@ def tick_interval(state: str, *, moving: bool, loud: bool, anim: bool, visible: 
     if moving:
         return 16
     if docked:
-        return 33 if state in ("cloud", "listening", "speaking") else 0
-    if loud or state in ("listening", "speaking"):
+        return 33 if state in ("cloud", "listening", "thinking", "speaking") else 0
+    if loud or state in ("listening", "thinking", "speaking"):
         return 16
     return 0 if state == "silent" else 66
 
@@ -142,6 +146,7 @@ class Look:
     stretch: float = 0.0        # 0..0.08 along ``angle``
     angle: float = 0.0
     speaking: float = 0.0       # 0..1 white inner glow
+    thinking: float = 0.0       # 0..1 the circling arc (``paint_thinking``)
     state: str = "idle"         # for the alternative styles (companion_bubble_styles)
 
 
@@ -211,8 +216,26 @@ def paint(cr: cairo.Context, look: Look) -> None:
     cr.set_line_width(1)
     cr.arc(0, 0, r - 0.5, 0, 2 * math.pi)
     cr.stroke()
+    paint_thinking(cr, look)
     cr.pop_group_to_source()
     cr.paint_with_alpha(look.opacity)
+
+
+def paint_thinking(cr: cairo.Context, look: Look) -> None:
+    """A white arc circling inside the rim (origin = the drop's centre), faded in by
+    ``look.thinking``; every style draws it. Still, it reads as a mark of its own."""
+    if look.thinking <= 0.01:
+        return
+    a0 = -look.phase[0]
+    cr.save()
+    cr.new_path()
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    for rgba, width in (((0, 0, 0, 0.35), 5.0), ((1, 1, 1, 0.95), 2.8)):   # dark edge: legible on water
+        cr.set_source_rgba(*rgba[:3], rgba[3] * look.thinking)
+        cr.set_line_width(width)
+        cr.arc(0, 0, DROP / 2 - 6, a0, a0 + 1.9)
+        cr.stroke()
+    cr.restore()
 
 
 def load_position() -> Tuple[int, int]:
@@ -311,6 +334,34 @@ def _smooth(x: float) -> float:
     return x * x * (3 - 2 * x)
 
 
+def tab_length(unit: float, pulse: float = 0.0) -> float:
+    """The stowed tab's length, px; ``pulse`` 0..1 is its breathing."""
+    return max(14.0, DROP * unit * 0.55) * (1 + 0.25 * pulse)
+
+
+def input_region(w: int, drop: float, dock: float, edge: str) -> cairo.Region:
+    """Where the ``w`` px window takes the pointer: the drop (``drop`` px, hovered size
+    plus its 1 px rim) while it is drawn, the on-screen strip along the tab while that
+    is (``dock`` 0 → 1 = stowed against ``edge``). The rest of the window — shadow and
+    glow margin — lets every click through to what lies below."""
+    c = w / 2
+    rects = []
+    if dock < 0.8:                      # paint_window has faded the drop out by there
+        r = drop / 2 * HOVER_SCALE + 1
+        for y in range(w):              # a disc, one row at a time
+            dy = max(0.0, abs(y + 0.5 - c) - 0.5)
+            if dy < r:
+                half = math.sqrt(r * r - dy * dy)
+                x0, x1 = max(0, math.floor(c - half)), min(w, math.ceil(c + half))
+                rects.append(cairo.RectangleInt(x0, y, x1 - x0, 1))
+    if dock > 0.7:                      # the tab is showing
+        length = tab_length(drop / DROP, 1.0)    # at full breath: the target does not throb
+        y0, y1 = math.floor(c - length / 2), math.ceil(c + length / 2)
+        x = 0 if edge == "right" else w - TAB_HIT
+        rects.append(cairo.RectangleInt(x, y0, TAB_HIT, y1 - y0))
+    return cairo.Region(rects)
+
+
 def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 1.0,
                  dock: float = 0.0, edge: int = 1, edge_x: float = 0.0, pulse: float = 0.0,
                  draw: Callable = None) -> None:
@@ -341,7 +392,7 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
     tab = _smooth((s - 0.7) / 0.3)
     if tab > 0.002:
         thick = TAB_THICK + 2 * pulse
-        length = max(14.0, DROP * unit * 0.55) * (1 + 0.25 * pulse)
+        length = tab_length(unit, pulse)
         x = (TAB_HIT if edge > 0 else w - TAB_HIT) - thick    # centred on the screen edge: the outer half is offscreen
         y = (w - length) / 2
         rad = thick
@@ -436,6 +487,7 @@ class CompanionBubble(Gtk.Window):
         self._reveal_id = 0      # hover-to-reveal timer
         self._breath = 0.0
         self._applied = None
+        self._hit = None         # what the current input region was built from
         self._press = None       # (x, y, pos) while the left button is down
         self._drag = Drag()
         self._hover = False
@@ -456,6 +508,7 @@ class CompanionBubble(Gtk.Window):
             bump=Spring(0.0, response=0.25, damping=0.7),   # the wake-word start
             stretch=Spring(0.0, response=0.4),
             glow=Spring(0.0),
+            think=Spring(0.0),
             appear=Spring(0.0, response=0.35, damping=0.8),
             dock=Spring(1.0 if self._docked else 0.0, response=0.4),   # 1 = stowed behind the edge
             size=Spring(float(self._drop), response=0.25),
@@ -541,6 +594,7 @@ class CompanionBubble(Gtk.Window):
         sp["alpha"].target = SILENT_ALPHA if st == "silent" else 1.0
         sp["calm"].target = 0.0 if st == "silent" else 1.0
         sp["glow"].target = 1.0 if st == "speaking" else 0.0
+        sp["think"].target = 1.0 if st == "thinking" else 0.0
 
     def _anim(self) -> bool:
         s = Gtk.Settings.get_default()
@@ -624,11 +678,22 @@ class CompanionBubble(Gtk.Window):
             self.resize(w, w)
 
     def _sync_geometry(self) -> None:
-        """Re-apply the margins when the window size or the stowing spring moved."""
+        """Re-apply the margins and the input region when the window size or the stowing
+        spring moved."""
         self._fit_window()
+        self._sync_input()
         key = (self._w, round(self._sp["dock"].value, 3), self._pos)
         if key != self._applied:
             self._apply_position()
+
+    def _sync_input(self) -> None:
+        """The input region follows the drop's size and the stowing (see ``input_region``)."""
+        d = self._sp["dock"].value
+        key = (self._w, round(self._sp["size"].value), d < 0.8, d > 0.7, self._edge)
+        if key != self._hit:
+            self._hit = key
+            self.input_shape_combine_region(
+                input_region(self._w, self._sp["size"].value, d, self._edge))
 
     def _margin_right(self, screen_w: int) -> int:
         """Where the window really is: ``_pos`` blended toward the stowed margin by the spring."""
@@ -654,7 +719,7 @@ class CompanionBubble(Gtk.Window):
     def _rest_scale(self) -> None:
         """Press 0.95, hover 1.04, else 1; every change restarts from the shown value."""
         sc = self._sp["scale"]
-        sc.target = 0.95 if self._press is not None else 1.04 if self._hover else 1.0
+        sc.target = 0.95 if self._press is not None else HOVER_SCALE if self._hover else 1.0
         sc.response, sc.damping = (0.4, 1.0) if self._press is None else (0.25, 0.8)
         self._kick()
 
@@ -839,13 +904,14 @@ class CompanionBubble(Gtk.Window):
             scale=(0.6 + 0.4 * a) * sp["scale"].value * (1 + sp["bump"].value),
             opacity=max(0.0, min(1.0, a)),
             stretch=sp["stretch"].value, angle=self._angle,
-            speaking=max(0.0, min(1.0, sp["glow"].value)), state=self._state)
+            speaking=max(0.0, min(1.0, sp["glow"].value)),
+            thinking=max(0.0, min(1.0, sp["think"].value)), state=self._state)
 
     def _on_draw(self, _w, cr: cairo.Context) -> bool:
         from loquivox.ui.companion_bubble_styles import draw_current
         sp, sw = self._sp, self._screen_size()[0]
         e = 1 if self._edge == "right" else -1
-        live = self._state in ("cloud", "listening", "speaking")
+        live = self._state in ("cloud", "listening", "thinking", "speaking")
         pulse = min(1.0, (0.5 + 0.5 * math.sin(self._breath)) * 0.6 * live
                     + sp["level"].value + 12 * max(0.0, sp["bump"].value))
         edge_x = self._w + self._margin_right(sw) if e > 0 else self._w + self._margin_right(sw) - sw
@@ -880,7 +946,7 @@ if __name__ == "__main__":
         styles.set_style(args.style)
     bubble = CompanionBubble(on_click=lambda: print("click"),
                              modes=[(m, lambda m=m: print("mode", m)) for m in ("Veille", "Toujours à l'écoute", "Muet")])
-    states = itertools.cycle((args.state,) if args.state else ("idle", "cloud", "listening", "speaking", "silent"))
+    states = itertools.cycle((args.state,) if args.state else ("idle", "cloud", "listening", "thinking", "speaking", "silent"))
     clock = [0.0]
 
     def _next():
