@@ -359,7 +359,7 @@ class Config:
     #                the server owns turn-taking and interruptions and the
     #                reply keeps the prosody of speech, but the conversation
     #                is held by the Realtime model, not by [models] chat.
-    #   "live"     — one OpenAI Live session (gpt-live-1): the voice model
+    #   "live"     — one OpenAI Live session (gpt-live-1.1): the voice model
     #                holds the conversation but *delegates* the thinking, so
     #                the choice of LLM comes back. See TALK_LIVE_DELEGATION.
     # The writing pass is a text completion either way.
@@ -403,17 +403,21 @@ class Config:
         "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar",
         "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi",
         "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat")
-    TALK_LIVE_MODEL: str = "gpt-live-1"
+    TALK_LIVE_MODEL: str = "gpt-live-1.1"
     TALK_LIVE_VOICE: str = "marin"
-    #: The voices gpt-live-1 speaks with — the Realtime ten plus twelve of its
-    #: own. Only bossa/tempo are not English; the model itself is multilingual
-    #: (it speaks the language its instructions are written in), but the accent
-    #: of a voice is not a setting.
+    #: The voices Live speaks with — the Realtime ten, twelve of its own, and
+    #: the nine of 16/10/2026: nuri, juni, flitz (German), brise, sillage
+    #: (French), nira (Hindi), harema, shida (Japanese), noeul (Korean). Apart
+    #: from those and bossa/tempo they are English; the model itself is
+    #: multilingual (it speaks the language its instructions are written in),
+    #: but the accent of a voice is not a setting.
     TALK_LIVE_VOICES: Tuple[str, ...] = (
         "marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage",
         "shimmer", "verse", "beacon", "bossa", "cinder", "delta", "gleam",
-        "meridian", "quartz", "ripple", "stone", "tempo", "vesper", "willow")
-    #: Who does the thinking gpt-live-1 delegates. The choice is made when the
+        "meridian", "quartz", "ripple", "stone", "tempo", "vesper", "willow",
+        "brise", "sillage", "nuri", "juni", "flitz", "nira", "harema",
+        "shida", "noeul")
+    #: Who does the thinking the Live voice model delegates. The choice is made when the
     #: session opens and cannot change while it runs.
     #:   "client"    — our own backend: STATE.ai_chat_model through
     #:                 api.get_ai_client(), with every enabled plugin's tool on

@@ -90,7 +90,7 @@ transcription/    Pluggable speech-to-text: factory + dispatcher; backends for
 services/         audio (record+transcribe), ai (chat+vision), tts (engine per
                   CFG.TTS_ENGINES: Groq Orpheus EN / OpenAI multilingual /
                   Piper local via tts_piper.py), mcp_tools (MCP client: servers → plugins), realtime_talk (speech-to-speech
-                  talk mode), live_talk (gpt-live-1: speech in/out, thinking
+                  talk mode), live_talk (gpt-live-1.1: speech in/out, thinking
                   delegated back to our own model),
                   gemini_live (Gemini Live, same surface, no delegation) +
                   live_audio (mic gate / jitter buffer / turns they share),
@@ -140,7 +140,7 @@ spawns `ModeHandler._talk_worker`, which owns everything until the session ends.
   sink that switch tears down. Realtime's `close()` closes the socket rather
   than stopping the loop under it; Live's sends `session.close` and reads on
   until `session.closed`, as its guide asks (bounded by `CLOSE_TIMEOUT`).
-- `live` — `services/live_talk.py`: one `gpt-live-1` session, which *splits*
+- `live` — `services/live_talk.py`: one `gpt-live-1.1` session, which *splits*
   the job rather than holding it. See the Live engine section below.
 
 The last two share one loop, `_talk_converse_server`, because both answer the
@@ -324,11 +324,36 @@ guards against a second session. Knobs live under `[talk]` in config.toml.
 
 ### The Live engine (`services/live_talk.py`)
 
-`gpt-live-1` is not another Realtime. The voice model hears, speaks and owns
+The Live model (`gpt-live-1.1`, `[talk] live_model`) is not another Realtime. The voice model hears, speaks and owns
 the rhythm of the exchange, and **delegates** anything that needs reasoning.
 Which is the point: with `delegation: {"type": "client"}` the thing it
 delegates to is ours, so the choice of LLM comes back — the voice is OpenAI's,
 the thinking is whatever `[models] chat` points at, plugins included.
+
+**When to delegate is said in plain words** (`live_talk.delegation_policy`,
+appended to the session instructions in both modes): gpt-live-1.1's prompting
+guide asks for the backend's capabilities, when to delegate and when not to.
+The capabilities are the tools on the table, listed generically (name and
+description, cut at `CAPABILITY_CHARS`). What a tool only *leads to* is never
+cut: `Plugin.catalog` (`find_tools`: one line per deferred MCP server) is
+listed whole, through `Desks.catalog`. Real sessions, 03/12/2026
+(`python tests/bench_live_measures.py delegate`): a greeting delegates nothing,
+a request for a tool delegates once.
+
+**Re-measured on gpt-live-1.1** (03/12/2026, `tests/bench_live_measures.py`,
+synthesized French, no sound card; run it again on the next model):
+- gated blocks sent as zeros: 12 replies, longest pause inside one 0.8 s;
+- gated blocks **not sent at all**: no stall in 3 replies (0.4 s at most) —
+  nor on gpt-live-1 the same day (3 replies, 0.82 s at most). The stall
+  described below no longer reproduces on this bench; the zeros rule stays,
+  the API asking for a continuous input;
+- frames: 100 ms at real time (some shorter), usually ≤ 0.37 s apart (once
+  0.53 s); idle ones exact zeros over 150 s, faint ones hugging a reply up to
+  64 (`SILENT_PEAK`), speech 11–21k;
+- `AUDIO_IDLE` 1 s holds (gpt-live-1 reached 1.3 s once that day);
+- output transcript deltas leave up to 1.44 s inside a reply, over
+  `TALK_LIVE_TURN_GAP` (1.2 s): one reply can be recorded as several
+  assistant turns (so did gpt-live-1, up to 1.69 s). Not changed.
 
 `CFG.TALK_LIVE_DELEGATION` (`resolve_delegation()`, shared with the Settings
 dialog so a greyed field can never disagree with the session) picks the side,

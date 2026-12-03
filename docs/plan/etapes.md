@@ -272,29 +272,21 @@ Une mémoire d'une session à l'autre (projets, décisions, préférences) et un
 
 ### Not in a lot
 
-- **Passer le moteur Live à gpt-live-1.1 et ses voix françaises (Aube, Rivage)** — backlog
-
-  OpenAI a sorti GPT-Live-1.1 le 15/10/2026 dans ChatGPT : de nouvelles voix, dont deux françaises (Aube, Rivage), et de meilleurs accents. Sa date d'arrivée dans l'API n'est pas annoncée. NE PAS DÉMARRER avant que le modèle réponde dans l'API : vérifier d'abord son id exact et les ids des voix (la presse donne les noms d'affichage, pas les ids). Ensuite, dans config.py : TALK_LIVE_MODEL passe à ce nouvel id, et les nouvelles voix sont ajoutées à TALK_LIVE_VOICES (le commentaire « seules bossa/tempo ne sont pas anglaises » est à corriger). Le choix de voix des Réglages (onglet Conversation) suit tout seul. Il faut aussi vérifier que les invariants de live_talk.py tiennent encore sur 1.1 : envoyer des zéros quand le micro est retenu, AUDIO_IDLE, l'absence d'événement de fin de tour. Le self-check du module et un vrai essai en font foi. Mettre à jour CLAUDE.md et config.example.toml.
-
-  - [ ] L'id du modèle et les ids des voix sont vérifiés dans l'API, pas recopiés de la presse
-  - [ ] Une session Live s'ouvre sur 1.1 avec une voix française et parle sans à-coups
-  - [ ] python src/loquivox/services/live_talk.py et tests/test_plugins.py passent
-  - [ ] CLAUDE.md et config.example.toml mentionnent 1.1 et les nouvelles voix
-- **Ajouter la carte Réglages « Ce que le compagnon ne répète plus »** — backlog
+- **Ajouter la carte Réglages « Ce que le compagnon ne répète plus »** — done
 
   La mémoire de `src/loquivox/services/memory.py` n'a pas d'interface. Ajouter dans Réglages → Compagnon (ou Plugins) une carte construite avec `_group`/`_field`/`_actions` : liste des règles avec texte modifiable, suppression, ajout manuel, et pour chacune le nombre de messages écartés. Écriture par l'Apply unique. Une modification doit s'appliquer sans redémarrage. Vérifier aussi que le filtre est appelé avant le réveil du compagnon (chemin des notifications), car aucun fichier de ce chemin n'a changé dans le diff.
 
-  - [ ] La règle créée à la voix (« ne me parle plus des revues Copilot ») apparaît dans la carte des Réglages
-  - [ ] Modifier ou supprimer une règle prend effet sans redémarrage et survit à un redémarrage
-  - [ ] Chaque règle affiche son compteur de messages écartés
-  - [ ] Une notification couverte par une règle ne réveille pas le compagnon et n'ouvre pas de session ; les autres passent (autotest)
-- **Ajouter la carte « Règles » dans Réglages → Plugins** — backlog
+  - [x] La règle créée à la voix (« ne me parle plus des revues Copilot ») apparaît dans la carte des Réglages
+  - [x] Modifier ou supprimer une règle prend effet sans redémarrage et survit à un redémarrage
+  - [x] Chaque règle affiche son compteur de messages écartés
+  - [x] Une notification couverte par une règle ne réveille pas le compagnon et n'ouvre pas de session ; les autres passent (autotest)
+- **Ajouter la carte « Règles » dans Réglages → Plugins** — done
 
   Le moteur de règles (`src/loquivox/services/rules.py`) existe, mais le critère d'acceptation demande que Réglages → Plugins liste les règles et dise pour chacune la dernière exécution (ok ou erreur). Le diff ne touche aucun fichier d'interface, seulement `src/loquivox/services/plugins.py` (+5). Ajouter une carte « Règles » en lecture seule (l'édition reste dans `config.toml` pour cette version) : une ligne par règle avec l'événement, la ou les actions, l'heure et le résultat de la dernière exécution. Exposer ce dernier résultat depuis `rules.py` s'il n'existe pas encore.
 
-  - [ ] Réglages → Plugins affiche une carte « Règles » listant chaque règle de `config.toml`
-  - [ ] Chaque règle montre sa dernière exécution (ok ou erreur, avec heure), et « jamais exécutée » sinon
-  - [ ] Un test couvre la lecture du dernier résultat depuis `rules.py`
+  - [x] Réglages → Plugins affiche une carte « Règles » listant chaque règle de `config.toml`
+  - [x] Chaque règle montre sa dernière exécution (ok ou erreur, avec heure), et « jamais exécutée » sinon
+  - [x] Un test couvre la lecture du dernier résultat depuis `rules.py`
 
 ## Phase 8 — Bureau et portabilité
 
@@ -397,8 +389,49 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Démarré en silence puis passé actif, « hey jarvis » réveille le compagnon
   - [x] tests/test_presence.py couvre ce cas
 
+### Lot — Lot 32 — Live en 1.1 (launched, one at a time)
+
+- **Passer le moteur Live à gpt-live-1.1 et ses nouvelles voix françaises (Brise, Sillage)** — done
+
+  gpt-live-1.1 est dans l'API depuis le 19/11/2026 (vérifié le 03/12 : models.list le liste ; changelog https://developers.openai.com/api/docs/changelog, page modèle https://developers.openai.com/api/docs/models/gpt-live-1.1). Aucun changement cassant annoncé, mêmes événements de contexte, même prix à la minute ; gpt-live-1 n'est pas déprécié.
+  À faire : src/loquivox/config.py — TALK_LIVE_MODEL = gpt-live-1.1 ; TALK_LIVE_VOICES : ajouter les voix du 16/10, dont les françaises brise et sillage (et nuri, juni, flitz, nira, harema, shida, noeul) — vérifier chaque id par une vraie session. config.example.toml, README.md, docs/index.html, CLAUDE.md et src/loquivox/ui/settings_dialog.py là où ils nomment le modèle ou les voix. Couvre aussi le compagnon.
+  La doc demande de décrire en langage clair quand déléguer : relire les instructions de session dans src/loquivox/services/live_talk.py.
+  Vérifier sur 1.1 par une vraie session les mesures dont dépend live_talk.py (micro retenu = zéros, trames silencieuses, AUDIO_IDLE). Ne pas faire : standby (WebRTC seulement), Decisions.
+  Le ~/.config/loquivox/config.toml de l'opérateur fixe live_model = gpt-live-1 : ne pas le modifier depuis la carte.
+
+  - [x] Une session Live et une session compagnon s’ouvrent sur gpt-live-1.1 sans réglage
+  - [x] Brise et Sillage sont proposées dans Réglages et parlent dans une vraie session
+  - [x] Les mesures dont dépend le moteur Live sont revérifiées sur 1.1, résultat noté
+  - [x] Les tests existants du moteur Live passent
+
+### Lot — Lot 33 — Menu de la barre d’état (planned, one at a time)
+
+- **Menu de la barre d’état : retirer la liste de l’historique** — ready
+
+  Demande de l’opérateur (voix, 03/12) : le menu de l’icône Loquivox dans la barre d’état est encombré par la longue liste de tous les textes dictés. La retirer.
+  src/loquivox/ui/tray.py (_build_menu, _make_history_callback) : enlever les entrées d’historique, l’entrée « (No History) » et « Clear History ». Le reste du menu ne change pas. Retirer le code et les réglages devenus morts (ex. ANSWER_HISTORY_LIMIT s’il ne sert plus), les libellés de locale_fr.py, et accorder README.md / docs/index.html s’ils promettent l’historique dans le menu. Ne pas toucher à HistoryManager au-delà : l’historique des conversations sert ailleurs. Dire dans le rapport si un texte passé ou l’effacement de l’historique ne sont plus accessibles nulle part.
+
+  - [ ] Le menu de la barre d’état ne montre plus aucun texte dicté, quelle que soit la taille de l’historique
+  - [ ] Silence, Afficher le chat, Raccourcis, Réglages et Quitter fonctionnent comme avant
+  - [ ] tests/test_i18n.py passe
+
 ### Not in a lot
 
+- **Dictée en direct : fermer proprement la session pour ne plus remplir le journal d'erreurs** — backlog
+
+  Le journal compte 38 « RuntimeError: Event loop is closed » (dernières : 22/11 20:48, 01/12 15:09), avec « Fatal error on SSL protocol » et « coroutine ignored GeneratorExit ». La trace du 01/12 part de src/loquivox/transcription/openai_realtime_backend.py:150 (_session, async for event in conn) : la boucle asyncio est fermée alors que la lecture attend encore. Aucun effet constaté pour l'utilisateur (non vérifié). Trouver pourquoi la session survit à sa boucle et la fermer proprement.
+
+  - [ ] Une dictée en direct terminée ou annulée ne laisse aucune tâche en attente ni trace asyncio
+  - [ ] Un test reproduit la fermeture et échoue sur le code actuel
+- **Bulle du compagnon : proposer un nouveau design (maquettes à choisir)** — review
+
+  Demande de l’opérateur (voix, 03/12) : revoir et améliorer le design de la petite bulle Loquivox (le compagnon : src/loquivox/ui/companion_bubble.py et companion_bubble_styles.py). Étape de proposition seulement : ne pas modifier le code.
+  Partir de l’existant : rendre les styles et les états actuels (veille, réflexion, écoute, parole, silence ; rangée sur un bord) et dire ce qui fait faible. Puis proposer 3 directions nettement différentes, chacune montrée dans tous ses états, avec le mouvement (GIF ou WebP animé), sur fond clair et sombre, à taille réelle et agrandie. Rester faisable avec la techno actuelle de la bulle ; dire le coût et le risque compositeur de chacune. Finir par une recommandation. Publier chaque rendu comme livrable de la carte.
+
+  - [ ] L’existant et ses défauts sont montrés en images
+  - [ ] Trois directions, chacune dans tous les états, animées, publiées comme livrables
+  - [ ] Une recommandation avec le coût d’implémentation
+  - [ ] Aucun fichier de src modifié
 - **Live : calibrer le filtre anti-écho quand le son sort, pas à la réception** — backlog
 
   Sous le moteur Live, `EchoGate` lance sa calibration (600 ms) dès que `_quiet()` passe à faux, c'est-à-dire à la RÉCEPTION de la première trame audible (`LiveTalk._mic_chunks`). Depuis la PR #43, le tampon anti-gigue (`PREBUFFER` = 200 ms) ne joue cette trame qu'environ 200 ms plus tard. La fenêtre mesure donc en partie autre chose que l'écho : la fin de phrase de l'utilisateur, un bruit.

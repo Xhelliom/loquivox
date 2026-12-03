@@ -575,6 +575,9 @@ def test_live_fields_are_the_engines_and_the_companion_has_its_own():
         cls._engine_combo.set_active_id(engine)
         assert cls._live_voice.get_sensitive() is on, engine
     cls._engine_combo.set_active_id("cascade")
+    for combo in (cls._live_voice, cls._comp_voice):
+        offered = {row[0] for row in combo.get_model()}
+        assert {"Brise", "Sillage"} <= offered, offered
     # the companion's: "like the conversation" first, and its own value wins
     assert cls._comp_voice.get_active_id() == ""
     assert cls._comp_voice.get_model()[0][0] == "Like the conversation"
