@@ -21,9 +21,9 @@ _tau = 2 * _m.pi
 
 # Every state is there; the water says the cost: blue standby, red for any cloud
 # session (cloud, listening, speaking), grey when silent.
-assert set(cb.STATES) == {"idle", "listening", "speaking", "cloud", "silent"}, cb.STATES
+assert set(cb.STATES) == {"idle", "listening", "thinking", "speaking", "cloud", "silent"}, cb.STATES
 def _is_red(c): return c[0] > 0.8 and c[1] < 0.4 and c[2] < 0.4
-for k in ("cloud", "listening", "speaking"):
+for k in ("cloud", "listening", "thinking", "speaking"):
     assert _is_red(cb.STATES[k]), k
 assert not _is_red(cb.STATES["idle"]) and not _is_red(cb.STATES["silent"])
 assert cb.STATES["idle"][2] > cb.STATES["idle"][0], "standby reads blue"

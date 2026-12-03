@@ -70,6 +70,10 @@ class _NoKeys:
         yield
 
 
+def _not_thinking() -> bool:
+    return False
+
+
 def _look(session) -> None:
     from loquivox.handlers.mode import ModeHandler
     ModeHandler._talk_look(session)
@@ -126,6 +130,7 @@ def _converse(session, prefix=()) -> None:
         talk.prefix = list(prefix)
         if _companion is not None:
             talk.on_level = _companion.on_level
+            _companion.thinking = talk.thinking
         return talk
     ModeHandler._talk_converse_server(session, _NoKeys(), engine,
                                       "Gemini Live" if google else "Live")
@@ -210,7 +215,8 @@ class Companion:
         self._away: set = set()   # why the companion is silent without being asked: "lock", "idle"
         self._before = "active"   # the user's mode, to return to when the last reason is gone
         self._emitted = None  # last state published as an event
-        self._voice = None   # "listening" / "speaking" last posted to the bubble
+        self._voice = None   # "listening" / "thinking" / "speaking" last posted to the bubble
+        self.thinking: Callable[[], bool] = _not_thinking   # the open engine's, set by _converse
         self._heard = float("-inf")   # monotonic time of the last word heard in standby
         self._retry = float("-inf")   # no source wake before this
         self._last: tuple = ([], 0.0)  # (turns, monotonic end) of the previous session, to resume
@@ -363,9 +369,10 @@ class Companion:
             if level >= 0.02:
                 self._loud = now
         speaking = now - self._loud < SPEAK_HOLD
-        self.bubble.set_level(self._out if speaking and who != "out" else level)
+        voice = "speaking" if speaking else "thinking" if self.thinking() else "listening"
+        shown = self._out if speaking and who != "out" else level
+        self.bubble.set_level(0.0 if voice == "thinking" else shown)
         self._duck(who, level, now)
-        voice = "speaking" if speaking else "listening"
         if voice != self._voice:
             self._voice = voice
             self._set_state(voice)
@@ -427,6 +434,7 @@ class Companion:
         STATE.current_mode, STATE.talk_engine = "ai", "live"
         STATE.echo_advised = False
         self._out, self._loud, self._voice = 0.0, float("-inf"), None
+        self.thinking = _not_thinking
         self._ducking, self._user_run, self._user_last = False, 0, float("-inf")
         self._room, self._room_blocks = 0.0, 0
         self.bubble.pulse()                # heard: "I'm listening"

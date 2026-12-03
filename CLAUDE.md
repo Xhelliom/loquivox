@@ -974,6 +974,15 @@ autorisé", nothing reopens, nothing is sent). Bench: `tests/bench_follow_up.py`
 decision, reason only, never the text. Outside the window nothing is buffered.
 `release()` closes the window. Tests: `tests/test_presence.py`.
 
+**Thinking** (`companion.state` = `thinking`, the bubble's circling arc): a
+reply is owed and not yet heard. `LiveAudio.thinking()` answers for both Live
+engines — the user's sentence closed or quiet for `TALK_LIVE_TURN_GAP`, or a
+delegation / function call in flight (`_working`) — and `Companion.on_level`
+asks it on every block; audible speech wins, the user's own words end it. With
+nothing at work the wait is bounded (`REPLY_WAIT`, 8 s). The cascade and
+Realtime never drive the companion's bubble, so they have no such state.
+`tests/test_companion_thinking.py`.
+
 ### The talk bubble (`ui/chat_overlay.py`, `managers/chat.py`)
 
 The chat overlay IS the bubble — `ChatOverlay(talk=True)` / `set_talk_mode()`

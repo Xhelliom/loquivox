@@ -116,6 +116,7 @@ def test_converse_wires_on_level():
     seen = {}
     class _Talk:
         def __init__(self, s, **_options): seen["talk"] = self
+        def thinking(self): return False
     import loquivox.services.live_talk as lt
     from loquivox.handlers.mode import ModeHandler
     c, _ = _make()
