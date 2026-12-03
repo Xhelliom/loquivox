@@ -1,8 +1,8 @@
 """
 A Live voice, heard for real: gpt-live is made to say one line with it.
 
-The Live voices exist only inside gpt-live (twelve of the twenty-two have no
-TTS twin, the only non-English ones among them), so the one honest preview is a
+The Live voices exist only inside gpt-live (twenty-one of the thirty-one have
+no TTS twin, the non-English ones among them), so the one honest preview is a
 short session that hears a spoken question and answers it. The answer is
 trimmed and kept in ``~/.cache/loquivox/voices/<voice>-<lang>.wav``: the first
 click costs a session of a few seconds, every later one is a file.

@@ -1,8 +1,8 @@
 """
 Talk mode held by one OpenAI Live session — speech in, speech out, thinking out.
 
-Where the Realtime engine hands the whole conversation to one model, ``gpt-live-1``
-splits the job: it hears, it speaks, it owns the rhythm of the exchange — and
+Where the Realtime engine hands the whole conversation to one model, the Live
+model (``gpt-live-1.1``) splits the job: it hears, it speaks, it owns the rhythm of the exchange — and
 whenever something needs actual reasoning it *delegates*. Which is the point of
 this engine existing: with ``delegation: {"type": "client"}`` the thing it
 delegates to is ours, so the choice of LLM comes back. The voice is OpenAI's,
@@ -67,12 +67,16 @@ RATE: int = 24000
 #: stops sending, it streams 100 ms frames at real time for as long as it hears
 #: the microphone. Longer than a pause inside a reply — measured up to 0.7 s over
 #: five real sessions — so a plugin's answer never lands in one, and validated
-#: at this value in real use.
+#: at this value in real use. Re-measured on gpt-live-1.1 (03/12/2026,
+#: ``tests/bench_live_measures.py``, 12 replies): up to 0.8 s.
 AUDIO_IDLE: float = 1.0
 #: loudest sample (int16) a delta may hold and still be silence. Between replies
 #: the frames are mostly exact zeros, but not always: measured, about four a
 #: minute carry a peak of 1–7, seconds away from any speech (13–16k). Counted as
-#: audio, those would hold a reply open at random.
+#: audio, those would hold a reply open at random. On gpt-live-1.1 (03/12/2026):
+#: speech peaks 11–21k; idle is exact zeros over 150 s (26 at most in another
+#: run); the faint frames hugging a reply go up to this very threshold, but 2 s
+#: away from speech none was above it.
 SILENT_PEAK: int = 64
 #: longest the reader waits for ``session.closed`` once ``close()`` asked
 CLOSE_TIMEOUT: float = 5.0
@@ -107,6 +111,45 @@ AWAIT_RESULT: str = (
     "the user to confirm anything. Speak again when the result arrives, or "
     "when the user does."
 )
+
+
+#: longest tool description kept in the delegation policy (characters)
+CAPABILITY_CHARS: int = 300
+
+
+def delegation_policy(tools: List[Dict[str, Any]]) -> str:
+    """
+    When to delegate, in plain words — what gpt-live-1.1's prompting guide asks
+    of the session instructions. ``tools`` is whatever the backend has on the
+    table (flat Realtime shape, or ``{"type": name}`` for a native one), listed
+    because the voice model decides what to hand off from that list.
+    """
+    lines = []
+    for tool in tools:
+        name = tool.get("name") or tool.get("type", "")
+        about = " ".join(str(tool.get("description", "")).split())
+        if len(about) > CAPABILITY_CHARS:
+            about = about[:CAPABILITY_CHARS].rsplit(" ", 1)[0] + "…"
+        lines.append(f"- {name}: {about}" if about else f"- {name}")
+    lines.append("- reasoning: think carefully about a question that needs more "
+                 "than a simple reply")
+    return "\n".join([
+        "Delegation policy:",
+        "Backend tools:",
+        *lines,
+        "Delegate to the backend when:",
+        "- The request needs one of these backend capabilities, or facts you "
+        "do not have.",
+        "- The user confirms or refuses an action the backend asked about.",
+        "- A correction changes work already requested.",
+        "Do not delegate when:",
+        "- You can answer from the conversation or a still-current result.",
+        "- The user greets you, makes small talk or asks you to repeat.",
+        "- You need a brief clarification to understand the request.",
+        "Delegate to the backend before giving an answer that depends on "
+        "backend work. Do not guess the result while waiting, and never say an "
+        "action is done before the backend says so.",
+    ])
 
 
 def _is_audible(pcm: bytes) -> bool:
@@ -147,7 +190,7 @@ def _chunks(text: str, limit: int = APPEND_CHARS) -> List[str]:
 
 
 class LiveTalk(LiveAudio):
-    """One spoken conversation, voiced by gpt-live-1 and thought by us."""
+    """One spoken conversation, voiced by the Live model and thought by us."""
 
     def __init__(self, session, *, model: str = "", voice: str = "",
                  instructions: str = "", delegation: Optional[str] = None,
@@ -733,7 +776,9 @@ class LiveTalk(LiveAudio):
                 responses["tool_choice"] = "auto"
             session["delegation"] = {"type": "responses", "responses": responses}
         else:
+            tools = self._session.desks.realtime_tools
             session["delegation"] = {"type": "client"}
+        session["instructions"] += "\n\n" + delegation_policy(tools)
         return session
 
     async def _session_task(self) -> None:
@@ -832,7 +877,8 @@ if __name__ == "__main__":
         def __init__(self, **kw) -> None:
             self.__dict__.update(kw)
 
-    def _wait_for(predicate, timeout: float = 3.0) -> bool:
+    # Longer than SETTLE_FIRST: a delegation with no user turn waits that long.
+    def _wait_for(predicate, timeout: float = LiveTalk.SETTLE_FIRST + 3.0) -> bool:
         """Give a worker thread a moment to get there."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -1222,6 +1268,7 @@ if __name__ == "__main__":
     # A stand-in for the desks: `realtime_tools` is a property on the real one,
     # and the exclusion it applies is checked in services/plugins.py itself.
     tooled.desks = _Event(
+        chat_tools=[], load_all=lambda: None,
         realtime_tools=[searcher, other],
         realtime_tools_except=lambda native: (
             [other] if "web_search" in native else [searcher, other]))

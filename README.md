@@ -165,7 +165,7 @@ you work with.
 |:---|:---|:---:|:---|
 | **Cascade** (default) | transcription → turn detection → chat model → voice, four slots, each one local or cloud | ~1.8 s | Your choice of model at every step, including a **fully local voice** (Piper: no key, no network, first sample in 0.2 s) |
 | **Realtime** | one OpenAI Realtime session hears and answers directly | ~1.0 s | The prosody of speech; the server handles turn-taking and interruption. The chat model is OpenAI's for the conversation |
-| **Live** | `gpt-live-1` holds the conversation and **delegates** the thinking | ~1.0 s | The prosody of speech *and* your own chat model back: the voice asks for help, your backend answers. Billed $0.05/min on top of the backend. The voice model no longer names a tool itself |
+| **Live** | `gpt-live-1.1` holds the conversation and **delegates** the thinking | ~1.0 s | The prosody of speech *and* your own chat model back: the voice asks for help, your backend answers. Billed $0.05/min on top of the backend. The voice model no longer names a tool itself |
 
 Either way the text written at the end comes from your chosen chat model: the conversation
 half is interchangeable, the writing pass never learns which engine ran.
@@ -475,7 +475,7 @@ keyboard.py  ──▶  AudioService  ──▶  transcription backend  ──�
 Talk & chat (F6 / F4, a whole session)
 _talk_worker ──▶ cascade:  listen (VAD + Smart Turn) ─▶ STT ─▶ chat model ─▶ TTS ─▶ barge-in
              ├─▶ realtime: one OpenAI Realtime session, speech in / speech out
-             └─▶ live:     gpt-live-1 speaks, delegates the thinking to your model
+             └─▶ live:     gpt-live-1.1 speaks, delegates the thinking to your model
                      │                 ▲ research(question) → web-searching model, on a thread
                      ▼                 │ answer injected between turns
                 TalkSession ──▶ writing pass (chat model) ──▶ review bubble ──▶ type + clipboard
