@@ -18,8 +18,8 @@ import cairo
 from loquivox.ui import companion_bubble as cb
 from loquivox.ui import companion_bubble_styles as st
 
-assert len(st.VARIANTS) == 4 and "goutte-plus" not in st.VARIANTS, st.VARIANTS
-assert st.CHOICES == ("goutte", "plasma", "radar", "reacteur", "signal"), st.CHOICES
+assert len(st.VARIANTS) == 5 and "goutte-plus" not in st.VARIANTS, st.VARIANTS
+assert st.CHOICES == ("goutte", "orbe", "plasma", "radar", "reacteur", "signal"), st.CHOICES
 c = cb.SIZE // 2
 
 
@@ -81,7 +81,7 @@ assert bytes(a.get_data()) == bytes(b.get_data())
 from loquivox import config as cfgmod
 os.environ.pop("LOQUIVOX_BUBBLE_STYLE", None)
 st._style = None
-for value, want in (("radar", "radar"), ("goutte-plus", "goutte"), ("nope", "goutte"), ("signal", "signal"), ("plasma", "plasma")):
+for value, want in (("radar", "radar"), ("goutte-plus", "goutte"), ("nope", "goutte"), ("signal", "signal"), ("orbe", "orbe"), ("plasma", "plasma")):
     cfgmod._load_user_toml = lambda v=value: {"companion": {"bubble_style": v}}
     cfgmod.CFG = cfgmod._build_config()
     assert st.current_style() == want, (value, st.current_style())
@@ -164,14 +164,15 @@ assert abs(a.sig_breath - b.sig_breath) < 1e-6 and a.sig_breath > 1.5, (a.sig_br
 
 
 # stowed: signal's own tab (dark capsule, a stroke that grows with the voice), on both edges
-def stowed(state, edge, w=cb.SIZE, unit=1.0, level=0.0):
+def stowed(state, edge, w=cb.SIZE, unit=1.0, level=0.0, name="signal"):
     sim, rig = st.Sim(), st.Rig()
     for i in range(40):
         look = sim.step(1 / 20, state, level)
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, w)
-        edge_x = cb.TAB_HIT if edge > 0 else w - cb.TAB_HIT
+        shown = cb.shown_px(st.theme(name).reach, w)
+        edge_x = shown if edge > 0 else w - shown
         cb.paint_window(cairo.Context(surf), look, w=w, unit=unit, dock=1.0, edge=edge, edge_x=edge_x,
-                        tab=st.tab_hook("signal", rig, i / 20))
+                        tab=st.tab_hook(name, rig, i / 20), shown=shown)
     return surf
 
 
@@ -197,8 +198,83 @@ for drop in range(cb.DROP_MIN, cb.DROP_MAX + 1, cb.DROP_STEP):
         assert drawn and all(reg.contains_point(x, y) for x, y in drawn), (drop, edge)
         assert not any(reg.contains_point(x, y) for x in xs for y in (0, w - 1)), (drop, edge)
 
-# the live bubble: choosing signal changes its click zone; on standby the mic wakes nothing
+# ------------------------------------------------------------------ orbe
+orb = st.theme("orbe")
+assert len({pixels("orbe", s) for s in st.DEMO_STATES}) == 6
+# thinking (comet on the rim) differs from a session opening, without colour
+assert grey(pixels("orbe", "thinking")) != grey(pixels("orbe", "cloud"))
+
+
+def radius_of_rings(state):
+    """Mean alpha-weighted radius of what is drawn outside the pearl, frame after frame."""
+    sim, rig, out = st.Sim(), st.Rig(), []
+    for i in range(60):
+        look = sim.step(1 / 60 if i > 30 else 1 / 20, state, 0.7)
+        t = i / 20 if i <= 30 else 1.5 + (i - 30) / 60
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, cb.SIZE, cb.SIZE)
+        st.draw("orbe", cairo.Context(surf), look, rig, t)
+        out.append(rig.ripple)
+    return out[-1] - out[-2]
+
+
+assert radius_of_rings("speaking") > 0 > radius_of_rings("listening"), "rings leave, then come back in"
+# the standby drifts at the drop's pace and ignores the room; a session opening runs at 60
+assert iv("idle", loud=True, rates=orb.rates, **kw) == 66 and iv("cloud", loud=False, rates=orb.rates, **kw) == 16
+assert iv("silent", loud=False, rates=orb.rates, **kw) == 0 and orb.fade
+for state in ("thinking", "listening", "speaking"):
+    assert iv(state, loud=False, rates=orb.rates, **kw) == 16, state
+
+# stowed: orbe's own tab (a capsule of its colour in a wide halo), on both edges. The halo
+# needs more of the window on screen than the strip that takes the click.
+assert orb.tab and orb.tab_len and orb.reach > cb.TAB_HIT
+assert cb.shown_px(sig.reach, cb.SIZE) == cb.TAB_HIT, "the other styles stow as before"
+shown = cb.shown_px(orb.reach, cb.SIZE)
+for edge, e in (("right", 1), ("left", -1)):
+    at = (lambda d: shown - d) if e > 0 else (lambda d: cb.SIZE - shown + d - 1)    # d px into the screen
+    s = stowed("idle", e, name="orbe")
+    b, g, r, a = bgra(s, at(3), cb.SIZE // 2)
+    assert a > 240 and b > r, ("blue capsule", edge, (b, g, r, a))
+    lit = stowed("listening", e, level=0.8, name="orbe")
+    b, g, r, a = bgra(lit, at(3), cb.SIZE // 2)
+    assert r > b, ("coral in a session", edge)
+    assert bgra(lit, at(cb.TAB_HIT + 5), cb.SIZE // 2)[3] > 10, ("the halo reaches past the strip", edge)
+    W = 1920
+    margin = cb.docked_margin(edge, cb.SIZE, W, shown)
+    assert (cb.SIZE + margin if e > 0 else W - margin) == shown, "that much of the window is on screen"
+for drop in range(cb.DROP_MIN, cb.DROP_MAX + 1, cb.DROP_STEP):
+    w, unit = cb.window_size(drop), drop / cb.DROP
+    shown = cb.shown_px(orb.reach, w)
+    for edge, e in (("right", 1), ("left", -1)):
+        reg = cb.input_region(w, drop, 1.0, edge, tab_len=orb.tab_len(unit), shown=shown)
+        on_screen = range(0, shown) if e > 0 else range(w - shown, w)
+        strip = range(shown - cb.TAB_HIT, shown) if e > 0 else range(w - shown, w - shown + cb.TAB_HIT)
+        surf = stowed("speaking", e, w=w, unit=unit, level=1.0, name="orbe")
+        capsule = [(x, y) for x in on_screen for y in range(w) if bgra(surf, x, y)[3] > 230]
+        assert capsule and all(reg.contains_point(x, y) for x, y in capsule), (drop, edge)
+        assert all(reg.contains_point(x, w // 2) for x in strip), (drop, edge)
+        assert not any(reg.contains_point(x, w // 2) for x in range(w) if x not in strip), "the halo lets clicks through"
+        far = 0 if e > 0 else w - 1
+        assert max(bgra(surf, far, y)[3] for y in range(w)) < 12, (drop, edge, "halo cut")
+
+# the live bubble stows by its style's reach, and moves when Apply changes the style
 from types import SimpleNamespace as NS
+stowed_live = NS(_sp={"dock": cb.Spring(1.0)}, _edge="right", _w=cb.SIZE, _pos=(24, 24))
+for name in ("goutte", "orbe"):
+    st.set_style(name)
+    want = cb.docked_margin("right", cb.SIZE, 1920, cb.shown_px(st.theme(name).reach, cb.SIZE))
+    assert cb.CompanionBubble._margin_right(stowed_live, 1920) == want, name
+moves = []
+geo = NS(_fit_window=lambda: None, _sync_input=lambda: None, _apply_position=lambda: moves.append(1),
+         _w=cb.SIZE, _sp={"dock": cb.Spring(1.0)}, _pos=(24, 24), _applied=None)
+st.set_style("goutte")
+cb.CompanionBubble._sync_geometry(geo)
+geo._applied = cb.CompanionBubble._geometry(geo)
+cb.CompanionBubble._sync_geometry(geo)
+st.set_style("orbe")
+cb.CompanionBubble._sync_geometry(geo)
+assert len(moves) == 2, moves
+
+# the live bubble: choosing signal changes its click zone; on standby the mic wakes nothing
 shapes_set, kicks = [], []
 big = cb.window_size(cb.DROP_MAX)
 live = NS(_sp={"dock": cb.Spring(1.0), "size": cb.Spring(float(cb.DROP_MAX))}, _edge="right", _w=big, _hit=None,

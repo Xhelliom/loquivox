@@ -404,9 +404,8 @@ def test_companion_settings_apply_without_editing_toml():
 
 def test_every_bubble_style_is_offered():
     from loquivox.ui import companion_bubble_styles as styles
-    SettingsDialog._create_dialog()
     offered = [row[1] for row in SettingsDialog._comp_style.get_model()]
-    assert offered == list(styles.CHOICES) and "signal" in offered, offered
+    assert offered == list(styles.CHOICES) and {"orbe", "signal"} <= set(offered), offered
     print("✓ every bubble style is offered")
 
 
@@ -1243,6 +1242,7 @@ if __name__ == "__main__":
     test_companion_settings_apply_without_editing_toml()
     test_conversation_settings_say_where_they_apply()
     test_settings_live_where_they_are_used()
+    test_every_bubble_style_is_offered()
     test_tray_only_settings_are_set_from_the_dialog()
     test_dependent_fields_grey_out()
     test_live_fields_are_the_engines_and_the_companion_has_its_own()

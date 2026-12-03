@@ -290,8 +290,10 @@ sync()
 assert len(shapes) == 3 and shapes[-1].contains_point(1, live._w // 2), "follows the stowing"
 assert not shapes[-1].contains_point(live._w // 2, live._w // 2)
 synced = []
-cb.CompanionBubble._sync_geometry(NS(_fit_window=lambda: None, _sync_input=lambda: synced.append(1),
-                                     _w=1, _sp={"dock": cb.Spring()}, _pos=(0, 0), _applied=(1, 0.0, (0, 0))))
+still = NS(_fit_window=lambda: None, _sync_input=lambda: synced.append(1), _w=1, _sp={"dock": cb.Spring()},
+           _pos=(0, 0))
+still._applied = cb.CompanionBubble._geometry(still)      # nothing moved
+cb.CompanionBubble._sync_geometry(still)
 assert synced == [1], "every geometry pass (kick and tick) refreshes the region"
 print("live region ok")
 
