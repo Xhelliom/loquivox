@@ -363,10 +363,16 @@ class LiveTalk(LiveAudio):
         grouping must stay revisable — the two speakers may legitimately
         overlap, so a role is only ever closed by its own silence, never by the
         other one starting.
+
+        The reply's transcript alone is not enough: its deltas leave up to
+        1.44 s apart inside one reply (1.69 s on gpt-live-1) while the audio
+        keeps going. So the assistant's turn also waits for ``_quiet()``.
         """
         now = time.monotonic()
         gap = config_module.CFG.TALK_LIVE_TURN_GAP
         for role in ("user", "assistant"):
+            if role == "assistant" and not self._quiet():
+                continue
             if role in self._live and now - self._last_delta.get(role, now) >= gap:
                 self._close_turn(role)
 
