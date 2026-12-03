@@ -402,6 +402,14 @@ def test_companion_settings_apply_without_editing_toml():
     print("✓ companion settings apply live and are documented")
 
 
+def test_every_bubble_style_is_offered():
+    from loquivox.ui import companion_bubble_styles as styles
+    SettingsDialog._create_dialog()
+    offered = [row[1] for row in SettingsDialog._comp_style.get_model()]
+    assert offered == list(styles.CHOICES) and "signal" in offered, offered
+    print("✓ every bubble style is offered")
+
+
 def test_conversation_settings_say_where_they_apply():
     """Each Conversation setting names its mode, and the cascade-only one greys elsewhere."""
     cls = SettingsDialog

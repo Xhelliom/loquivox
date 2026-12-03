@@ -696,7 +696,8 @@ class SettingsDialog:
         cls._field(body, _("Click on the bubble"), cls._comp_click, labels)
 
         cls._comp_style = Gtk.ComboBoxText()
-        for name in ("goutte", "plasma", "radar", "reacteur"):
+        from loquivox.ui import companion_bubble_styles as _styles
+        for name in _styles.CHOICES:
             cls._comp_style.append(name, name)
         cls._comp_style.set_active_id(cfg.COMPANION_BUBBLE_STYLE)
         cls._field(body, _("Bubble style"), cls._comp_style, labels)
