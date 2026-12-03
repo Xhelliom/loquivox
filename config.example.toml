@@ -565,7 +565,14 @@ chat_auto_hide = 3
 #   {key} inside `args` is replaced by the event's value.
 #
 # EVENTS (and their data)
-#   companion.state            state: idle | cloud | listening | speaking | silent
+#   companion.state            state: idle | cloud | listening | thinking |
+#                                     speaking | silent
+#     "thinking": from the end of your sentence (or while a tool works) to the
+#     first sound of the reply. It used to be published as "listening", so:
+#     rules on idle / speaking behave as before; a rule on "listening" no longer
+#     covers that wait and fires again when listening comes back; whatever it
+#     set stays during "thinking" unless a rule of its own changes it. A rule
+#     on companion.state with no `if` now also runs for "thinking".
 #   companion.session_opened   cause: wake_word | key | notification
 #   companion.session_closed   cause: how it had been opened
 #   notification.received      source: the plugin's name, title: first line

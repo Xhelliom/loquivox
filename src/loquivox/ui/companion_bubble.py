@@ -7,7 +7,8 @@ as a cloud session is open (the cost is visible), faded grey when silent.
 Colours are crossfaded by springs, never cut. The waves say the voice: their
 height follows the real audio level, rightwards when the user talks, leftwards
 (with a faint white glow) when the companion does, a barely-there sway on
-standby, flat and still when silent. Never takes focus. Drag it anywhere; the
+standby, flat and still when silent. While a reply is awaited (``thinking``) the
+water rests and a white arc circles inside the rim. Never takes focus. Drag it anywhere; the
 spot is remembered in settings.json. A click calls ``on_click``, a right click
 pops a menu of presence modes.
 
@@ -78,6 +79,7 @@ _BLUE, _RED, _GREY = (0.353, 0.706, 0.941), (0.898, 0.282, 0.302), (0.55, 0.57, 
 STATES = {
     "idle":      _BLUE,   # local standby
     "listening": _RED,    # the user talks to an open cloud session
+    "thinking":  _RED,    # a reply is being worked out (model or tool)
     "speaking":  _RED,    # the companion talks
     "cloud":     _RED,    # a cloud session is open and billed
     "silent":    _GREY,   # muted
@@ -123,8 +125,8 @@ def tick_interval(state: str, *, moving: bool, loud: bool, anim: bool, visible: 
     if moving:
         return 16
     if docked:
-        return 33 if state in ("cloud", "listening", "speaking") else 0
-    if loud or state in ("listening", "speaking"):
+        return 33 if state in ("cloud", "listening", "thinking", "speaking") else 0
+    if loud or state in ("listening", "thinking", "speaking"):
         return 16
     return 0 if state == "silent" else 66
 
@@ -142,6 +144,7 @@ class Look:
     stretch: float = 0.0        # 0..0.08 along ``angle``
     angle: float = 0.0
     speaking: float = 0.0       # 0..1 white inner glow
+    thinking: float = 0.0       # 0..1 the circling arc (``paint_thinking``)
     state: str = "idle"         # for the alternative styles (companion_bubble_styles)
 
 
@@ -211,8 +214,26 @@ def paint(cr: cairo.Context, look: Look) -> None:
     cr.set_line_width(1)
     cr.arc(0, 0, r - 0.5, 0, 2 * math.pi)
     cr.stroke()
+    paint_thinking(cr, look)
     cr.pop_group_to_source()
     cr.paint_with_alpha(look.opacity)
+
+
+def paint_thinking(cr: cairo.Context, look: Look) -> None:
+    """A white arc circling inside the rim (origin = the drop's centre), faded in by
+    ``look.thinking``; every style draws it. Still, it reads as a mark of its own."""
+    if look.thinking <= 0.01:
+        return
+    a0 = -look.phase[0]
+    cr.save()
+    cr.new_path()
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    for rgba, width in (((0, 0, 0, 0.35), 5.0), ((1, 1, 1, 0.95), 2.8)):   # dark edge: legible on water
+        cr.set_source_rgba(*rgba[:3], rgba[3] * look.thinking)
+        cr.set_line_width(width)
+        cr.arc(0, 0, DROP / 2 - 6, a0, a0 + 1.9)
+        cr.stroke()
+    cr.restore()
 
 
 def load_position() -> Tuple[int, int]:
@@ -456,6 +477,7 @@ class CompanionBubble(Gtk.Window):
             bump=Spring(0.0, response=0.25, damping=0.7),   # the wake-word start
             stretch=Spring(0.0, response=0.4),
             glow=Spring(0.0),
+            think=Spring(0.0),
             appear=Spring(0.0, response=0.35, damping=0.8),
             dock=Spring(1.0 if self._docked else 0.0, response=0.4),   # 1 = stowed behind the edge
             size=Spring(float(self._drop), response=0.25),
@@ -541,6 +563,7 @@ class CompanionBubble(Gtk.Window):
         sp["alpha"].target = SILENT_ALPHA if st == "silent" else 1.0
         sp["calm"].target = 0.0 if st == "silent" else 1.0
         sp["glow"].target = 1.0 if st == "speaking" else 0.0
+        sp["think"].target = 1.0 if st == "thinking" else 0.0
 
     def _anim(self) -> bool:
         s = Gtk.Settings.get_default()
@@ -839,13 +862,14 @@ class CompanionBubble(Gtk.Window):
             scale=(0.6 + 0.4 * a) * sp["scale"].value * (1 + sp["bump"].value),
             opacity=max(0.0, min(1.0, a)),
             stretch=sp["stretch"].value, angle=self._angle,
-            speaking=max(0.0, min(1.0, sp["glow"].value)), state=self._state)
+            speaking=max(0.0, min(1.0, sp["glow"].value)),
+            thinking=max(0.0, min(1.0, sp["think"].value)), state=self._state)
 
     def _on_draw(self, _w, cr: cairo.Context) -> bool:
         from loquivox.ui.companion_bubble_styles import draw_current
         sp, sw = self._sp, self._screen_size()[0]
         e = 1 if self._edge == "right" else -1
-        live = self._state in ("cloud", "listening", "speaking")
+        live = self._state in ("cloud", "listening", "thinking", "speaking")
         pulse = min(1.0, (0.5 + 0.5 * math.sin(self._breath)) * 0.6 * live
                     + sp["level"].value + 12 * max(0.0, sp["bump"].value))
         edge_x = self._w + self._margin_right(sw) if e > 0 else self._w + self._margin_right(sw) - sw
@@ -880,7 +904,7 @@ if __name__ == "__main__":
         styles.set_style(args.style)
     bubble = CompanionBubble(on_click=lambda: print("click"),
                              modes=[(m, lambda m=m: print("mode", m)) for m in ("Veille", "Toujours à l'écoute", "Muet")])
-    states = itertools.cycle((args.state,) if args.state else ("idle", "cloud", "listening", "speaking", "silent"))
+    states = itertools.cycle((args.state,) if args.state else ("idle", "cloud", "listening", "thinking", "speaking", "silent"))
     clock = [0.0]
 
     def _next():

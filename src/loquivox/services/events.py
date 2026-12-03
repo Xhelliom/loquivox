@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List
 #: event → {data key: what it holds}
 EVENTS: Dict[str, Dict[str, str]] = {
     "companion.state": {
-        "state": "the bubble's state: idle, cloud, listening, speaking or silent"},
+        "state": "the bubble's state: idle, cloud, listening, thinking, speaking or silent"},
     "companion.session_opened": {
         "cause": "wake_word, key or notification"},
     "companion.session_closed": {

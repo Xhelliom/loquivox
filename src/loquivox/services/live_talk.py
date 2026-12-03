@@ -517,6 +517,8 @@ class LiveTalk(LiveAudio):
         delegation = getattr(event, "delegation", None)
         did = getattr(delegation, "id", "") or ""
         target = getattr(delegation, "target", "") or ""
+        if target == "responses" and did:
+            self._working.add(did)   # until its response completes
         if target != "client" or not did:
             return          # a "responses" delegation runs on OpenAI's side
         if self._stop:
@@ -525,6 +527,7 @@ class LiveTalk(LiveAudio):
             if did in self._seen:
                 return
             self._seen.add(did)
+        self._working.add(did)
         threading.Thread(target=self._consult, args=(did,), daemon=True).start()
 
     def _consult(self, delegation_id: str) -> None:
@@ -561,8 +564,11 @@ class LiveTalk(LiveAudio):
                 # to be in hand by then. See AWAIT_RESULT.
                 self._append("thinking", AWAIT_RESULT, delegation_id=delegation_id)
             self._append("commentary", answer, delegation_id=delegation_id)
+            self._asked_at = time.monotonic()   # the voice has yet to say it
         except Exception as e:
             print(f"⚠️  Delegation failed: {e}")
+        finally:
+            self._working.discard(delegation_id)
 
     def _on_response_event(self, event) -> None:
         """
@@ -589,6 +595,12 @@ class LiveTalk(LiveAudio):
             if did in self._calls:
                 self._calls[did]["done"] = True
                 self._maybe_continue(did)
+            elif did in self._working:
+                self._working.discard(did)
+                self._asked_at = time.monotonic()
+            return
+        if inner.get("type") in ("response.failed", "response.incomplete"):
+            self._working.discard(did)
             return
         if inner.get("type") != "response.output_item.done":
             return

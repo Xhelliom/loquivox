@@ -351,6 +351,12 @@ class GeminiLive(LiveAudio):
 
     def _call(self, call) -> None:
         """One function call, on its own thread: nothing blocks the session's loop."""
+        try:
+            self._run_call(call)
+        finally:
+            self._working.discard(id(call))
+
+    def _run_call(self, call) -> None:
         name, args = getattr(call, "name", ""), dict(getattr(call, "args", None) or {})
         scheduling = "WHEN_IDLE"
         # shortcut: no wait for a transcription still arriving (live_talk's
@@ -386,6 +392,8 @@ class GeminiLive(LiveAudio):
                 function_responses=[{"id": getattr(call, "id", None), "name": name,
                                      "response": {"output": output},
                                      "scheduling": scheduling}]), self._loop)
+            if scheduling != "SILENT":
+                self._asked_at = time.monotonic()   # the voice has yet to say it
         except Exception as e:
             print(f"⚠️  Call {name} result not sent to the Gemini session: {e}")
 
@@ -581,6 +589,7 @@ class GeminiLive(LiveAudio):
             self._goaway = True
             self._goaway_deadline = time.monotonic() + max(left - GOAWAY_MARGIN, 0.0)
         for call in getattr(getattr(message, "tool_call", None), "function_calls", None) or []:
+            self._working.add(id(call))
             threading.Thread(target=self._call, args=(call,), daemon=True).start()
         content = getattr(message, "server_content", None)
         if content is None:
@@ -608,6 +617,8 @@ class GeminiLive(LiveAudio):
         if getattr(content, "turn_complete", False):
             self._speaking = False
             self._flush_turns()
+            if not self._audible:
+                self._asked_at = None   # the turn ended without a word: nothing is coming
 
     def _speaking_started(self) -> None:
         """First sign of a reply: the user's sentence is over, record it first."""
