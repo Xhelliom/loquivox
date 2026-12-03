@@ -39,10 +39,11 @@ from loquivox.services import plugins  # noqa: E402
 from loquivox.services.plugins import Plugin  # noqa: E402
 from loquivox.services.talk import TalkSession  # noqa: E402
 
-#: the second plugin, defined nowhere but in this file
+#: the second plugin, defined nowhere but in this file (its name must be no
+#: ordinary word of the core: "weather" is also a wake word)
 ENABLED = {"on": True}
 WEATHER = Plugin(
-    name="weather",
+    name="meteo",
     description="Look up the weather.",
     parameters={"type": "object",
                 "properties": {"city": {"type": "string"}},
@@ -64,7 +65,7 @@ class Case:
         self.name, self.started, self.says = name, started, says
 
 
-WEATHER_CASE = Case("weather", WEATHER.started,
+WEATHER_CASE = Case("meteo", WEATHER.started,
                     lambda content, city: content == f"WEATHER for {city}: It is raining in {city}.")
 #: the same tool, but served by a stdio MCP server (tests/mcp_fixture_server.py)
 MCP_CASE = Case("mcp_fx_weather", None,
@@ -87,7 +88,7 @@ def test_a_plugin_is_declared_once():
     session = TalkSession()
     chat = {t["function"]["name"] for t in session.desks.chat_tools}
     realtime = {t["name"] for t in session.desks.realtime_tools}
-    assert "weather" in chat and "weather" in realtime, (chat, realtime)
+    assert "meteo" in chat and "meteo" in realtime, (chat, realtime)
     assert chat == realtime, "the two shapes drifted apart"
     print(f"✓ a plugin declared once is offered to both engines: {sorted(chat)}")
 
@@ -97,11 +98,11 @@ def test_the_config_key_is_the_only_gate():
     ENABLED["on"] = False
     try:
         session = TalkSession()
-        assert session.desks.get("weather") is None
-        assert "weather" not in {t["name"] for t in session.desks.realtime_tools}
+        assert session.desks.get("meteo") is None
+        assert "meteo" not in {t["name"] for t in session.desks.realtime_tools}
     finally:
         ENABLED["on"] = True
-    assert TalkSession().desks.get("weather") is not None
+    assert TalkSession().desks.get("meteo") is not None
     print("✓ the plugin's own config key decides, nothing else")
 
 
@@ -667,7 +668,7 @@ def test_a_native_tool_stands_down_only_what_it_replaces():
 
     session = TalkSession()
     names = lambda tools: [t.get("name") for t in tools if t.get("type") == "function"]
-    assert "weather" in names(session.desks.realtime_tools)
+    assert "meteo" in names(session.desks.realtime_tools)
 
     cfg = config_module.CFG
     try:
@@ -676,7 +677,7 @@ def test_a_native_tool_stands_down_only_what_it_replaces():
                 **cfg.__dict__, "TALK_LIVE_DELEGATION": "responses",
                 "TALK_LIVE_WEB_SEARCH": choice, "TALK_RESEARCH": True})
             tools = LiveTalk(session)._config()["delegation"]["responses"]["tools"]
-            assert "weather" in names(tools), (choice, tools)
+            assert "meteo" in names(tools), (choice, tools)
             assert ("research" in names(tools)) is search_offered, (choice, tools)
             assert ({"type": "web_search"} in tools) is not search_offered, tools
     finally:
