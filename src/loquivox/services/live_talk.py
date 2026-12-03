@@ -44,6 +44,17 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+if __name__ == "__main__":
+    # The self-check runs on defaults, never the machine's config (echo_guard,
+    # MCP servers…): HOME must move before ``loquivox`` reads it.
+    import os
+    import tempfile
+    _home = tempfile.TemporaryDirectory(prefix="loquivox-selfcheck-")
+    os.environ.update(HOME=_home.name, XDG_CONFIG_HOME=f"{_home.name}/.config",
+                      XDG_STATE_HOME=f"{_home.name}/.local/state",
+                      XDG_DATA_HOME=f"{_home.name}/.local/share",
+                      XDG_CACHE_HOME=f"{_home.name}/.cache")
+
 import numpy as np
 import sounddevice as sd
 
