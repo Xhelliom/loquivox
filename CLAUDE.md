@@ -352,8 +352,11 @@ synthesized French, no sound card; run it again on the next model):
   64 (`SILENT_PEAK`), speech 11–21k;
 - `AUDIO_IDLE` 1 s holds (gpt-live-1 reached 1.3 s once that day);
 - output transcript deltas leave up to 1.44 s inside a reply, over
-  `TALK_LIVE_TURN_GAP` (1.2 s): one reply can be recorded as several
-  assistant turns (so did gpt-live-1, up to 1.69 s). Not changed.
+  `TALK_LIVE_TURN_GAP` (1.2 s; up to 1.69 s on gpt-live-1): the assistant's
+  turn therefore also waits for its audio to be over (`_quiet()`), or one
+  reply is recorded as several turns (`tests/test_live_turns.py`). Replayed for
+  real the same day, 12 sessions of 15 gave one assistant turn; the 3 split ones
+  held an audio silence of 1.26–2.2 s, past `AUDIO_IDLE`.
 
 `CFG.TALK_LIVE_DELEGATION` (`resolve_delegation()`, shared with the Settings
 dialog so a greyed field can never disagree with the session) picks the side,
@@ -439,7 +442,8 @@ around:
 - **No turn-completed event at all.** "Transcript deltas have no item ID or
   authoritative turn-completed event." `tick()` closes a turn on a gap of
   `TALK_LIVE_TURN_GAP`, per role — the two speakers may legitimately overlap,
-  so a role is only ever closed by *its own* silence. Deltas are concatenated
+  so a role is only ever closed by *its own* silence (the assistant's also
+  needs its audio over, `_quiet()`). Deltas are concatenated
   exactly as received; trimming them or inserting spaces is documented as
   wrong, not merely unidiomatic.
 - **No `speech_started`.** The server never says the user cut in, so the

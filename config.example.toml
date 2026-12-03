@@ -431,6 +431,7 @@ live_web_search = "plugin"
 # gap (seconds) is the turn boundary. OpenAI is explicit that the threshold is
 # the application's to tune. Lower it if the assistant waits too long; raise it
 # if it cuts in while you are still thinking mid-sentence.
+# The assistant's own turn also waits for its audio to be over.
 live_turn_gap = 1.2
 
 # Read the assistant's spoken replies aloud even when TTS is toggled off.

@@ -254,6 +254,7 @@ def test_the_menu_lists_every_mode_and_checks_the_current_one():
     bubble = cb.CompanionBubble.__new__(cb.CompanionBubble)
     bubble._modes = [(label, lambda: None) for _m, label in comp.MODES]
     bubble._current = lambda: [m for m, _l in comp.MODES].index(STATE.presence_mode)
+    bubble._extras = lambda: []
     items = bubble._build_menu().get_children()
     assert len(items) == len(comp.MODES)
     assert [i.get_active() for i in items] == [m == "silent" for m, _l in comp.MODES]

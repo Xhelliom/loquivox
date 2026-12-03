@@ -37,6 +37,9 @@ import numpy as np
 from .base import BackendUnavailable, TranscriptionBackend
 from .streaming import PartialCallback, StreamingSession, float32_to_pcm16
 
+#: how long a closing handshake may take before the session task is cancelled
+CLOSE_TIMEOUT = 5.0
+
 
 class OpenAIRealtimeSession(StreamingSession):
     """A single OpenAI Realtime transcription session (async loop in a thread)."""
@@ -58,6 +61,7 @@ class OpenAIRealtimeSession(StreamingSession):
         self._loop = asyncio.new_event_loop()
         self._conn = None
         self._stop = False
+        self._task = self._loop.create_task(self._session())
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
         # Wait until the session is configured (or failed) before feeding audio.
@@ -105,16 +109,37 @@ class OpenAIRealtimeSession(StreamingSession):
     def _run(self) -> None:
         asyncio.set_event_loop(self._loop)
         try:
-            self._loop.run_until_complete(self._session())
+            self._loop.run_until_complete(self._task)
+        except asyncio.CancelledError:
+            self._ready.set()  # close() gave up on the session, on purpose
         except Exception as e:
-            # close() stops the loop under our feet on purpose — the teardown
-            # error that follows is not a transcription failure.
+            # A teardown error after close() is not a transcription failure.
             if not self._stop:
                 self._error = e
             self._ready.set()
         finally:
             self._finished.set()
-            self._loop.close()
+            try:
+                self._drain()
+            finally:
+                self._loop.close()
+
+    def _drain(self) -> None:
+        """
+        End whatever the session left behind before its loop goes: stray tasks
+        (appends in flight, websocket keepalive) and the event iterator a
+        ``break`` leaves suspended. Anything still pending at ``loop.close()``
+        surfaces much later, when collected, as "Event loop is closed".
+        """
+        while True:
+            self._loop.run_until_complete(self._loop.shutdown_asyncgens())
+            tasks = asyncio.all_tasks(self._loop)
+            if not tasks:
+                return
+            for task in tasks:
+                task.cancel()
+            self._loop.run_until_complete(
+                asyncio.gather(*tasks, return_exceptions=True))
 
     async def _session(self) -> None:
         from openai import AsyncOpenAI
@@ -192,7 +217,7 @@ class OpenAIRealtimeSession(StreamingSession):
         asyncio.run_coroutine_threadsafe(coro, self._loop)
 
     def feed(self, audio: np.ndarray) -> None:
-        if self._conn is None or self._error:
+        if self._conn is None or self._error or self._stop:
             return
         b64 = base64.b64encode(float32_to_pcm16(audio)).decode("ascii")
         self._submit(self._conn.input_audio_buffer.append(audio=b64))
@@ -247,25 +272,30 @@ class OpenAIRealtimeSession(StreamingSession):
 
     def close(self) -> None:
         """
-        Let the session wind down; force it only if it does not.
+        End the session without waiting for it.
 
-        The transcript is already in hand, and the websocket close handshake
-        takes ~2s that nothing waits for — so it runs on, on its own thread.
-        Stopping the loop from under it is what filled the log with "Task was
-        destroyed but it is pending"; the timer is the backstop for a session
-        that never gets there.
+        Closing the connection is what releases the pending read: a cancelled
+        dictation, or a talk turn the server never "completes", would otherwise
+        listen for ever. The handshake takes ~2s that nothing waits for, so it
+        runs on the session's own thread.
         """
-        self._stop = True
-        if self._loop.is_closed():
+        already, self._stop = self._stop, True
+        # ``_finished``: the session is leaving ``async with`` on its own.
+        if already or self._finished.is_set() or self._loop.is_closed():
             return
-        timer = threading.Timer(5.0, self._force_stop)
-        timer.daemon = True
-        timer.start()
+        coro = self._shutdown()
+        try:
+            asyncio.run_coroutine_threadsafe(coro, self._loop)
+        except RuntimeError:  # the session ended on its own just now
+            coro.close()
 
-    def _force_stop(self) -> None:
-        """Last resort: a loop still running long after we stopped caring."""
-        if not self._loop.is_closed():
-            self._loop.call_soon_threadsafe(self._loop.stop)
+    async def _shutdown(self) -> None:
+        """Close the connection; cancel the session if that does not end it."""
+        if self._conn is not None:
+            closing = asyncio.ensure_future(self._conn.close())
+            await asyncio.wait({self._task}, timeout=CLOSE_TIMEOUT)
+            closing.cancel()
+        self._task.cancel()  # no-op once the session is over
 
 
 class OpenAIRealtimeBackend(TranscriptionBackend):

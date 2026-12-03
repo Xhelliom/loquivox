@@ -44,6 +44,17 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+if __name__ == "__main__":
+    # The self-check runs on defaults, never the machine's config (echo_guard,
+    # MCP servers…): HOME must move before ``loquivox`` reads it.
+    import os
+    import tempfile
+    _home = tempfile.TemporaryDirectory(prefix="loquivox-selfcheck-")
+    os.environ.update(HOME=_home.name, XDG_CONFIG_HOME=f"{_home.name}/.config",
+                      XDG_STATE_HOME=f"{_home.name}/.local/state",
+                      XDG_DATA_HOME=f"{_home.name}/.local/share",
+                      XDG_CACHE_HOME=f"{_home.name}/.cache")
+
 import numpy as np
 import sounddevice as sd
 
@@ -352,10 +363,16 @@ class LiveTalk(LiveAudio):
         grouping must stay revisable — the two speakers may legitimately
         overlap, so a role is only ever closed by its own silence, never by the
         other one starting.
+
+        The reply's transcript alone is not enough: its deltas leave up to
+        1.44 s apart inside one reply (1.69 s on gpt-live-1) while the audio
+        keeps going. So the assistant's turn also waits for ``_quiet()``.
         """
         now = time.monotonic()
         gap = config_module.CFG.TALK_LIVE_TURN_GAP
         for role in ("user", "assistant"):
+            if role == "assistant" and not self._quiet():
+                continue
             if role in self._live and now - self._last_delta.get(role, now) >= gap:
                 self._close_turn(role)
 

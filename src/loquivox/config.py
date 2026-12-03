@@ -451,7 +451,8 @@ class Config:
     #: (seconds). The Live API sends deltas with no turn-completed event at all
     #: — "transcript deltas have no item ID or authoritative turn-completed
     #: event" — so this threshold is the turn boundary, and OpenAI is explicit
-    #: that it is the application's to tune.
+    #: that it is the application's to tune. The assistant's turn also waits
+    #: for its audio to be over (``LiveTalk.tick``).
     TALK_LIVE_TURN_GAP: float = 1.2
     # A turn stops after this long no matter what (seconds).
     TALK_TURN_TIMEOUT: float = 60.0
