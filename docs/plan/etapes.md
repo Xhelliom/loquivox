@@ -451,6 +451,15 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Un clic dans la marge transparente atteint la fenêtre dessous
   - [x] Le clic, le clic droit et le glisser sur la bulle et sur l’onglet rangé marchent toujours, à toutes les tailles
 
+### Lot — Lot 36 — Auto-test Gemini isolé (launched, one at a time)
+
+- **Tests : l’auto-test Gemini Live ne doit plus lire la configuration de la machine** — done
+
+  Signalé au lot 35 : l’auto-test de src/loquivox/services/gemini_live.py lit la config de l’utilisateur et échoue avec celle de l’opérateur (passe avec un HOME vide). Même correctif que pour live_talk.py au lot 34 (HOME/XDG déplacés avant le premier import qui lit la config) ; factoriser si c’est plus court. Vérifier les autres auto-tests de modules pour le même défaut.
+
+  - [x] L’auto-test de gemini_live.py passe avec la config de la machine comme avec un HOME vide
+  - [x] Les autres auto-tests de modules sont vérifiés, résultat dit
+
 ### Not in a lot
 
 - **Bulle du compagnon : proposer un nouveau design (maquettes à choisir)** — review

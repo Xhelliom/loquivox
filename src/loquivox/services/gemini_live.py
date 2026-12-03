@@ -56,6 +56,9 @@ asyncio loop on its own thread, captured audio crosses with
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import asyncio
 import json
 import os

@@ -23,6 +23,9 @@ onnxruntime falls back to the silence VAD.
 """
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import loquivox._selfcheck  # noqa: F401  (must precede the config)
+
 import json
 import shutil
 import subprocess

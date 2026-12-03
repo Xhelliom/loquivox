@@ -1431,7 +1431,9 @@ sudo usermod -aG input $USER     # required for global hotkeys (re-login after)
 
 - There is **no test framework** in the repo; `tests/` holds standalone
   self-checks (`python tests/test_<x>.py`, most need GTK; `test_diagnostics.py`
-  does not). Verify UI changes by running the app. CI only builds the
+  does not). A module's own self-check (`if __name__ == "__main__"`) runs on
+  defaults too: its first line is `import loquivox._selfcheck`, before anything
+  that reads the config (`tests/test_selfchecks.py` pins it). Verify UI changes by running the app. CI only builds the
   whisper.cpp engine binary on version bumps.
 - Packaging recipes (AUR, .deb) live under `packaging/`.
 
