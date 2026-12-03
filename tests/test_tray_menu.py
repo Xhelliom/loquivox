@@ -1,9 +1,9 @@
 """
 Self-check for the tray menu: PYTHONPATH=src python tests/test_tray_menu.py
 
-The menu is history, Clear History, companion silence (F7's switch, ticked
-while silent), the chat toggle, Settings and Quit — nothing else, so no setting
-lives only in the tray.
+The menu is companion silence (F7's switch, ticked while silent), the chat
+toggle, the hotkey scope, Settings and Quit — nothing else: no dictated text,
+however long the history, and no setting that lives only in the tray.
 """
 from __future__ import annotations
 
@@ -40,9 +40,17 @@ def item(label):
     return entries()[label]
 
 
-STATE.answer_history = []
-assert labels() == ["(No History)", "Clear History", "Companion silence",
-                    "Show chat", "Hotkeys", "Settings…", "Quit"], labels()
+EXPECTED = ["Companion silence", "Show chat", "Hotkeys", "Settings…", "Quit"]
+assert labels() == EXPECTED, labels()
+assert not isinstance(_menu.get_children()[0], Gtk.SeparatorMenuItem)
+
+# dictating changes nothing in the menu
+from loquivox.handlers.mode import ModeHandler  # noqa: E402
+from loquivox.services.clipboard import ClipboardService  # noqa: E402
+ClipboardService.type_text = lambda text: None
+for n in range(40):
+    ModeHandler._handle_dictation(f"dictated sentence {n}")
+assert labels() == EXPECTED, labels()
 
 STATE.presence_mode = "active"
 assert not item("Companion silence").get_active()

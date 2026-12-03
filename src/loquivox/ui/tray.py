@@ -4,13 +4,10 @@ System tray (AppIndicator) management.
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
-from typing import Callable, Dict
 
 from loquivox.i18n import _
 import loquivox.config as config_module
-from loquivox.config import CFG
 from loquivox.decorators import run_on_main_thread
 from loquivox.state import STATE, HAS_APP_INDICATOR
 
@@ -79,36 +76,10 @@ class TrayManager:
     def _build_menu() -> Gtk.Menu:
         """Build GTK menu for tray."""
         # Late imports to avoid circular dependencies
-        from loquivox.managers.history import HistoryManager
-        from loquivox.services.clipboard import ClipboardService
         from loquivox.ui.settings_dialog import SettingsDialog
 
         menu = Gtk.Menu()
 
-        # History items
-        if STATE.answer_history:
-            for item in STATE.answer_history[:CFG.ANSWER_HISTORY_LIMIT]:
-                preview = item["text"][:50].replace("\n", " ")
-                if len(item["text"]) > 50:
-                    preview += "..."
-                label = f"[{item['timestamp']}] {preview}"
-                menu_item = Gtk.MenuItem(label=label)
-                menu_item.connect("activate", TrayManager._make_history_callback(item, ClipboardService))
-                menu.append(menu_item)
-            menu.append(Gtk.SeparatorMenuItem())
-        else:
-            empty = Gtk.MenuItem(label=_("(No History)"))
-            empty.set_sensitive(False)
-            menu.append(empty)
-            menu.append(Gtk.SeparatorMenuItem())
-
-        # Clear history
-        clear = Gtk.MenuItem(label=_("Clear History"))
-        clear.connect("activate", lambda w: HistoryManager.clear_all())
-        menu.append(clear)
-        
-        menu.append(Gtk.SeparatorMenuItem())
-        
         # Companion silence: the same switch as F7, ticked while silent
         silence = Gtk.CheckMenuItem(label=_("Companion silence"))
         silence.set_active(STATE.presence_mode != "active")
@@ -146,15 +117,6 @@ class TrayManager:
 
         menu.show_all()
         return menu
-
-    @staticmethod
-    def _make_history_callback(item: Dict[str, str], clipboard_service) -> Callable:
-        """Create callback for history item click."""
-        def callback(widget):
-            # Remove prefix labels like [Dictation]
-            clean = re.sub(r"^\[.*?\]\s*", "", item["text"])
-            clipboard_service.paste_text(clean)
-        return callback
 
     @staticmethod
     def _toggle_chat(widget) -> None:
