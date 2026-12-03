@@ -682,7 +682,7 @@ STYLES: Dict[str, Theme] = {
 }
 _DROP = Theme()
 VARIANTS = tuple(STYLES)
-CHOICES = (DEFAULT_STYLE,) + tuple(sorted(STYLES))   # Settings → Companion
+CHOICES = (DEFAULT_STYLE,) + tuple(sorted(STYLES))   # Settings → Appearance
 
 _style = None   # forced by set_style (demo); otherwise config, so Apply restyles the live bubble
 _rig = Rig()
@@ -761,6 +761,7 @@ class Sim:
             self.rgb[i] += (c - self.rgb[i]) * k
         self.alpha += ((SILENT_ALPHA if state == "silent" else 1.0) - self.alpha) * k
         self.amp += ((0.0 if state == "silent" else 1.0) - self.amp) * k
+        self.glow += ((1.0 if state == "speaking" else 0.0) - self.glow) * k
         self.level += (raw - self.level) * (1 - math.exp(-dt / 0.06))
         self.think += ((1.0 if state == "thinking" else 0.0) - self.think) * k
         speed = 1 + 2 * self.level
@@ -768,7 +769,7 @@ class Sim:
         self.phase[0] = (self.phase[0] - d * dt * 5.0 * speed) % TAU
         self.phase[1] = (self.phase[1] - d * dt * 3.1 * speed) % TAU
         return Look(rgb=tuple(self.rgb), alpha=self.alpha, level=self.level, amp=self.amp,
-                    phase=tuple(self.phase), thinking=self.think, state=state)
+                    phase=tuple(self.phase), speaking=self.glow, thinking=self.think, state=state)
 
 
 def fake_level(state: str, t: float) -> float:

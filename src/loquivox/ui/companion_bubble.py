@@ -601,6 +601,11 @@ class CompanionBubble(Gtk.Window):
             self._recolor()
             self._kick()
 
+    def restyle(self) -> None:
+        """Another theme was picked: let its crossfade run, then settle on its cadence."""
+        self._fading = time.monotonic() + _theme().fade
+        self._kick()
+
     def set_level(self, x: float) -> None:
         """Thread-safe, cheap: the audio level 0..1 (user's mic, or the companion's voice)."""
         self._level = max(0.0, min(1.0, float(x)))

@@ -597,7 +597,7 @@ def _safe_choose(name: str) -> None:
 def restyle() -> None:
     """Settings changed the bubble's style: repaint it now (a silent bubble has no timer)."""
     if _companion is not None:
-        _companion.bubble._kick()
+        _companion.bubble.restyle()
 
 
 def resize(px: int) -> None:

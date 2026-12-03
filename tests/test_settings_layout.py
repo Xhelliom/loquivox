@@ -404,9 +404,97 @@ def test_companion_settings_apply_without_editing_toml():
 
 def test_every_bubble_style_is_offered():
     from loquivox.ui import companion_bubble_styles as styles
-    offered = [row[1] for row in SettingsDialog._comp_style.get_model()]
+    offered = [row[1] for row in SettingsDialog._bubble_combo.get_model()]
     assert offered == list(styles.CHOICES) and {"orbe", "regard", "signal"} <= set(offered), offered
     print("✓ every bubble style is offered")
+
+
+def test_the_bubble_theme_is_chosen_in_appearance_only():
+    cls = SettingsDialog
+    appearance = _widgets(_tab("Appearance"))
+    assert cls._bubble_combo in appearance and cls._bubble_area in appearance
+    companion = _widgets(_tab("Companion"))
+    texts = [w.get_label() for w in companion if isinstance(w, Gtk.Label)]
+    assert "Bubble style" not in texts, texts
+    assert sum("Appearance" in t for t in texts) == 1, "one sentence points to Appearance"
+    assert not hasattr(cls, "_comp_style")
+    print("✓ the bubble theme is chosen in Appearance and nowhere else")
+
+
+def test_choosing_a_theme_restyles_the_bubble_at_once():
+    import types
+    from loquivox import config as config_module
+    from loquivox.handlers import companion
+    cls = SettingsDialog
+    restore = _tmp_config()
+    seen, real = [], companion._companion
+    companion._companion = types.SimpleNamespace(bubble=types.SimpleNamespace(
+        restyle=lambda: seen.append(config_module.CFG.COMPANION_BUBBLE_STYLE),
+        _kick=lambda: None, set_size=lambda px: None))
+    try:
+        cls._bubble_combo.set_active_id("orbe")
+        assert seen == ["orbe"], seen
+        assert 'bubble_style = "orbe"' in config_module.CONFIG_FILE.read_text()
+        cls._on_apply_companion(None)       # the Companion writer must leave it alone
+        assert config_module.CFG.COMPANION_BUBBLE_STYLE == "orbe"
+    finally:
+        companion._companion = real
+        restore()
+    print("✓ choosing a theme writes it and restyles the bubble, without Apply")
+
+
+def test_the_bubble_preview_shows_every_state_and_the_stowed_form():
+    """Every theme, drawn by the bubble's own code: all states by name, open and stowed."""
+    import cairo
+    from loquivox.ui import companion_bubble_styles as styles
+    cls = SettingsDialog
+    win = cls._instance
+    _notebook(win).set_current_page(TABS.index("Appearance"))
+    _settle(win)
+    area = cls._bubble_area
+    w, h = area.get_allocated_width(), area.get_allocated_height()
+    names, real = [], cls._bubble_label
+    states, previous = [], cls._bubble_combo.get_active_id()
+    restore = _tmp_config()
+    try:
+        for style in styles.CHOICES:
+            cls._bubble_combo.set_active_id(style)
+            for _i in range(int(len(styles.DEMO_STATES) * cls.BUBBLE_STATE_SEC / 0.04) + 1):
+                cls._tick_preview()
+                states.append(cls._bubble_look.state)
+            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+            cls._draw_bubble_preview(area, cairo.Context(surf))
+            surf.flush()
+            data, stride = bytes(surf.get_data()), surf.get_stride()
+            for x0, x1 in cls._bubble_cells(w):     # the open drop, then the stowed tab
+                colours = {data[y * stride + x * 4:y * stride + x * 4 + 4]
+                           for y in range(h) for x in range(x0, x1)}
+                assert len(colours) > 3, (style, x0, x1, len(colours))
+        assert set(states) == set(styles.DEMO_STATES), set(states)
+        names = [real(s) for s in styles.DEMO_STATES]
+        assert len(set(names)) == len(names) and all(names), names
+    finally:
+        restore()
+        cls._bubble_combo.set_active_id(previous)
+    print("✓ the bubble preview cycles every state, open and stowed, for every theme")
+
+
+def test_the_preview_timer_stops_with_its_page_and_window():
+    cls = SettingsDialog
+    nb = _notebook(cls._instance)
+    nb.set_current_page(TABS.index("Appearance"))
+    _settle(cls._instance)
+    assert cls._preview_timer is not None
+    nb.set_current_page(0)
+    _settle(cls._instance)
+    assert cls._preview_timer is None, "the timer runs on a hidden page"
+    nb.set_current_page(TABS.index("Appearance"))
+    _settle(cls._instance)
+    assert cls._preview_timer is not None
+    cls._instance.destroy()
+    assert cls._preview_timer is None and cls._bubble_area is None
+    SettingsDialog.show()
+    print("✓ the preview timer runs only while the Appearance page is shown")
 
 
 def test_conversation_settings_say_where_they_apply():
@@ -611,7 +699,7 @@ def test_every_companion_setting_is_on_the_companion_tab():
         for w in _widgets(sw):
             where[id(w)] = (tab, sub)
     for name, sub in (("_comp_wake", "General"), ("_comp_click", "General"),
-                      ("_comp_style", "General"), ("_comp_size", "General"), ("_comp_resume", "General"), ("_comp_voice", "Voice & thinking"),
+                      ("_comp_size", "General"), ("_comp_resume", "General"), ("_comp_voice", "Voice & thinking"),
                       ("_comp_provider", "Voice & thinking"),
                       ("_comp_gemini_model", "Voice & thinking"),
                       ("_comp_gemini_voice", "Voice & thinking"),
@@ -1243,6 +1331,10 @@ if __name__ == "__main__":
     test_conversation_settings_say_where_they_apply()
     test_settings_live_where_they_are_used()
     test_every_bubble_style_is_offered()
+    test_the_bubble_theme_is_chosen_in_appearance_only()
+    test_choosing_a_theme_restyles_the_bubble_at_once()
+    test_the_bubble_preview_shows_every_state_and_the_stowed_form()
+    test_the_preview_timer_stops_with_its_page_and_window()
     test_tray_only_settings_are_set_from_the_dialog()
     test_dependent_fields_grey_out()
     test_live_fields_are_the_engines_and_the_companion_has_its_own()
