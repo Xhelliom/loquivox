@@ -1,17 +1,14 @@
 """
-Conversation and answer history management.
+Conversation history management.
 """
 from __future__ import annotations
-
-import time
-from typing import Dict, List
 
 from loquivox.config import CFG
 from loquivox.state import STATE
 
 
 class HistoryManager:
-    """Manages conversation and answer history."""
+    """Manages the conversation history."""
 
     @staticmethod
     def estimate_tokens(text: str) -> int:
@@ -38,29 +35,3 @@ class HistoryManager:
         """Add message to conversation history and trim if needed."""
         STATE.conversation_history.append({"role": role, "content": content})
         HistoryManager.trim_history()
-
-    @staticmethod
-    def add_answer(text: str) -> None:
-        """Add answer to tray history."""
-        timestamp = time.strftime("%H:%M")
-        STATE.answer_history.insert(0, {"text": text, "timestamp": timestamp})
-
-        # Trim to limit
-        if len(STATE.answer_history) > CFG.ANSWER_HISTORY_LIMIT:
-            STATE.answer_history = STATE.answer_history[:CFG.ANSWER_HISTORY_LIMIT]
-
-        # Late import to avoid circular dependency
-        from loquivox.ui.tray import TrayManager
-        TrayManager.update_menu()
-
-    @staticmethod
-    def clear_all() -> None:
-        """Clear all history."""
-        STATE.answer_history = []
-        STATE.conversation_history = []
-        # Late imports to avoid circular dependencies
-        from loquivox.ui.tray import TrayManager
-        from loquivox.managers.chat import ChatManager
-        ChatManager.clear()
-        TrayManager.update_menu()
-        ChatManager.refresh_overlay()

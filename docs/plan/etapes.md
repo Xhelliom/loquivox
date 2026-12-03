@@ -404,19 +404,29 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Les mesures dont dépend le moteur Live sont revérifiées sur 1.1, résultat noté
   - [x] Les tests existants du moteur Live passent
 
-### Lot — Lot 33 — Menu de la barre d’état (planned, one at a time)
+### Lot — Lot 33 — Menu de la barre d’état (launched, one at a time)
 
-- **Menu de la barre d’état : retirer la liste de l’historique** — ready
+- **Menu de la barre d’état : retirer la liste de l’historique** — done
 
   Demande de l’opérateur (voix, 03/12) : le menu de l’icône Loquivox dans la barre d’état est encombré par la longue liste de tous les textes dictés. La retirer.
   src/loquivox/ui/tray.py (_build_menu, _make_history_callback) : enlever les entrées d’historique, l’entrée « (No History) » et « Clear History ». Le reste du menu ne change pas. Retirer le code et les réglages devenus morts (ex. ANSWER_HISTORY_LIMIT s’il ne sert plus), les libellés de locale_fr.py, et accorder README.md / docs/index.html s’ils promettent l’historique dans le menu. Ne pas toucher à HistoryManager au-delà : l’historique des conversations sert ailleurs. Dire dans le rapport si un texte passé ou l’effacement de l’historique ne sont plus accessibles nulle part.
 
-  - [ ] Le menu de la barre d’état ne montre plus aucun texte dicté, quelle que soit la taille de l’historique
-  - [ ] Silence, Afficher le chat, Raccourcis, Réglages et Quitter fonctionnent comme avant
-  - [ ] tests/test_i18n.py passe
+  - [x] Le menu de la barre d’état ne montre plus aucun texte dicté, quelle que soit la taille de l’historique
+  - [x] Silence, Afficher le chat, Raccourcis, Réglages et Quitter fonctionnent comme avant
+  - [x] tests/test_i18n.py passe
 
 ### Not in a lot
 
+- **Live : ne plus découper une réponse en plusieurs tours** — backlog
+
+  Mesuré au lot 32 sur gpt-live-1 et 1.1 : écarts jusqu'à 1,44 s (1,69 s sur 1) entre deltas de transcript pour TALK_LIVE_TURN_GAP = 1,2 s (src/loquivox/config.py, services/live_talk.py tick) ; une réponse devient 3 à 4 tours. Voir le livrable mesures-gpt-live-1.1.txt de la carte du passage à 1.1.
+
+  - [ ] Une réponse d'un seul tenant n'ajoute qu'un tour assistant sur les mesures rejouées
+- **Tests : réparer les trois échecs déjà présents sur main** — backlog
+
+  Constaté au lot 32 (échecs identiques sur la base 831d8fc) : tests/test_away.py (CompanionBubble._extras) ; tests/test_plugins.py test_the_conversation_core_names_no_plugin ('weather' est un mot d'éveil dans handlers/companion.py) ; l'auto-test de src/loquivox/services/live_talk.py échoue avec echo_guard = off dans la config de la machine (« the held microphone went out as nothing ») : il doit isoler la config.
+
+  - [ ] Les tests et auto-tests concernés passent avec la config de la machine comme avec un HOME vide
 - **Dictée en direct : fermer proprement la session pour ne plus remplir le journal d'erreurs** — backlog
 
   Le journal compte 38 « RuntimeError: Event loop is closed » (dernières : 22/11 20:48, 01/12 15:09), avec « Fatal error on SSL protocol » et « coroutine ignored GeneratorExit ». La trace du 01/12 part de src/loquivox/transcription/openai_realtime_backend.py:150 (_session, async for event in conn) : la boucle asyncio est fermée alors que la lecture attend encore. Aucun effet constaté pour l'utilisateur (non vérifié). Trouver pourquoi la session survit à sa boucle et la fermer proprement.

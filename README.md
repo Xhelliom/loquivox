@@ -59,7 +59,7 @@ be cut off mid-sentence like a person. At the end it writes the text the convers
 
 Nice touches: a hover cheat-sheet tab at the top of the screen, a review of the
 generated text before it is typed, microphone selection, a custom vocabulary for
-proper nouns and jargon, conversation history in the tray, and nine color schemes.
+proper nouns and jargon, and nine color schemes.
 
 ---
 

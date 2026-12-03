@@ -52,8 +52,8 @@ class ChatManager:
         """
         Empty the overlay.
 
-        Only what is on screen: the answer history and the models' own
-        conversation histories are somebody else's to clear.
+        Only what is on screen: the models' own conversation histories are
+        somebody else's to clear.
         """
         STATE.chat_messages = []
         ChatManager._last_stream = 0.0

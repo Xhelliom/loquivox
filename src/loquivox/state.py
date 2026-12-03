@@ -194,7 +194,6 @@ class AppState:
 
     # --- History ---
     conversation_history: List[Dict[str, str]] = field(default_factory=list)
-    answer_history: List[Dict[str, str]] = field(default_factory=list)
 
     # --- TTS ---
     tts_enabled: bool = False  # Disabled by default

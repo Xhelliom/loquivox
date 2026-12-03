@@ -872,16 +872,12 @@ CATALOG = {
         "❌ assignation invalide « {tok} » pour {mode_id}.",
     "Loquivox":
         "Loquivox",
-    "Clear History":
-        "Effacer l'historique",
     "Show chat":
         "Afficher le chat",
     "Settings…":
         "Réglages…",
     "Quit":
         "Quitter",
-    "(No History)":
-        "(Aucun historique)",
     "Infinite polar blues echoing the cosmos and the soft light of evening snow.":
         "Bleus polaires infinis qui font écho au cosmos et à la lumière douce de la neige du soir.",
     "Intense, blazing crimson radiates energy; a bold and dramatic command of attention.":
