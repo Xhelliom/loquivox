@@ -170,6 +170,10 @@ class Plugin:
     #: which plugin it is (see ``Desks.realtime_tools_except``). "" for a
     #: plugin that duplicates nothing, which is almost all of them.
     provides: str = ""
+    #: one line per thing this tool leads to (what is not on the table itself).
+    #: They end its ``description``, and a session that condenses descriptions
+    #: (the Live engine's delegation policy) must keep every one of them whole
+    catalog: Tuple[str, ...] = ()
     #: only offered in an open conversation (F4), never in a briefing (F6)
     #: whose whole ending IS the text it produces. A briefing already has a
     #: way to finish; a tool that finishes it differently is a second one, and
@@ -523,6 +527,11 @@ class Desks:
     @property
     def realtime_tools(self) -> List[Dict[str, Any]]:
         return [d.plugin.realtime_tool for d in self._offered()]
+
+    @property
+    def catalog(self) -> List[str]:
+        """What the offered tools lead to (``Plugin.catalog``), one line each."""
+        return [line for d in self._offered() for line in d.plugin.catalog]
 
     @property
     def gemini_tools(self) -> List[Dict[str, Any]]:

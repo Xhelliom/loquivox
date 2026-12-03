@@ -11,14 +11,16 @@ from __future__ import annotations
 
 import _hermetic  # noqa: F401  (must precede any loquivox import)
 
+import dataclasses
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import loquivox.config as config_module  # noqa: E402
 from loquivox.handlers import companion as comp  # noqa: E402
-from loquivox.services import plugins  # noqa: E402
+from loquivox.services import mcp_tools, plugins  # noqa: E402
 from loquivox.services.live_talk import LiveTalk  # noqa: E402
 from loquivox.services.talk import TalkSession  # noqa: E402
 
@@ -56,6 +58,49 @@ def test_the_instructions_say_when_to_delegate():
                      "water_plants: Water the plants on the balcony."):
             assert part in text, (delegation, part)
     print("✓ both delegation modes describe, in plain words, when to delegate")
+
+
+SERVERS = {
+    "homeassistant": "Smart home: lights, heating, blinds, presence sensors and "
+                     "scenes of the flat, readable and switchable by room",
+    "board": "Collie Board kanban: projects, cards, lots, deliverables and the "
+             "agents working on them, plus what is blocked and why",
+    "calendar": "Personal and work calendars: upcoming events, free slots, "
+                "invitations, and creating or moving a meeting",
+    "mailbox": "Mail account: search messages, read a thread, draft and send "
+               "a reply",
+    "notes": "",   # no description: the tool names stand in
+}
+
+
+def test_every_deferred_server_reaches_the_instructions():
+    cfg = config_module.CFG
+    config_module.CFG = dataclasses.replace(cfg, MCP_SERVERS={
+        n: ({"description": d} if d else {}) for n, d in SERVERS.items()})
+    try:
+        for name in SERVERS:
+            mcp_tools._servers[name] = SimpleNamespace(name=name, state="up")
+            plugins.register(plugins.Plugin(
+                name=f"mcp_{name}_search", description=f"Search {name}.",
+                parameters={"type": "object", "properties": {}},
+                run=lambda args: "", message=lambda *a: {"role": "system", "content": ""},
+                started="ok", enabled=lambda: True, group=name, deferred=True))
+        mcp_tools._refresh_finder()
+        for write in (True, False):   # a briefing, then talk / companion
+            for delegation in ("client", "responses"):
+                text = LiveTalk(TalkSession(write=write),
+                                delegation=delegation)._config()["instructions"]
+                lines = text.splitlines()
+                for name, about in SERVERS.items():
+                    entry = f"- {name} (1 tools): {about or 'search'}"
+                    assert lines.count(entry) == 1, (write, delegation, entry, text)
+    finally:
+        config_module.CFG = cfg
+        for name in SERVERS:
+            mcp_tools._servers.pop(name, None)
+            plugins._REGISTRY.pop(f"mcp_{name}_search", None)
+        mcp_tools._refresh_finder()
+    print("✓ every deferred server is named, in full, in the session instructions")
 
 
 if __name__ == "__main__":

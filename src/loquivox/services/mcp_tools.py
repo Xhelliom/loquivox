@@ -431,13 +431,14 @@ def _refresh_finder() -> None:
         blurb = cfg.get("description") or ", ".join(
             p.name.split(name + "_", 1)[-1] for p in list(_REGISTRY.values())
             if p.group == name)[:100]
-        lines.append(f"- {name} ({count} tools): {blurb}")
+        lines.append(f"- {name} ({count} tools): {' '.join(str(blurb).split())}")
     register(Plugin(
         name="find_tools",
         description=("Load more tools. Only a few tools are on the table; these servers have "
                      "others, not loaded yet. Call this with a server name or a few words "
                      "describing what you need, then use the tools it loads on your next "
                      "turn.\n" + "\n".join(lines)),
+        catalog=tuple(lines),
         parameters={"type": "object", "properties": {
             "query": {"type": "string", "description": "words describing the tool needed"},
             "server": {"type": "string", "description": "load this server's tools"}}},

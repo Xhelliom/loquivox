@@ -42,7 +42,7 @@ import base64
 import dataclasses
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 import sounddevice as sd
@@ -117,17 +117,23 @@ AWAIT_RESULT: str = (
 CAPABILITY_CHARS: int = 300
 
 
-def delegation_policy(tools: List[Dict[str, Any]]) -> str:
+def delegation_policy(tools: List[Dict[str, Any]],
+                      catalog: Sequence[str] = ()) -> str:
     """
     When to delegate, in plain words — what gpt-live-1.1's prompting guide asks
     of the session instructions. ``tools`` is whatever the backend has on the
     table (flat Realtime shape, or ``{"type": name}`` for a native one), listed
     because the voice model decides what to hand off from that list.
+    ``catalog`` is what some of those tools lead to (``Desks.catalog``): one
+    line each, never cut, or the voice would not know it can be reached.
     """
     lines = []
     for tool in tools:
         name = tool.get("name") or tool.get("type", "")
-        about = " ".join(str(tool.get("description", "")).split())
+        about = str(tool.get("description", ""))
+        for entry in catalog:       # listed whole below, not cut in here
+            about = about.replace(entry, "")
+        about = " ".join(about.split())
         if len(about) > CAPABILITY_CHARS:
             about = about[:CAPABILITY_CHARS].rsplit(" ", 1)[0] + "…"
         lines.append(f"- {name}: {about}" if about else f"- {name}")
@@ -137,6 +143,7 @@ def delegation_policy(tools: List[Dict[str, Any]]) -> str:
         "Delegation policy:",
         "Backend tools:",
         *lines,
+        *(["Also within the backend's reach:", *catalog] if catalog else []),
         "Delegate to the backend when:",
         "- The request needs one of these backend capabilities, or facts you "
         "do not have.",
@@ -778,7 +785,8 @@ class LiveTalk(LiveAudio):
         else:
             tools = self._session.desks.realtime_tools
             session["delegation"] = {"type": "client"}
-        session["instructions"] += "\n\n" + delegation_policy(tools)
+        session["instructions"] += "\n\n" + delegation_policy(tools,
+                                                          self._session.desks.catalog)
         return session
 
     async def _session_task(self) -> None:
@@ -1269,7 +1277,7 @@ if __name__ == "__main__":
     # and the exclusion it applies is checked in services/plugins.py itself.
     tooled.desks = _Event(
         chat_tools=[], load_all=lambda: None,
-        realtime_tools=[searcher, other],
+        catalog=[], realtime_tools=[searcher, other],
         realtime_tools_except=lambda native: (
             [other] if "web_search" in native else [searcher, other]))
     try:

@@ -334,7 +334,9 @@ the thinking is whatever `[models] chat` points at, plugins included.
 appended to the session instructions in both modes): gpt-live-1.1's prompting
 guide asks for the backend's capabilities, when to delegate and when not to.
 The capabilities are the tools on the table, listed generically (name and
-description, cut at `CAPABILITY_CHARS`). Real sessions, 03/12/2026
+description, cut at `CAPABILITY_CHARS`). What a tool only *leads to* is never
+cut: `Plugin.catalog` (`find_tools`: one line per deferred MCP server) is
+listed whole, through `Desks.catalog`. Real sessions, 03/12/2026
 (`python tests/bench_live_measures.py delegate`): a greeting delegates nothing,
 a request for a tool delegates once.
 
