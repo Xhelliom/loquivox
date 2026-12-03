@@ -304,8 +304,8 @@ def rest_margin(edge: str, w: int, screen_w: int) -> int:
 
 
 def shown_px(reach: float, w: int) -> int:
-    """px of a ``w`` px window left on screen when stowed: ``TAB_HIT``, or what a style's
-    tab ``reach``es at the default size (a halo; the click target stays ``TAB_HIT``)."""
+    """``TAB_HIT``, or what a style's tab ``reach``es at the default size, scaled to a ``w``
+    px window: the px left on screen when stowed (``Theme.reach``), or clickable (``Theme.hit``)."""
     return max(TAB_HIT, round(reach * w / SIZE))
 
 
@@ -350,13 +350,14 @@ def tab_length(unit: float, pulse: float = 0.0) -> float:
 
 
 def input_region(w: int, drop: float, dock: float, edge: str,
-                 tab_len: Optional[float] = None, shown: int = TAB_HIT) -> cairo.Region:
+                 tab_len: Optional[float] = None, shown: int = TAB_HIT,
+                 hit: int = TAB_HIT) -> cairo.Region:
     """Where the ``w`` px window takes the pointer: the drop (``drop`` px, hovered size
     plus its 1 px rim) while it is drawn, the on-screen strip along the tab while that
     is (``dock`` 0 → 1 = stowed against ``edge``). The rest of the window — shadow and
     glow margin — lets every click through to what lies below. ``tab_len``: the length
     of a style's own tab (default: the pill's); ``shown``: what the stowed window leaves
-    on screen, of which only the ``TAB_HIT`` px along the edge take the click."""
+    on screen, of which the ``hit`` px along the edge take the click."""
     c = w / 2
     rects = []
     if dock < 0.8:                      # paint_window has faded the drop out by there
@@ -370,8 +371,8 @@ def input_region(w: int, drop: float, dock: float, edge: str,
     if dock > 0.7:                      # the tab is showing
         length = tab_len or tab_length(drop / DROP, 1.0)    # at full breath: the target does not throb
         y0, y1 = math.floor(c - length / 2), math.ceil(c + length / 2)
-        x = shown - TAB_HIT if edge == "right" else w - shown
-        rects.append(cairo.RectangleInt(x, y0, TAB_HIT, y1 - y0))
+        x = shown - hit if edge == "right" else w - shown
+        rects.append(cairo.RectangleInt(x, y0, hit, y1 - y0))
     return cairo.Region(rects)
 
 
@@ -728,12 +729,12 @@ class CompanionBubble(Gtk.Window):
         """The input region follows the drop's size and the stowing (see ``input_region``)."""
         d, drop = self._sp["dock"].value, self._sp["size"].value
         theme = _theme()
-        own, shown = theme.tab_len, shown_px(theme.reach, self._w)
+        own, shown, hit = theme.tab_len, shown_px(theme.reach, self._w), shown_px(theme.hit, self._w)
         tab_len = own(drop / DROP) if own else None
-        key = (self._w, round(drop), d < 0.8, d > 0.7, self._edge, own, shown)
+        key = (self._w, round(drop), d < 0.8, d > 0.7, self._edge, own, shown, hit)
         if key != self._hit:
             self._hit = key
-            self.input_shape_combine_region(input_region(self._w, drop, d, self._edge, tab_len, shown))
+            self.input_shape_combine_region(input_region(self._w, drop, d, self._edge, tab_len, shown, hit))
 
     def _geometry(self) -> tuple:
         """What the applied margins depend on."""
@@ -974,7 +975,7 @@ if __name__ == "__main__":
     import sys
     ap = argparse.ArgumentParser(description="Companion bubble demo (the only life it has outside the app)")
     ap.add_argument("--demo", action="store_true")
-    ap.add_argument("--style", help="goutte (default), orbe, plasma, radar, reacteur, signal")
+    ap.add_argument("--style", help="goutte (default), orbe, plasma, radar, reacteur, regard, signal")
     ap.add_argument("--state", help="pin one state instead of cycling (e.g. idle, to measure CPU)")
     ap.add_argument("--gallery", action="store_true", help="all the styles side by side")
     ap.add_argument("--frames", metavar="DIR", help="render PNG frames of every style and exit")

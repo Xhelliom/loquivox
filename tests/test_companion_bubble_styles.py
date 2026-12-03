@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import _hermetic  # noqa: F401  (must precede any loquivox import)
 
+import math
 import os
 import sys
 from pathlib import Path
@@ -18,8 +19,8 @@ import cairo
 from loquivox.ui import companion_bubble as cb
 from loquivox.ui import companion_bubble_styles as st
 
-assert len(st.VARIANTS) == 5 and "goutte-plus" not in st.VARIANTS, st.VARIANTS
-assert st.CHOICES == ("goutte", "orbe", "plasma", "radar", "reacteur", "signal"), st.CHOICES
+assert len(st.VARIANTS) == 6 and "goutte-plus" not in st.VARIANTS, st.VARIANTS
+assert st.CHOICES == ("goutte", "orbe", "plasma", "radar", "reacteur", "regard", "signal"), st.CHOICES
 c = cb.SIZE // 2
 
 
@@ -81,7 +82,7 @@ assert bytes(a.get_data()) == bytes(b.get_data())
 from loquivox import config as cfgmod
 os.environ.pop("LOQUIVOX_BUBBLE_STYLE", None)
 st._style = None
-for value, want in (("radar", "radar"), ("goutte-plus", "goutte"), ("nope", "goutte"), ("signal", "signal"), ("orbe", "orbe"), ("plasma", "plasma")):
+for value, want in (("radar", "radar"), ("goutte-plus", "goutte"), ("nope", "goutte"), ("signal", "signal"), ("orbe", "orbe"), ("regard", "regard"), ("plasma", "plasma")):
     cfgmod._load_user_toml = lambda v=value: {"companion": {"bubble_style": v}}
     cfgmod.CFG = cfgmod._build_config()
     assert st.current_style() == want, (value, st.current_style())
@@ -296,6 +297,73 @@ st.set_style("goutte")
 live._state = "idle"
 assert not live._deaf()
 cb.GLib.idle_add = idle_add
+st._style = None
+
+# ----------------------------------------------------------------- regard
+reg_t = st.theme("regard")
+assert len({grey(pixels("regard", s)) for s in st.DEMO_STATES}) == 6, "each state has its own face"
+
+
+def rgba(surf, x, y):
+    b, g, r, a = bgra(surf, x, y)
+    return r, g, b, a
+
+
+# the face never turns red: the cost is a ring on the rim, absent on standby and muted
+RING_Y, CHEEK = c + cb.DROP // 2 - 2, (c - 17, c + 8)
+for state in ("cloud", "listening", "thinking", "speaking"):
+    s = frame("regard", state, 3.0, levels.get(state, 0.0))
+    r, g, b, a = rgba(s, *CHEEK)
+    assert b > r + 40, ("blue face in a session", state, (r, g, b, a))
+    reds = 0
+    for i in range(72):
+        ang = i * math.tau / 72
+        r, g, b, a = rgba(s, int(c + (cb.DROP / 2 - 2) * math.cos(ang)), int(c + (cb.DROP / 2 - 2) * math.sin(ang)))
+        reds += r > b + 40
+    # thinking breaks the ring into a turning arc over a faint track
+    assert reds >= (12 if state == "thinking" else 66), ("coral ring", state, reds)
+for state in ("idle", "silent"):
+    r, g, b, a = rgba(frame("regard", state, 3.0), c, RING_Y)
+    assert b >= r, ("no cost ring", state, (r, g, b, a))
+# standby blinks: the 66 ms timer cannot step over a 0.18 s blink
+assert iv("idle", loud=True, rates=reg_t.rates, **kw) == 66 and iv("cloud", loud=False, rates=reg_t.rates, **kw) == 16
+assert iv("silent", loud=False, rates=reg_t.rates, **kw) == 0 and reg_t.fade
+
+# stowed: a half body that looks with one eye; 14 px on screen, all of them clickable
+assert cb.shown_px(reg_t.reach, cb.SIZE) == 14 == cb.shown_px(reg_t.hit, cb.SIZE)
+for name in ("goutte", "signal", "orbe"):
+    assert cb.shown_px(st.theme(name).hit, cb.SIZE) == cb.TAB_HIT, name
+for edge, e in (("right", 1), ("left", -1)):
+    at = (lambda d: 14 - d) if e > 0 else (lambda d: cb.SIZE - 14 + d - 1)          # d px into the screen
+    idle, lit = (stowed(s, e, name="regard", level=lv) for s, lv in (("idle", 0.0), ("listening", 0.8)))
+    assert bgra(idle, at(12), c)[3] > 200, ("it sticks out 12 px and more", edge)
+    whites = lambda s: sum(min(bgra(s, at(d), y)[:3]) > 230 for d in range(1, 14) for y in range(cb.SIZE))
+    assert whites(idle) >= 8, ("an eye", edge, whites(idle))
+    assert any(rgba(lit, at(d), c)[0] > rgba(lit, at(d), c)[2] + 60 for d in range(1, 14)), ("coral in session", edge)
+    assert not any(rgba(idle, at(d), c)[0] > rgba(idle, at(d), c)[2] + 60 for d in range(1, 14)), edge
+    margin = cb.docked_margin(edge, cb.SIZE, 1920, 14)
+    assert (cb.SIZE + margin if e > 0 else 1920 - margin) == 14
+for drop in range(cb.DROP_MIN, cb.DROP_MAX + 1, cb.DROP_STEP):
+    w, unit = cb.window_size(drop), drop / cb.DROP
+    shown, hit = cb.shown_px(reg_t.reach, w), cb.shown_px(reg_t.hit, w)
+    for edge, e in (("right", 1), ("left", -1)):
+        region = cb.input_region(w, drop, 1.0, edge, tab_len=reg_t.tab_len(unit), shown=shown, hit=hit)
+        on_screen = range(0, shown) if e > 0 else range(w - shown, w)
+        assert hit == shown and all(region.contains_point(x, w // 2) for x in on_screen), (drop, edge)
+        assert sum(region.contains_point(x, w // 2) for x in range(w)) == shown, (drop, edge)
+        for lv in (0.0, 1.0):
+            surf = stowed("speaking", e, w=w, unit=unit, level=lv, name="regard")
+            body = [(x, y) for x in on_screen for y in range(w) if bgra(surf, x, y)[3] > 100]
+            assert body and all(region.contains_point(x, y) for x, y in body), (drop, edge, lv)
+
+# the live bubble: its click zone is the 14 px of the tab
+st.set_style("regard")
+shapes_set = []
+live = NS(_sp={"dock": cb.Spring(1.0), "size": cb.Spring(float(cb.DROP))}, _edge="right", _w=cb.SIZE, _hit=None,
+          input_shape_combine_region=shapes_set.append)
+cb.CompanionBubble._sync_input(live)
+assert shapes_set[0].contains_point(13, c) and not shapes_set[0].contains_point(14, c)
+assert cb.CompanionBubble._margin_right(stowed_live, 1920) == cb.docked_margin("right", cb.SIZE, 1920, 14)
 st._style = None
 
 # Apply repaints the live bubble even when it has no timer (silent)
