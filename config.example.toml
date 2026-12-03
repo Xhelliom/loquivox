@@ -183,8 +183,8 @@ silence_on_lock = true
 # wake word is also cut after this delay; raise it or set 0 if you use it.
 # Fallback for a lock that emits no Lock signal (10 = Noctalia's idle lock).
 silence_idle_min = 10
-# Look of the bubble: "goutte" (the drop), "plasma", "radar", "reacteur" or
-# "signal" (a dark disc with one pictogram per state).
+# Look of the bubble: "goutte" (the drop), "plasma", "radar", "reacteur",
+# "signal" (a dark disc with one pictogram per state) or "orbe" (a pearl of light).
 # Applied live from Settings → Companion.
 bubble_style = "goutte"
 # The companion always talks through the Live engine, and has its own settings
