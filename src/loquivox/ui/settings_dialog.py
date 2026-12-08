@@ -31,9 +31,10 @@ class SettingsDialog:
     _preview_tick: int = 0
     _preview_timer = None
     _bubble_area: Optional[Gtk.DrawingArea] = None
+    _bubble_size: Optional[Gtk.SpinButton] = None
     _bubble_sim = None                   # the companion bubble's simulated springs
     _bubble_look = None
-    _bubble_rigs = ()                    # one per drawing: open, stowed
+    _bubble_rigs = ()                    # one per drawing: open, stowed on a side, on top
     BUBBLE_STATE_SEC = 2.5               # time each state stays in the bubble preview
     #: state -> its name under the bubble preview
     _BUBBLE_STATES = {"idle": N_("Standby"), "cloud": N_("Session open"),
@@ -714,12 +715,6 @@ class SettingsDialog:
         cls._comp_click.set_active_id(cfg.COMPANION_CLICK_MODE)
         cls._field(body, _("Click on the bubble"), cls._comp_click, labels)
 
-        from loquivox.ui import companion_bubble as _cb
-        cls._comp_size = Gtk.SpinButton.new_with_range(_cb.DROP_MIN, _cb.DROP_MAX, _cb.DROP_STEP)
-        cls._comp_size.set_value(_cb.load_size())
-        cls._comp_size_seen = cls._comp_size.get_value()
-        cls._comp_size.set_tooltip_text(_("Also on the mouse wheel over the bubble"))
-        cls._field(body, _("Bubble size (px)"), cls._comp_size, labels)
         cls._comp_resume = Gtk.SpinButton.new_with_range(0, 120, 1)
         cls._comp_resume.set_value(cfg.COMPANION_RESUME_MIN)
         cls._comp_resume.set_tooltip_text(
@@ -727,7 +722,7 @@ class SettingsDialog:
               "picks up where it left off · 0 = always start empty"))
         cls._field(body, _("Resume the conversation (min)"), cls._comp_resume, labels)
 
-        cls._note(body, _("The bubble's theme is chosen in <b>Appearance</b>."))
+        cls._note(body, _("The bubble's theme and size are chosen in <b>Appearance</b>."))
 
         cls._comp_status = Gtk.Label()
         cls._actions(body, cls._on_apply_companion, cls._comp_status)
@@ -1120,9 +1115,6 @@ class SettingsDialog:
             return
         config_module.reload_config()
         from loquivox.handlers import companion
-        if cls._comp_size.get_value() != cls._comp_size_seen:   # untouched field must not undo the wheel
-            cls._comp_size_seen = cls._comp_size.get_value()
-            companion.resize(int(cls._comp_size_seen))
         saved = _("<small>✓ Saved — the wake word and the click apply now, "
                   "the startup choice at the next launch.</small>")
         # Loading the model is slow and every Apply runs every tab's writer:
@@ -1922,7 +1914,7 @@ class SettingsDialog:
 
     @classmethod
     def _build_bubble_theme(cls, vbox: Gtk.Box, labels: Gtk.SizeGroup) -> None:
-        """The companion bubble's theme and its animated preview; written at once."""
+        """The companion bubble's theme, size and animated preview; written at once."""
         from loquivox.ui import companion_bubble as cb
         from loquivox.ui import companion_bubble_styles as styles
         body = cls._group(
@@ -1935,7 +1927,6 @@ class SettingsDialog:
         cls._preview_tick = 0
         cls._step_bubble_preview()
         cls._bubble_area = Gtk.DrawingArea()
-        cls._bubble_area.set_size_request(-1, cb.SIZE + 24)
         cls._bubble_area.connect("draw", cls._draw_bubble_preview)
         body.pack_start(cls._bubble_area, False, False, 0)
 
@@ -1945,6 +1936,13 @@ class SettingsDialog:
         cls._bubble_combo.set_active_id(config_module.CFG.COMPANION_BUBBLE_STYLE)
         cls._bubble_combo.connect("changed", cls._on_bubble_style_changed)
         cls._field(body, _("Bubble style"), cls._bubble_combo, labels)
+        cls._bubble_size = Gtk.SpinButton.new_with_range(cb.DROP_MIN, cb.DROP_MAX, cb.DROP_STEP)
+        cls._bubble_size.set_value(cb.load_size())
+        cls._bubble_size.set_tooltip_text(_("Also on the mouse wheel over the bubble"))
+        cls._bubble_size_handler = cls._bubble_size.connect(
+            "value-changed", cls._on_bubble_size_changed)
+        cls._field(body, _("Bubble size (px)"), cls._bubble_size, labels)
+        cls._fit_bubble_preview()
         cls._bubble_status = Gtk.Label()
         cls._bubble_status.set_xalign(0)
         cls._bubble_status.set_line_wrap(True)
@@ -1969,6 +1967,33 @@ class SettingsDialog:
         cls._bubble_area.queue_draw()
 
     @classmethod
+    def _on_bubble_size_changed(cls, spin: Gtk.SpinButton) -> None:
+        from loquivox.handlers import companion
+        companion.resize(int(spin.get_value()))
+        cls._fit_bubble_preview()
+
+    @classmethod
+    def follow_size(cls, drop: int) -> None:
+        """The wheel resized the bubble: show it in an open dialog (GTK thread).
+        Blocked: the bubble has the size already, and an echo could undo a later notch."""
+        if cls._instance is None:
+            return
+        with cls._bubble_size.handler_block(cls._bubble_size_handler):
+            cls._bubble_size.set_value(drop)
+        cls._fit_bubble_preview()
+
+    @classmethod
+    def _bubble_side(cls) -> int:
+        """The preview's bubble window, px, at the chosen size."""
+        from loquivox.ui import companion_bubble as cb
+        return cb.window_size(cls._bubble_size.get_value())
+
+    @classmethod
+    def _fit_bubble_preview(cls) -> None:
+        cls._bubble_area.set_size_request(-1, cls._bubble_side() + 24)
+        cls._bubble_area.queue_draw()
+
+    @classmethod
     def _step_bubble_preview(cls) -> None:
         from loquivox.ui import companion_bubble_styles as styles
         t = cls._preview_tick * 0.04
@@ -1979,15 +2004,15 @@ class SettingsDialog:
     def _bubble_label(cls, state: str) -> str:
         return _(cls._BUBBLE_STATES[state])
 
-    @staticmethod
-    def _bubble_cells(width: int) -> tuple:
+    @classmethod
+    def _bubble_cells(cls, width: int) -> tuple:
         """x ranges of the open bubble, of the one stowed against a side (its right
         bound is the mock screen edge) and of the one stowed against the top."""
-        from loquivox.ui import companion_bubble as cb
-        left = max(0, width // 4 - cb.SIZE // 2)
-        edge = width // 2 + cb.SIZE // 4
-        top = min(width - cb.SIZE, 3 * width // 4 - cb.SIZE // 2)
-        return (left, left + cb.SIZE), (edge - cb.SIZE // 2, edge), (top, top + cb.SIZE)
+        side = cls._bubble_side()
+        left = max(0, width // 4 - side // 2)
+        edge = width // 2 + side // 4
+        top = min(width - side, 3 * width // 4 - side // 2)
+        return (left, left + side), (edge - side // 2, edge), (top, top + side)
 
     @classmethod
     def _draw_bubble_preview(cls, widget: Gtk.DrawingArea, cr) -> bool:
@@ -2002,39 +2027,41 @@ class SettingsDialog:
         cr.set_source_rgb(0.09, 0.10, 0.14)      # a dark desktop: glows stay visible
         cr.rectangle(0, 0, width, height)
         cr.fill()
-        shown = cb.shown_px(theme.reach, cb.SIZE)
+        side = cls._bubble_side()
+        unit = cls._bubble_size.get_value() / cb.DROP
+        shown = cb.shown_px(theme.reach, side)
         live = look.state in ("cloud", "listening", "thinking", "speaking")
         pulse = min(1.0, (0.5 + 0.5 * math.sin(t * 2.6)) * 0.6 * live + look.level)
         ceiling = 6          # y of the mock top edge
         # (window's x, y, clip, dock, vertical, rig); a stowed window leaves ``shown`` px
         # on screen, left of the side edge or below the top one
         for x, y, clip, dock, vertical, rig in (
-                (left, 0, (0, 0, width, cb.SIZE), 0.0, False, cls._bubble_rigs[0]),
-                (edge - shown, 0, (0, 0, edge, cb.SIZE), 1.0, False, cls._bubble_rigs[1]),
-                (top, ceiling + shown - cb.SIZE, (top, ceiling, cb.SIZE, cb.SIZE), 1.0, True,
+                (left, 0, (0, 0, width, side), 0.0, False, cls._bubble_rigs[0]),
+                (edge - shown, 0, (0, 0, edge, side), 1.0, False, cls._bubble_rigs[1]),
+                (top, ceiling + shown - side, (top, ceiling, side, side), 1.0, True,
                  cls._bubble_rigs[2])):
             cr.save()
             cr.rectangle(*clip)
             cr.clip()
             cr.push_group()      # paint_window clears its whole surface, as the real window needs
             cr.translate(x, y)
-            cb.paint_window(cr, look, dock=dock, pulse=pulse, shown=shown, vertical=vertical,
-                            edge=-1 if vertical else 1,
+            cb.paint_window(cr, look, w=side, unit=unit, dock=dock, pulse=pulse, shown=shown,
+                            vertical=vertical, edge=-1 if vertical else 1,
                             draw=lambda c, lk, rig=rig: styles.draw(name, c, lk, rig, t),
                             tab=styles.tab_hook(name, rig, t))
             cr.pop_group_to_source()
             cr.paint()
             cr.restore()
         cr.set_source_rgba(1, 1, 1, 0.35)        # the screen edges
-        cr.rectangle(edge, 6, 1, cb.SIZE - 12)
-        cr.rectangle(top + 6, ceiling - 1, cb.SIZE - 12, 1)
+        cr.rectangle(edge, 6, 1, side - 12)
+        cr.rectangle(top + 6, ceiling - 1, side - 12, 1)
         cr.fill()
-        for text, centre in ((cls._bubble_label(look.state), left + cb.SIZE / 2),
-                             (_("Stowed"), edge - cb.SIZE / 4),
-                             (_("Stowed"), top + cb.SIZE / 2)):
+        for text, centre in ((cls._bubble_label(look.state), left + side / 2),
+                             (_("Stowed"), edge - side / 4),
+                             (_("Stowed"), top + side / 2)):
             layout = widget.create_pango_layout(text)
             cr.set_source_rgb(0.85, 0.88, 0.95)
-            cr.move_to(centre - layout.get_pixel_size()[0] / 2, cb.SIZE + 2)
+            cr.move_to(centre - layout.get_pixel_size()[0] / 2, side + 2)
             PangoCairo.show_layout(cr, layout)
         return True
 

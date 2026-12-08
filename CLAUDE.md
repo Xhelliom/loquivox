@@ -219,6 +219,14 @@ The cascade, step by step:
    `with keys.exclusive():`, around the waits themselves. Never hold a grab
    across a network call: a hung request would freeze the user's keyboard.
 
+   **Never grab while a key is down** (`_grab_released`, also used by the
+   Settings hotkey capture): the compositor would see the press and never the
+   release, leaving Ctrl or Alt stuck after CTRL+SPACE. The grab stays pending,
+   `poll` takes it at the release (keys are read meanwhile) and after
+   `GRAB_WAIT_SEC` the wait goes on without it. `GrabbedKeys.grabbed` is what
+   was *asked*, or `_talk_wait` would read a pending grab as a flipped switch.
+   `tests/test_grab_release.py`.
+
    `CFG.TALK_FREE_KEYBOARD` (Settings → Conversation, off by default) drops the grab
    altogether: `exclusive(grab=False)`, passed by `_talk_listen` and
    `_talk_converse_server`, so the user keeps typing and keeps their shortcuts
@@ -1315,7 +1323,7 @@ through the same `redact()`.
   the agent's rules. Vision has no provider of its own (it reads on the chat's).
   Tools › Search keeps only its switch.
   **Everything that sets the companion is on the Companion tab** (the silence key
-  aside, which is cited): *General* (wake word, click; its bubble *theme* is
+  aside, which is cited): *General* (wake word, click; its bubble *theme and size* are
   chosen in **Appearance**, where the page only points), *Voice & thinking*
   (its own Live voice, delegation, backend model, web search and instructions,
   `[companion] live_provider` / `gemini_model` / `gemini_voice` (the last two
@@ -1401,12 +1409,14 @@ through the same `redact()`.
   away from the click. A writer that raises is caught so it cannot stop the
   ones after it. **Only Appearance writes at once** (and says so): a provider,
   a voice, a preset or a switch anywhere else changes nothing until Apply.
-- **The companion bubble's theme is chosen in Appearance only**
+- **The companion bubble's theme and size are chosen in Appearance only**
   (`_build_bubble_theme`): the combo writes `[companion] bubble_style` at once
-  (`_on_bubble_style_changed` → `companion.restyle()`), and the Companion
-  writer does not touch it. Its preview is the bubble's own code
+  (`_on_bubble_style_changed` → `companion.restyle()`), the spin button writes
+  settings.json `companion_size` (`companion.resize()`), and the Companion
+  writer touches neither. The wheel over the bubble moves an open dialog's
+  field (`follow_size`). Its preview is the bubble's own code
   (`cb.paint_window`, `styles.draw` / `tab_hook`, `styles.Sim`): every state in
-  turn with its name, and the stowed form against a mock side and top edge. Both
+  turn with its name, at the chosen size, and the stowed form against a mock side and top edge. Both
   previews of the page share one timer, started on `map` and stopped on
   `unmap` / window close.
 - **The bubble stows against any of the four edges** (`cb.EDGES`, kept in

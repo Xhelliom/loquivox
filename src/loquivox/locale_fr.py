@@ -418,8 +418,8 @@ CATALOG = {
         "Bulle du compagnon",
     "Applies immediately, to the preview below and to the bubble on screen. Beside it, the bubble stowed against a side edge, then against the top edge.":
         "S'applique immédiatement, à l'aperçu ci-dessous et à la bulle à l'écran. À côté, la bulle rangée contre un bord latéral, puis contre le bord haut.",
-    "The bubble's theme is chosen in <b>Appearance</b>.":
-        "Le thème de la bulle se choisit dans <b>Apparence</b>.",
+    "The bubble's theme and size are chosen in <b>Appearance</b>.":
+        "Le thème et la taille de la bulle se choisissent dans <b>Apparence</b>.",
     "Bubble style":
         "Style de la bulle",
     "Bubble size (px)":
