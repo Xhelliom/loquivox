@@ -1406,9 +1406,14 @@ through the same `redact()`.
   (`_on_bubble_style_changed` → `companion.restyle()`), and the Companion
   writer does not touch it. Its preview is the bubble's own code
   (`cb.paint_window`, `styles.draw` / `tab_hook`, `styles.Sim`): every state in
-  turn with its name, and the stowed form against a mock screen edge. Both
+  turn with its name, and the stowed form against a mock side and top edge. Both
   previews of the page share one timer, started on `map` and stopped on
   `unmap` / window close.
+- **The bubble stows against any of the four edges** (`cb.EDGES`, kept in
+  `companion_dock`; in a corner one wins, the side edge on a tie). Top and bottom
+  turn the tab a quarter (`paint_window(vertical=)`; `look.edge` lets `regard`
+  keep its face upright) and move the window to the overlay layer, so a bar
+  cannot hide it, until it is dragged away. `tests/test_bubble_edges.py`.
 
 ## Transcription backends
 

@@ -466,7 +466,7 @@ def test_the_bubble_preview_shows_every_state_and_the_stowed_form():
             cls._draw_bubble_preview(area, cairo.Context(surf))
             surf.flush()
             data, stride = bytes(surf.get_data()), surf.get_stride()
-            for x0, x1 in cls._bubble_cells(w):     # the open drop, then the stowed tab
+            for x0, x1 in cls._bubble_cells(w):     # the open drop, then the tab on a side and on top
                 colours = {data[y * stride + x * 4:y * stride + x * 4 + 4]
                            for y in range(h) for x in range(x0, x1)}
                 assert len(colours) > 3, (style, x0, x1, len(colours))

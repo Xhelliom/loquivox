@@ -171,12 +171,12 @@ assert cb.window_size(cb.DROP) == cb.SIZE and cb.window_size(96) > cb.window_siz
 
 # A release stows against the nearer edge, or not at all; a throw is projected.
 W, SW = cb.window_size(56), 1920
-assert cb.release_edge((0, 100), 0, 56, SW) == "right"
-assert cb.release_edge((SW - W, 100), 0, 56, SW) == "left"
-assert cb.release_edge((600, 100), 0, 56, SW) is None, "the middle of the screen stays put"
-assert cb.release_edge((150, 100), 0, 56, SW) is None
-assert cb.release_edge((150, 100), 1700, 56, SW) == "right", "a flick toward the edge counts"
-assert cb.release_edge((150, 100), -1700, 56, SW) is None, "...and one away from it does not"
+assert cb.release_edge((0, 100), (0, 0), 56, (SW, 1080)) == "right"
+assert cb.release_edge((SW - W, 100), (0, 0), 56, (SW, 1080)) == "left"
+assert cb.release_edge((600, 100), (0, 0), 56, (SW, 1080)) is None, "the middle of the screen stays put"
+assert cb.release_edge((150, 100), (0, 0), 56, (SW, 1080)) is None
+assert cb.release_edge((150, 100), (1700, 0), 56, (SW, 1080)) == "right", "a flick toward the edge counts"
+assert cb.release_edge((150, 100), (-1700, 0), 56, (SW, 1080)) is None, "...and one away from it does not"
 assert cb.velocity([(0.0, 0, 0), (0.05, 100, 0)])[0] == 2000 and cb.velocity([]) == (0.0, 0.0)
 # Stowed, exactly TAB_HIT px of the window stay on screen, on either edge.
 assert SW - W - cb.docked_margin("right", W, SW) == SW - cb.TAB_HIT
