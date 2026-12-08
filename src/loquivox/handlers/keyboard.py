@@ -38,6 +38,46 @@ _CONFIRM_CODES: Tuple[int, ...] = (
 )
 
 
+#: How long a grab waits for every key to be up before going without it.
+GRAB_WAIT_SEC = 2.0
+
+
+def _key_down(devices: List[InputDevice]) -> bool:
+    for dev in devices:
+        try:
+            if dev.active_keys():
+                return True
+        except OSError:
+            pass  # unplugged: nothing of it can be stuck
+    return False
+
+
+def _grab_released(devices: List[InputDevice]) -> Optional[List[InputDevice]]:
+    """
+    Take the exclusive grab only if no key is down: grabbing between a press and
+    its release hides the release from the compositor, which leaves Ctrl or Alt
+    stuck in every other app. Returns the grabbed devices, or None (nothing is
+    grabbed) while a key is held.
+    """
+    if _key_down(devices):
+        return None
+    grabbed = []
+    for dev in devices:
+        try:
+            dev.grab()
+            grabbed.append(dev)
+        except Exception:
+            pass  # grab is best-effort; the keys still get read
+    if _key_down(devices):  # pressed between the check and the grab
+        for dev in grabbed:
+            try:
+                dev.ungrab()
+            except Exception:
+                pass
+        return None
+    return grabbed
+
+
 class GrabbedKeys:
     """
     Keyboard access for a modal flow that spans several waits (talk mode).
@@ -53,10 +93,17 @@ class GrabbedKeys:
     with a frozen keyboard — never worth it. Keys pressed during those short
     gaps reach the focused app as well as us; keys pressed while we wait do not.
 
+    The grab is never taken while a key is down (see ``_grab_released``): it
+    stays pending, ``poll`` takes it at the release, and after ``GRAB_WAIT_SEC``
+    the wait goes on without it. Keys are read the whole time.
+
     Use it as a context manager. It MUST be closed, and MUST run off the GTK
     main thread. Pointers are read but never grabbed (grabbing one freezes the
     cursor), exactly like the one-shot captures.
     """
+
+    _wanted = False                     # what the caller asked for
+    _deadline: Optional[float] = None   # set while the grab is pending
 
     def __init__(self) -> None:
         self._devices = KeyboardHandler._find_keyboards()
@@ -81,9 +128,10 @@ class GrabbedKeys:
 
     @property
     def grabbed(self) -> bool:
-        """True while the exclusive grab is held — what the bubble's keyboard
+        """True while the exclusive grab is asked for (it may still be pending,
+        or given up because a key stayed down) — what the bubble's keyboard
         switch is compared against, rather than a second copy of the answer."""
-        return self._grabbed
+        return self._wanted
 
     @property
     def alive(self) -> bool:
@@ -104,25 +152,33 @@ class GrabbedKeys:
         try:
             yield self
         finally:
-            self._ungrab()
+            self.follow(False)
 
     def follow(self, grab: bool) -> None:
         """
         Take or drop the grab in the middle of a wait, when the user flips the
-        bubble's keyboard switch. A no-op when it already matches — both halves
-        carry that guard themselves.
+        bubble's keyboard switch. A no-op when it already matches. Never blocks.
         """
-        self._grab() if grab else self._ungrab()
+        if not grab:
+            self._wanted, self._deadline = False, None
+            self._ungrab()
+        elif not self._wanted:
+            import time
+
+            self._wanted, self._deadline = True, time.monotonic() + GRAB_WAIT_SEC
+            self._grab()
 
     def _grab(self) -> None:
-        if self._grabbed:
+        """One attempt at a pending grab."""
+        if self._grabbed or self._deadline is None:
             return
-        for dev in self._grabbable:
-            try:
-                dev.grab()
-            except Exception:
-                pass  # grab is best-effort; the keys still get read
-        self._grabbed = True
+        import time
+
+        if _grab_released(self._grabbable) is not None:
+            self._grabbed, self._deadline = True, None
+        elif time.monotonic() >= self._deadline:
+            self._deadline = None
+            print("⚠️  A key stayed down — going on without grabbing the keyboard")
 
     def _ungrab(self) -> None:
         if not self._grabbed:
@@ -150,9 +206,12 @@ class GrabbedKeys:
 
         deadline = time.monotonic() + timeout
         while True:
+            self._grab()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return None
+            if self._deadline is not None:
+                remaining = min(remaining, 0.02)  # look again for the release
             for key_obj, _mask in self._selector.select(timeout=remaining):
                 try:
                     events = list(key_obj.fileobj.read())
@@ -167,7 +226,7 @@ class GrabbedKeys:
 
     def close(self) -> None:
         """Ungrab and close every device (safe to call more than once)."""
-        self._ungrab()
+        self.follow(False)
         for dev in self._devices:
             try:
                 self._selector.unregister(dev)
@@ -314,17 +373,17 @@ class KeyboardHandler:
             return None
 
         sel = selectors.DefaultSelector()
-        grabbed: List[InputDevice] = []
         for dev in devices:
             try:
                 sel.register(dev, selectors.EVENT_READ)
             except Exception:
                 continue
-            try:
-                dev.grab()
-                grabbed.append(dev)
-            except Exception:
-                pass  # grab is best-effort; capture still works passively
+        # The button may have been pressed with Enter or Space, still down.
+        give_up = time.monotonic() + GRAB_WAIT_SEC
+        while ((grabbed := _grab_released(devices)) is None
+               and time.monotonic() < give_up):
+            time.sleep(0.02)
+        grabbed = grabbed or []  # passive capture still works
 
         held: List[int] = []  # modifier keycodes currently down, in press order
         deadline = time.monotonic() + timeout
