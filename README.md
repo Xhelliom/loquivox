@@ -253,7 +253,7 @@ included, because it listens to the waveform rather than to a transcript.
 pip install -e '.[turn]'   # onnxruntime; the model is fetched on first use
 ```
 
-**Companion bubble style**: `goutte` (default), `plasma`, `radar`, `reacteur`, `signal` (a dark disc, one pictogram per state), `orbe` (a pearl of light) or `regard` (a character with two eyes) — Settings → Appearance (animated preview), or `bubble_style` under `[companion]` in `config.toml`; applied live. Previews: `docs/bubble-styles/`.
+**Companion bubble style**: `goutte` (default), `plasma`, `radar`, `reacteur`, `signal` (a dark disc, one pictogram per state), `orbe` (a pearl of light) or `regard` (a character with two eyes) — Settings → Appearance (animated preview), or `bubble_style` under `[companion]` in `config.toml`; applied live. Its **size** is set on the same card, or with the mouse wheel over the bubble. Previews: `docs/bubble-styles/`.
 
 **Companion wake word** (local, [openwakeword](https://github.com/dscripka/openWakeWord)):
 Settings → Companion has an *Install openwakeword* button. It installs the ONNX engine's
