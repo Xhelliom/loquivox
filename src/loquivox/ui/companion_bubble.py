@@ -841,7 +841,10 @@ class CompanionBubble(Gtk.Window):
             step = -1 if ev.delta_y > 0 else 1
         else:
             return False
-        self.set_size(self._drop + step * DROP_STEP)
+        drop = clamp_drop(self._drop + step * DROP_STEP)
+        self.set_size(drop)
+        from loquivox.ui.settings_dialog import SettingsDialog
+        SettingsDialog.follow_size(drop)        # an open Settings shows it too
         return True
 
     def _on_press(self, _w, ev) -> bool:

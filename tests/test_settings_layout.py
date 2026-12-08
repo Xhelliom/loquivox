@@ -409,7 +409,7 @@ def test_every_bubble_style_is_offered():
     print("✓ every bubble style is offered")
 
 
-def test_the_bubble_theme_is_chosen_in_appearance_only():
+def test_the_bubble_theme_and_size_are_chosen_in_appearance_only():
     cls = SettingsDialog
     appearance = _widgets(_tab("Appearance"))
     assert cls._bubble_combo in appearance and cls._bubble_area in appearance
@@ -418,7 +418,67 @@ def test_the_bubble_theme_is_chosen_in_appearance_only():
     assert "Bubble style" not in texts, texts
     assert sum("Appearance" in t for t in texts) == 1, "one sentence points to Appearance"
     assert not hasattr(cls, "_comp_style")
-    print("✓ the bubble theme is chosen in Appearance and nowhere else")
+    assert cls._bubble_size in appearance and "Bubble size (px)" not in texts, texts
+    assert not hasattr(cls, "_comp_size")
+    assert any("theme and size" in t for t in texts), texts
+    print("✓ the bubble theme and size are chosen in Appearance and nowhere else")
+
+
+def test_choosing_a_size_resizes_the_bubble_and_the_preview_at_once():
+    import types
+    import cairo
+    from loquivox.handlers import companion
+    from loquivox.ui import companion_bubble as cb
+    cls = SettingsDialog
+    win = cls._instance
+    _notebook(win).set_current_page(TABS.index("Appearance"))
+    _settle(win)
+    area, spin = cls._bubble_area, cls._bubble_size
+    previous, real = int(spin.get_value()), companion._companion
+
+    def drawn() -> int:
+        """Rows of the open bubble's cell that differ from the dark backdrop."""
+        _settle(win)
+        w, h = area.get_allocated_width(), area.get_allocated_height()
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        cls._draw_bubble_preview(area, cairo.Context(surf))
+        surf.flush()
+        data, stride = bytes(surf.get_data()), surf.get_stride()
+        (x0, x1), _stowed = cls._bubble_cells(w)
+        back = data[:4]
+        side = cb.window_size(spin.get_value())      # the labels sit below
+        return sum(any(data[y * stride + x * 4:y * stride + x * 4 + 4] != back
+                       for x in range(x0, x1)) for y in range(side))
+
+    try:
+        seen = []
+        companion._companion = types.SimpleNamespace(
+            bubble=types.SimpleNamespace(set_size=seen.append))
+        spin.set_value(cb.DROP_MIN)
+        small = drawn()
+        spin.set_value(cb.DROP_MAX)
+        big = drawn()
+        assert seen == [cb.DROP_MIN, cb.DROP_MAX], seen     # no Apply involved
+        assert big > small * 2, (small, big)
+        assert area.get_allocated_height() >= cb.window_size(cb.DROP_MAX)
+        companion._companion = None                         # companion off: still remembered
+        spin.set_value(64)
+        assert cb.load_size() == 64
+
+        # the wheel over the bubble: an open window follows, and writes nothing back
+        seen.clear()
+        companion._companion = types.SimpleNamespace(
+            bubble=types.SimpleNamespace(set_size=seen.append))
+        scrolled = []
+        drop = types.SimpleNamespace(_docked=False, _drop=64, set_size=scrolled.append)
+        cb.CompanionBubble._on_scroll(drop, None, types.SimpleNamespace(
+            direction=Gdk.ScrollDirection.UP))
+        assert scrolled == [68] and spin.get_value() == 68 and not seen, (scrolled, seen)
+    finally:
+        companion._companion = None
+        spin.set_value(previous)
+        companion._companion = real
+    print("✓ the size applies at once, the preview follows it, and so does the wheel")
 
 
 def test_choosing_a_theme_restyles_the_bubble_at_once():
@@ -699,7 +759,7 @@ def test_every_companion_setting_is_on_the_companion_tab():
         for w in _widgets(sw):
             where[id(w)] = (tab, sub)
     for name, sub in (("_comp_wake", "General"), ("_comp_click", "General"),
-                      ("_comp_size", "General"), ("_comp_resume", "General"), ("_comp_voice", "Voice & thinking"),
+                      ("_comp_resume", "General"), ("_comp_voice", "Voice & thinking"),
                       ("_comp_provider", "Voice & thinking"),
                       ("_comp_gemini_model", "Voice & thinking"),
                       ("_comp_gemini_voice", "Voice & thinking"),
@@ -1331,7 +1391,8 @@ if __name__ == "__main__":
     test_conversation_settings_say_where_they_apply()
     test_settings_live_where_they_are_used()
     test_every_bubble_style_is_offered()
-    test_the_bubble_theme_is_chosen_in_appearance_only()
+    test_the_bubble_theme_and_size_are_chosen_in_appearance_only()
+    test_choosing_a_size_resizes_the_bubble_and_the_preview_at_once()
     test_choosing_a_theme_restyles_the_bubble_at_once()
     test_the_bubble_preview_shows_every_state_and_the_stowed_form()
     test_the_preview_timer_stops_with_its_page_and_window()
