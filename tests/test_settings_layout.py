@@ -424,29 +424,46 @@ def test_the_bubble_theme_and_size_are_chosen_in_appearance_only():
     print("✓ the bubble theme and size are chosen in Appearance and nowhere else")
 
 
-def test_choosing_a_size_resizes_the_bubble_and_the_preview_at_once():
+#: the preview's width in these renders: fixed, so no result waits on GTK's layout
+PREVIEW_WIDTH = 560
+
+
+def _render_preview():
+    """(pixels, stride, height) of the preview, sized by what it requests, not by
+    what GTK has allocated so far."""
     import types
     import cairo
+    cls = SettingsDialog
+    height = cls._bubble_area.get_size_request()[1]
+    widget = types.SimpleNamespace(
+        get_allocated_width=lambda: PREVIEW_WIDTH, get_allocated_height=lambda: height,
+        create_pango_layout=cls._bubble_area.create_pango_layout)
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, PREVIEW_WIDTH, height)
+    cls._draw_bubble_preview(widget, cairo.Context(surf))
+    surf.flush()
+    return bytes(surf.get_data()), surf.get_stride(), height
+
+
+def test_choosing_a_size_resizes_the_bubble_and_the_preview_at_once():
+    import types
     from loquivox.handlers import companion
     from loquivox.ui import companion_bubble as cb
+    from loquivox.ui import companion_bubble_styles as styles
     cls = SettingsDialog
-    win = cls._instance
-    _notebook(win).set_current_page(TABS.index("Appearance"))
-    _settle(win)
     area, spin = cls._bubble_area, cls._bubble_size
     previous, real = int(spin.get_value()), companion._companion
 
     def drawn() -> int:
         """Rows of the open bubble's cell that differ from the dark backdrop."""
-        _settle(win)
-        w, h = area.get_allocated_width(), area.get_allocated_height()
-        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
-        cls._draw_bubble_preview(area, cairo.Context(surf))
-        surf.flush()
-        data, stride = bytes(surf.get_data()), surf.get_stride()
-        (x0, x1), _stowed = cls._bubble_cells(w)
+        # the same frame every time: the running preview must not change the count
+        cls._bubble_sim, cls._preview_tick = styles.Sim(), 0
+        cls._bubble_rigs = (styles.Rig(), styles.Rig())
+        cls._step_bubble_preview()
+        data, stride, height = _render_preview()
+        (x0, x1), _stowed = cls._bubble_cells(PREVIEW_WIDTH)
         back = data[:4]
         side = cb.window_size(spin.get_value())      # the labels sit below
+        assert side <= height, (side, height)
         return sum(any(data[y * stride + x * 4:y * stride + x * 4 + 4] != back
                        for x in range(x0, x1)) for y in range(side))
 
@@ -460,7 +477,7 @@ def test_choosing_a_size_resizes_the_bubble_and_the_preview_at_once():
         big = drawn()
         assert seen == [cb.DROP_MIN, cb.DROP_MAX], seen     # no Apply involved
         assert big > small * 2, (small, big)
-        assert area.get_allocated_height() >= cb.window_size(cb.DROP_MAX)
+        assert area.get_size_request()[1] >= cb.window_size(cb.DROP_MAX)
         companion._companion = None                         # companion off: still remembered
         spin.set_value(64)
         assert cb.load_size() == 64
@@ -505,14 +522,8 @@ def test_choosing_a_theme_restyles_the_bubble_at_once():
 
 def test_the_bubble_preview_shows_every_state_and_the_stowed_form():
     """Every theme, drawn by the bubble's own code: all states by name, open and stowed."""
-    import cairo
     from loquivox.ui import companion_bubble_styles as styles
     cls = SettingsDialog
-    win = cls._instance
-    _notebook(win).set_current_page(TABS.index("Appearance"))
-    _settle(win)
-    area = cls._bubble_area
-    w, h = area.get_allocated_width(), area.get_allocated_height()
     names, real = [], cls._bubble_label
     states, previous = [], cls._bubble_combo.get_active_id()
     restore = _tmp_config()
@@ -522,11 +533,8 @@ def test_the_bubble_preview_shows_every_state_and_the_stowed_form():
             for _i in range(int(len(styles.DEMO_STATES) * cls.BUBBLE_STATE_SEC / 0.04) + 1):
                 cls._tick_preview()
                 states.append(cls._bubble_look.state)
-            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
-            cls._draw_bubble_preview(area, cairo.Context(surf))
-            surf.flush()
-            data, stride = bytes(surf.get_data()), surf.get_stride()
-            for x0, x1 in cls._bubble_cells(w):     # the open drop, then the stowed tab
+            data, stride, h = _render_preview()
+            for x0, x1 in cls._bubble_cells(PREVIEW_WIDTH):     # the open drop, then the stowed tab
                 colours = {data[y * stride + x * 4:y * stride + x * 4 + 4]
                            for y in range(h) for x in range(x0, x1)}
                 assert len(colours) > 3, (style, x0, x1, len(colours))
@@ -834,10 +842,16 @@ def test_agent_model_is_a_combo():
 
 def test_agent_models_are_listed_from_the_agent_provider():
     """Anthropic agent + another chat provider: each combo gets its own provider's models."""
+    import threading
     import types
     from gi.repository import GLib
     import loquivox.api as api
     from loquivox.state import STATE
+
+    class Inline:
+        """The listing thread, run in place: results land in the order asked."""
+        def __init__(self, target, daemon=None):
+            self.start = target
 
     lists = {"groq": ["chat-a", "chat-b"], "anthropic": ["claude-x", "claude-y"]}
 
@@ -850,25 +864,28 @@ def test_agent_models_are_listed_from_the_agent_provider():
         model = combo.get_model()
         return [row[0] for row in model]
 
+    # listings still in flight from earlier tests would land over this one's
+    for thread in threading.enumerate():
+        if thread.name.endswith("(work)"):
+            thread.join(30)
+    ctx = GLib.MainContext.default()
+    while ctx.iteration(False):
+        pass
     real, saved = api.get_ai_client, (STATE.ai_provider, STATE.ai_agent_model)
-    api.get_ai_client = fake_client
+    real_thread = threading.Thread
+    api.get_ai_client, threading.Thread = fake_client, Inline
     try:
         SettingsDialog._chat_provider.set_active_id("groq")
         SettingsDialog._agent_provider.set_active_id("anthropic")
         SettingsDialog._agent_model.get_child().set_text("my-typed")
         SettingsDialog._load_models_async()
-        ctx = GLib.MainContext.default()
-        for _ in range(500):
-            while ctx.iteration(False):
-                pass
-            if entries(SettingsDialog._agent_model):
-                break
-            import time; time.sleep(0.01)
+        while ctx.iteration(False):
+            pass
         assert entries(SettingsDialog._agent_model) == ["claude-x", "claude-y"]
         assert entries(SettingsDialog._chat_model) == ["chat-a", "chat-b"]
         assert SettingsDialog._agent_model.get_child().get_text() == "my-typed"
     finally:
-        api.get_ai_client = real
+        api.get_ai_client, threading.Thread = real, real_thread
         STATE.ai_provider, STATE.ai_agent_model = saved
         SettingsDialog._agent_provider.set_active_id("")
         SettingsDialog._agent_model.get_child().set_text("")
