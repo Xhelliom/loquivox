@@ -457,10 +457,10 @@ def test_choosing_a_size_resizes_the_bubble_and_the_preview_at_once():
         """Rows of the open bubble's cell that differ from the dark backdrop."""
         # the same frame every time: the running preview must not change the count
         cls._bubble_sim, cls._preview_tick = styles.Sim(), 0
-        cls._bubble_rigs = (styles.Rig(), styles.Rig())
+        cls._bubble_rigs = (styles.Rig(), styles.Rig(), styles.Rig())
         cls._step_bubble_preview()
         data, stride, height = _render_preview()
-        (x0, x1), _stowed = cls._bubble_cells(PREVIEW_WIDTH)
+        (x0, x1), *_stowed = cls._bubble_cells(PREVIEW_WIDTH)
         back = data[:4]
         side = cb.window_size(spin.get_value())      # the labels sit below
         assert side <= height, (side, height)
@@ -534,7 +534,7 @@ def test_the_bubble_preview_shows_every_state_and_the_stowed_form():
                 cls._tick_preview()
                 states.append(cls._bubble_look.state)
             data, stride, h = _render_preview()
-            for x0, x1 in cls._bubble_cells(PREVIEW_WIDTH):     # the open drop, then the stowed tab
+            for x0, x1 in cls._bubble_cells(PREVIEW_WIDTH):     # the open drop, then the tab on a side and on top
                 colours = {data[y * stride + x * 4:y * stride + x * 4 + 4]
                            for y in range(h) for x in range(x0, x1)}
                 assert len(colours) > 3, (style, x0, x1, len(colours))

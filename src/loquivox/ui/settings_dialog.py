@@ -34,7 +34,7 @@ class SettingsDialog:
     _bubble_size: Optional[Gtk.SpinButton] = None
     _bubble_sim = None                   # the companion bubble's simulated springs
     _bubble_look = None
-    _bubble_rigs = ()                    # one per drawing: open, stowed
+    _bubble_rigs = ()                    # one per drawing: open, stowed on a side, on top
     BUBBLE_STATE_SEC = 2.5               # time each state stays in the bubble preview
     #: state -> its name under the bubble preview
     _BUBBLE_STATES = {"idle": N_("Standby"), "cloud": N_("Session open"),
@@ -1920,9 +1920,10 @@ class SettingsDialog:
         body = cls._group(
             vbox, _("Companion bubble"),
             _("Applies immediately, to the preview below and to the bubble on "
-              "screen. On the right, the bubble stowed against the screen edge."))
+              "screen. Beside it, the bubble stowed against a side edge, then "
+              "against the top edge."))
         cls._bubble_sim = styles.Sim()
-        cls._bubble_rigs = (styles.Rig(), styles.Rig())
+        cls._bubble_rigs = (styles.Rig(), styles.Rig(), styles.Rig())
         cls._preview_tick = 0
         cls._step_bubble_preview()
         cls._bubble_area = Gtk.DrawingArea()
@@ -2005,12 +2006,13 @@ class SettingsDialog:
 
     @classmethod
     def _bubble_cells(cls, width: int) -> tuple:
-        """x ranges of the open bubble (centred left) and of the stowed one, whose
-        right bound is the mock screen edge."""
+        """x ranges of the open bubble, of the one stowed against a side (its right
+        bound is the mock screen edge) and of the one stowed against the top."""
         side = cls._bubble_side()
-        left = max(0, width // 3 - side // 2)
-        edge = min(width, 2 * width // 3 + side // 2)
-        return (left, left + side), (edge - side // 2, edge)
+        left = max(0, width // 4 - side // 2)
+        edge = width // 2 + side // 4
+        top = min(width - side, 3 * width // 4 - side // 2)
+        return (left, left + side), (edge - side // 2, edge), (top, top + side)
 
     @classmethod
     def _draw_bubble_preview(cls, widget: Gtk.DrawingArea, cr) -> bool:
@@ -2021,7 +2023,7 @@ class SettingsDialog:
         name = cls._bubble_combo.get_active_id() or styles.DEFAULT_STYLE
         theme = styles.theme(name)
         width, height = widget.get_allocated_width(), widget.get_allocated_height()
-        (left, _r), (_l, edge) = cls._bubble_cells(width)
+        (left, _r), (_l, edge), (top, _r2) = cls._bubble_cells(width)
         cr.set_source_rgb(0.09, 0.10, 0.14)      # a dark desktop: glows stay visible
         cr.rectangle(0, 0, width, height)
         cr.fill()
@@ -2030,26 +2032,33 @@ class SettingsDialog:
         shown = cb.shown_px(theme.reach, side)
         live = look.state in ("cloud", "listening", "thinking", "speaking")
         pulse = min(1.0, (0.5 + 0.5 * math.sin(t * 2.6)) * 0.6 * live + look.level)
-        # (window's x, dock, rig); the stowed window leaves ``shown`` px left of the edge
-        for (x, dock, rig), clip in zip(
-                ((left, 0.0, cls._bubble_rigs[0]), (edge - shown, 1.0, cls._bubble_rigs[1])),
-                (width, edge)):
+        ceiling = 6          # y of the mock top edge
+        # (window's x, y, clip, dock, vertical, rig); a stowed window leaves ``shown`` px
+        # on screen, left of the side edge or below the top one
+        for x, y, clip, dock, vertical, rig in (
+                (left, 0, (0, 0, width, side), 0.0, False, cls._bubble_rigs[0]),
+                (edge - shown, 0, (0, 0, edge, side), 1.0, False, cls._bubble_rigs[1]),
+                (top, ceiling + shown - side, (top, ceiling, side, side), 1.0, True,
+                 cls._bubble_rigs[2])):
             cr.save()
-            cr.rectangle(0, 0, clip, side)
+            cr.rectangle(*clip)
             cr.clip()
             cr.push_group()      # paint_window clears its whole surface, as the real window needs
-            cr.translate(x, 0)
+            cr.translate(x, y)
             cb.paint_window(cr, look, w=side, unit=unit, dock=dock, pulse=pulse, shown=shown,
+                            vertical=vertical, edge=-1 if vertical else 1,
                             draw=lambda c, lk, rig=rig: styles.draw(name, c, lk, rig, t),
                             tab=styles.tab_hook(name, rig, t))
             cr.pop_group_to_source()
             cr.paint()
             cr.restore()
-        cr.set_source_rgba(1, 1, 1, 0.35)        # the screen edge
+        cr.set_source_rgba(1, 1, 1, 0.35)        # the screen edges
         cr.rectangle(edge, 6, 1, side - 12)
+        cr.rectangle(top + 6, ceiling - 1, side - 12, 1)
         cr.fill()
         for text, centre in ((cls._bubble_label(look.state), left + side / 2),
-                             (_("Stowed"), edge - side / 4)):
+                             (_("Stowed"), edge - side / 4),
+                             (_("Stowed"), top + side / 2)):
             layout = widget.create_pango_layout(text)
             cr.set_source_rgb(0.85, 0.88, 0.95)
             cr.move_to(centre - layout.get_pixel_size()[0] / 2, side + 2)

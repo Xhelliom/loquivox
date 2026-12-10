@@ -555,9 +555,10 @@ _PEEK_OUT = 14.0                   # px of it on screen at the default size, all
 _PEEK_SWELL = 0.18                 # how much taller it grows with a session and the voice
 
 
-def _face(cr, look: Look, rig: Rig, peek: bool = False) -> None:
+def _face(cr, look: Look, rig: Rig, peek: bool = False, into=(-1, 0)) -> None:
     """The character itself (origin at its centre, radius ``R``): the body never turns red,
-    the ring on its rim says the cost. ``peek``: stowed, one eye, no mouth."""
+    the ring on its rim says the cost. ``peek``: stowed, one eye, no mouth, on the half
+    that is on screen (``into``: the direction of the screen from the edge)."""
     w, lv, t = rig.w, look.level, rig.clock
     think, listen, speak, silent = w["thinking"], w["listening"], w["speaking"], w["silent"]
     cloud = w["cloud"] + think + listen + speak
@@ -602,19 +603,20 @@ def _face(cr, look: Look, rig: Rig, peek: bool = False) -> None:
     gx = 2.2 * math.sin(t * 0.55) * w["idle"] + 3.4 * math.sin(t * 2.4) * busy     # looking about
     gy = y0 - 1.2 * abs(math.sin(t * 1.2)) * busy
     for side in ((-1,) if peek else (-1, 1)):
-        x = -R * 0.50 + gx * 0.4 if peek else side * _EYE_SEP + gx
+        x = into[0] * R * 0.50 + gx * 0.4 if peek else side * _EYE_SEP + gx
+        y = into[1] * R * 0.50 + gy * 0.3 if peek and into[1] else gy
         if eh > 3.4:
             cr.set_source_rgba(0, 0, 0, 0.16)
-            _capsule(cr, x - ew / 2, gy - eh / 2 + 1.2, ew, eh)
+            _capsule(cr, x - ew / 2, y - eh / 2 + 1.2, ew, eh)
             cr.fill()
             cr.set_source_rgb(1, 1, 1)
-            _capsule(cr, x - ew / 2, gy - eh / 2, ew, eh)
+            _capsule(cr, x - ew / 2, y - eh / 2, ew, eh)
             cr.fill()
         else:                                                    # shut: a line, bent when asleep
             cr.set_source_rgb(1, 1, 1)
             cr.set_line_width(2.6)
-            cr.move_to(x - ew / 2, gy)
-            cr.curve_to(x - ew / 4, gy - bend * 4.2, x + ew / 4, gy - bend * 4.2, x + ew / 2, gy)
+            cr.move_to(x - ew / 2, y)
+            cr.curve_to(x - ew / 4, y - bend * 4.2, x + ew / 4, y - bend * 4.2, x + ew / 2, y)
             cr.stroke()
     if mouth > 0.02 and not peek:                                # it opens with the voice
         mh = (1.6 + 8.5 * lv) * mouth
@@ -652,8 +654,14 @@ def regard_tab(cr, look: Look, rig: Rig, unit: float) -> None:
     k = _PEEK * unit
     out = max(cb.TAB_HIT, _PEEK_OUT * unit)
     cr.translate(R * k - out, 0)
-    cr.scale(k, k * (1 + _PEEK_SWELL * pulse))
-    _face(cr, look, rig, peek=True)
+    into = {"top": (0, 1), "bottom": (0, -1)}.get(look.edge)
+    if into:        # the tab is turned a quarter: turn the face back, it stays upright
+        cr.rotate(math.pi / 2 if look.edge == "top" else -math.pi / 2)
+        cr.scale(k * (1 + _PEEK_SWELL * pulse), k)       # it grows along the edge
+        _face(cr, look, rig, peek=True, into=into)
+    else:
+        cr.scale(k, k * (1 + _PEEK_SWELL * pulse))
+        _face(cr, look, rig, peek=True)
 
 
 # ------------------------------------------------------------------ the themes
