@@ -255,6 +255,7 @@ class KeyboardHandler:
     _held: set = set()
     _active: Dict[int, str] = {}
     _scope: str = "all"     # [hotkeys] active, set by reload_hotkeys
+    _listened: Dict[str, InputDevice] = {}   # path → device, the listener's own
 
     @classmethod
     def set_scope(cls, scope: str, bindings: Optional[Dict[str, Any]] = None) -> None:
@@ -438,10 +439,32 @@ class KeyboardHandler:
         for mode, mods in cls._BY_TRIGGER.get(trigger, ()):  # most-specific first
             if not all(group & cls._held for group in mods):
                 continue
+            if mods:    # a modifier's release can get lost: ask the kernel
+                cls._purge_released(keep=trigger)
+                if not all(group & cls._held for group in mods):
+                    continue
             if not cls._scope_allows(mode, bool(mods)):
                 continue
             return mode
         return None
+
+    @classmethod
+    def _purge_released(cls, keep: Optional[int] = None) -> bool:
+        """
+        Drop from ``_held`` the keys the kernel no longer reports down on any
+        listened keyboard (``keep``: the key whose press is being handled).
+        False, and nothing changed, when that state cannot be read.
+        """
+        if not cls._listened:
+            return False
+        down = set() if keep is None else {keep}
+        try:
+            for dev in cls._listened.values():
+                down.update(dev.active_keys())
+        except OSError:
+            return False
+        cls._held &= down
+        return True
 
     @classmethod
     def _scope_allows(cls, mode: str, is_chord: bool) -> bool:
@@ -895,6 +918,10 @@ class KeyboardHandler:
             device.close()
         except Exception:
             pass
+        # Its releases will never come. Unreadable or no keyboard left: forget
+        # everything rather than keep a key held for ever.
+        if not cls._purge_released():
+            cls._held.clear()
 
     @classmethod
     def run(cls) -> None:
@@ -912,6 +939,7 @@ class KeyboardHandler:
         cls._stop = False
         sel = selectors.DefaultSelector()
         registered: Dict[str, InputDevice] = {}
+        cls._listened = registered
 
         cls._sync_devices(sel, registered)
         if registered:
@@ -944,6 +972,7 @@ class KeyboardHandler:
         except Exception as e:
             logger.error("Keyboard listener error: %s", e)
         finally:
+            cls._listened = {}
             for dev in list(registered.values()):
                 try:
                     dev.close()

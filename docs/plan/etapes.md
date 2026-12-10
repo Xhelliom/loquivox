@@ -321,13 +321,22 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
 
 ### Lot — Lot 41 — Alt fantôme sur la barre d espace (launched, one at a time)
 
-- **Alt fantôme : Espace seul lance la dictée** — working
+- **Alt fantôme : Espace seul lance la dictée** — done
 
   Constaté le 10/12 pendant que le problème durait : Espace seul lançait la dictée (raccourci ALT+SPACE). Le noyau ne rapportait AUCUNE touche tenue (evdev active_keys() vide sur les 4 claviers) : Alt était donc resté seulement dans KeyboardHandler._held (handlers/keyboard.py), un relâchement n ayant jamais atteint l écoute. Version qui tournait : 63c3f5d, sans le correctif #152. La cause du relâchement perdu n est pas identifiée (grab par un autre lecteur, périphérique débranché, SYN_DROPPED…). Corriger à la source : avant de déclencher un raccourci à modificateur, confronter _held à l état réel du noyau (active_keys des claviers écoutés) et purger les touches qui n y sont plus ; si la lecture échoue, garder le comportement actuel. Purger aussi à la disparition d un périphérique.
 
-  - [ ] Un test sans périphérique réel : Alt présent dans _held mais absent du noyau, puis Espace : aucune dictée, _held purgé
-  - [ ] ALT+SPACE réellement tenu lance toujours la dictée
-  - [ ] La disparition d un clavier ne laisse aucune touche dans _held
+  - [x] Un test sans périphérique réel : Alt présent dans _held mais absent du noyau, puis Espace : aucune dictée, _held purgé
+  - [x] ALT+SPACE réellement tenu lance toujours la dictée
+  - [x] La disparition d un clavier ne laisse aucune touche dans _held
+
+### Lot — Lot 42 — Rangement à gauche et en bas (planned, one at a time)
+
+- **Bulle rangée à gauche : elle reste en entier à distance du bord** — backlog
+
+  Signalé avec capture (/home/swetterwald/.local/state/herdwise/uploads/t7r-mxhmjhtz-e890f8c6.png), niri, écran 3840x2160, style regard : rangée à gauche, la forme rangée apparaît en entier à quelques dizaines de px du bord au lieu d un onglet collé à lui. Le rangement à droite marche. Hypothèse NON vérifiée : la fenêtre est ancrée haut+droite et le côté gauche passe par une marge droite immense (docked_margin : screen_w - shown) ; le compositeur semble garder la surface à l écran (x = 0), alors que le dessin suppose le bord à w - shown. Le rangement en bas utilise le même mécanisme (screen_h - shown) : le vérifier aussi. Piste : ancrer LEFT / BOTTOM avec une marge négative quand on range de ce côté, comme à droite. Vérifier sur le vrai compositeur (grim) et non seulement par les tests de marges, sans écraser les réglages de l utilisateur (companion_dock, companion_position) ni toucher à son Loquivox qui tourne.
+
+  - [ ] Rangée à gauche et en bas, seul l onglet reste à l écran, collé au bord (capture grim jointe à la carte)
+  - [ ] Droite et haut inchangés, la bulle ressort au même endroit
 
 ### Lot — Lot 27 — Explorer Gemini Live (launched, one at a time)
 
