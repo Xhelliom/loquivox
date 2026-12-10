@@ -571,6 +571,65 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
 
 Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se déclencher en réunion ou au téléphone.
 
+### Lot — Lot 43 — Se réveiller sur son nom (launched, one at a time)
+
+- **Compagnon : se réveiller sur son nom n'importe où dans la phrase (transcription locale, option)** — done
+
+  Suite de docs/explorations/2026-10-27-ecoute-et-mot-d-eveil.md, Q1 étape 2. **Après** la carte « fenêtre de relance locale » (même chemin de transcription), et **seulement si l'opérateur accepte** une transcription locale permanente (question ouverte du rapport).
+  
+  Option `[companion] name_anywhere` (défaut off, Compagnon › Général) : tout énoncé retenu par la VAD + Smart Turn est transcrit en local (whisper.cpp, `initial_prompt` contenant le nom) et réveille le compagnon si le nom y figure, à n'importe quelle position, par comparaison tolérante (normalisation + distance phonétique). Le mot d'éveil openWakeWord reste le déclencheur instantané ; ceci couvre « …, Loquivox » en fin de phrase. Rien n'est gardé ni journalisé en clair.
+  
+  Coût mesuré dans le rapport : 0,68 s CPU par seconde de parole entendue (base, 4 threads), ~8 % d'un cœur sur une journée à 1 h de parole, +0,7 s de latence.
+  
+  Critères :
+  - « Rappelle-moi ça demain, Loquivox » réveille le compagnon avec la phrase en tête.
+  - ≤ 0,5 faux réveil par heure sur 8 h d'audio de bureau (mesuré, chiffre dans la PR).
+  - Option off : aucune transcription, CPU au repos inchangé.
+
+  - [x] Option [companion] name_anywhere (défaut off, réglable dans Compagnon) : « Rappelle-moi ça demain, Loquivox » réveille le compagnon avec la phrase entière
+  - [x] Transcription uniquement locale (whisper.cpp), jamais le cloud ; ni audio ni texte gardés ou journalisés en clair
+  - [x] Option off : aucune transcription, travail au repos inchangé
+  - [x] Faux réveils : un banc rejouable les mesure sur de l audio disponible ou de synthèse, chiffre et durée dans la PR ; ne pas prétendre avoir mesuré 8 h réelles de bureau, cette mesure (cible ≤ 0,5/h) reste à l opérateur
+
+### Lot — Lot 44 — Choisir ses noms (planned, one at a time)
+
+- **Compagnon : choisir les noms qui le réveillent (Toto, Alex…)** — backlog
+  - after: Compagnon : se réveiller sur son nom n'importe où dans la phrase (transcription locale, option)
+
+  Demande de l utilisateur : pouvoir appeler le compagnon par d autres noms que Loquivox, plus familiers. La carte « nom n importe où » fixe NAME = « Loquivox » dans handlers/companion.py. En faire un réglage `[companion] names` (liste, défaut ["Loquivox"]), modifiable dans Compagnon à côté de l option name_anywhere ; initial_prompt et comparaison tolérante suivent la liste. Un nom court ou courant se confond plus : le dire dans Réglages, et mesurer avec tests/bench_name.py les faux réveils pour quelques noms (Loquivox, Toto, Alex), chiffres dans la PR. Le mot d éveil instantané (openWakeWord) ne change pas.
+
+  - [ ] Plusieurs noms réglables ; chacun réveille, à n importe quelle position
+  - [ ] Liste vide ou invalide : retour à Loquivox
+  - [ ] Faux réveils mesurés par le banc pour au moins trois noms
+
+### Lot — Lot 45 — Écoute active locale (planned, one at a time)
+
+- **Compagnon : mode écoute active (répond quand on lui parle, jugement local)** — backlog
+  - after: Compagnon : choisir les noms qui le réveillent (Toto, Alex…)
+
+  Demande de l utilisateur : un mode qu on allume et éteint (réglage, menu de la bulle ou de la barre d état), pendant lequel Loquivox suit la conversation et répond quand il comprend qu on lui parle, sans le nom ni « Hey Jarvis ». Partir du chemin de « nom n importe où » (VAD + Smart Turn + whisper.cpp). Jugement ENTIÈREMENT LOCAL, rien au cloud avant le réveil (ni audio ni texte, quel que soit le fournisseur configuré). Le juge de la fenêtre de relance (follow_up_judge) utilise un modèle cloud : ne pas le réutiliser tel quel. Choisir le juge sur mesures : règles (2e personne, question, impératif, continuité) et/ou un petit modèle local si l un est déjà disponible sans nouvelle dépendance lourde ; sinon le dire et s arrêter. Constituer un banc rejouable de phrases adressées et non adressées en français et donner les taux (faux réveils, ratés) dans la PR. Journal sans le contenu. État visible tant que le mode est actif. Voir docs/explorations/2026-10-27-ecoute-et-mot-d-eveil.md.
+
+  - [ ] Mode activable et désactivable, éteint par défaut et au redémarrage, visible quand il est actif
+  - [ ] Aucun envoi au cloud avant que le jugement local ait réveillé le compagnon
+  - [ ] Quand le juge dit oui, la session compagnon habituelle s ouvre (GPT Live tel que réglé) avec la phrase entendue, sans avoir à la répéter
+  - [ ] Banc de phrases adressées / non adressées, taux dans la PR
+  - [ ] Suspendu quand une autre application utilise le micro (visio), en dictée et en F4/F6
+
+### Lot — Lot 46 — Entraîner nos noms (planned, one at a time)
+
+- **Mot d éveil : entraîner nos noms (Alyx, Orion, Zéphyr, Véga, Hé Loqui) et mesurer** — backlog
+
+  Choix de l opérateur (10/12) : Alyx, Orion, Zéphyr, Véga, Hé Loqui / Hé Loquivox (Alfred existe déjà tout fait). Faire un script réutilisable « un nom en entrée, un modèle openWakeWord .onnx en sortie » : voix de synthèse françaises (Piper, et OpenAI TTS si l opérateur a accordé la dépense), négatifs openWakeWord, entraînement sur GPU. Commencer par la forme « Hé <nom> ». Mesurer pour chaque nom les ratés et les faux réveils, et le dire quand c est de la synthèse. La machine d entraînement (VM L40S ou Colab) et la clé OpenAI demandent l accord de l opérateur : sans lui, s arrêter et le dire. Ne rien publier à la communauté. Voir docs/explorations/2026-10-27-ecoute-et-mot-d-eveil.md.
+  
+  10/12 : l opérateur dit disposer des API ElevenLabs, Google et OpenAI. Les utiliser toutes les trois en plus de Piper pour varier les voix (clés déjà configurées sur la machine, ne jamais les afficher ni les commiter ; si une clé manque, le dire). Noter le coût réel.
+  Clés : ELEVENLABS_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY sont dans l environnement (~/.config/environment.d/api-keys.conf) ; les skills gen-sfx et gpt-image les utilisent déjà.
+  10/12 : PLUS de VM L40S. Entraîner sur ce PC (NVIDIA RTX PRO 2000 Blackwell, 8 Go, pilote 620.85.02, 234 Go libres ; l étude du 27/10 disait à tort qu il n y a pas de GPU CUDA). Environnement Python isolé, ne pas toucher au venv de Loquivox ni aux paquets système. Si le PC échoue vraiment, préparer un notebook Google Colab et s arrêter pour que l opérateur le lance.
+
+  - [ ] Script documenté et rejouable pour un nouveau nom
+  - [ ] Un modèle par nom choisi, chargeable par Loquivox ([companion] wake_word = chemin)
+  - [ ] Ratés et faux réveils mesurés par nom, avec la nature de l audio utilisé
+  - [ ] Licences des données et des voix listées avant tout partage
+
 ### Lot — Lot 31 — Relance jugée par le modèle (launched, one at a time)
 
 - **Relance sans mot d'éveil : remplacer la liste de mots par un jugement du modèle** — done
@@ -584,35 +643,3 @@ Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se d
   - [x] Banc de phrases étiquetées : résultat réel chiffré dans le bilan (faux positifs ≤ 1/20)
   - [x] Consentement explicite dans Compagnon › Présence avant d'envoyer la phrase au modèle
   - [x] Journal sans texte ; test_presence, test_i18n, test_settings_layout passent
-
-### Not in a lot
-
-- **Compagnon : se réveiller sur son nom n'importe où dans la phrase (transcription locale, option)** — backlog
-
-  Suite de docs/explorations/2026-10-27-ecoute-et-mot-d-eveil.md, Q1 étape 2. **Après** la carte « fenêtre de relance locale » (même chemin de transcription), et **seulement si l'opérateur accepte** une transcription locale permanente (question ouverte du rapport).
-  
-  Option `[companion] name_anywhere` (défaut off, Compagnon › Général) : tout énoncé retenu par la VAD + Smart Turn est transcrit en local (whisper.cpp, `initial_prompt` contenant le nom) et réveille le compagnon si le nom y figure, à n'importe quelle position, par comparaison tolérante (normalisation + distance phonétique). Le mot d'éveil openWakeWord reste le déclencheur instantané ; ceci couvre « …, Loquivox » en fin de phrase. Rien n'est gardé ni journalisé en clair.
-  
-  Coût mesuré dans le rapport : 0,68 s CPU par seconde de parole entendue (base, 4 threads), ~8 % d'un cœur sur une journée à 1 h de parole, +0,7 s de latence.
-  
-  Critères :
-  - « Rappelle-moi ça demain, Loquivox » réveille le compagnon avec la phrase en tête.
-  - ≤ 0,5 faux réveil par heure sur 8 h d'audio de bureau (mesuré, chiffre dans la PR).
-  - Option off : aucune transcription, CPU au repos inchangé.
-
-- **Mot d'éveil : entraîner « Hé Loquivox » (openWakeWord, voix TTS françaises) et le mesurer** — backlog
-
-  Suite de docs/explorations/2026-10-27-ecoute-et-mot-d-eveil.md (question roadmap 6a2029b0). **Prérequis : l'opérateur a choisi la phrase** (« Hé Loquivox » proposé ; question ouverte du rapport).
-  
-  Entraîner un modèle openWakeWord pour la phrase retenue, sur Colab (pas de GPU CUDA sur la machine) :
-  - ~3 000 positifs synthétiques : voix Piper françaises + voix cloud (OpenAI/ElevenLabs, < 1 $) pour la diversité ;
-  - négatifs : traits pré-calculés openWakeWord + phrases françaises proches générées par le même TTS ;
-  - validation sur ~50 prises réelles de l'opérateur et ~8 h d'audio de bureau enregistré et mesuré en local.
-  
-  Livrables : le .onnx publié sur la carte, le notebook/script de génération (dans le dépôt, hors src/), et un court compte rendu chiffré.
-  
-  Critères :
-  - ≤ 0,5 faux réveil par heure sur l'audio de bureau, ≤ 10 % de ratés sur les prises réelles, au seuil retenu (justifié).
-  - CPU à l'inférence ≈ celui de hey_jarvis (~1,4 ms par trame de 80 ms).
-  - Si les critères ne sont pas atteints : le dire, garder hey_jarvis, et ne fusionner que le compte rendu.
-

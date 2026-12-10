@@ -988,6 +988,18 @@ autorisé", nothing reopens, nothing is sent). Bench: `tests/bench_follow_up.py`
 decision, reason only, never the text. Outside the window nothing is buffered.
 `release()` closes the window. Tests: `tests/test_presence.py`.
 
+**Name anywhere** (`[companion] name_anywhere`, off). `Presence.keep_all()` /
+`on_utterance`: every utterance (VAD + Smart Turn, capped at `TAIL_MAX`) goes to
+`Companion._name_heard`, transcribed locally with `_NAME_PROMPT` as
+`initial_prompt` (a bare word made whisper drop a name said first), and
+`heard_name` (rough French phonetics, 1–3 words, one edit) — confirmed by a second
+pass with another prompt, whisper reciting the first on unclear audio — wakes with
+`cause="name"` and the whole sentence as `take_tail`. Skipped while the mic is
+busy (a call), and while dictating or in F4/F6 (`drop_utterance`). The
+follow-up window takes the name without its judge. Nothing is logged but
+« nom entendu ». Off: nothing buffered, nothing transcribed. False wakes:
+`tests/bench_name.py` (synthetic voices, not a real office).
+
 **Thinking** (`companion.state` = `thinking`, the bubble's circling arc): a
 reply is owed and not yet heard. `LiveAudio.thinking()` answers for both Live
 engines — the user's sentence closed or quiet for `TALK_LIVE_TURN_GAP`, or a

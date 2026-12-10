@@ -709,6 +709,14 @@ class SettingsDialog:
         extra.pack_start(cls._comp_install, False, False, 0)
         cls._field(body, _("Wake word"), cls._comp_wake, labels, extra=extra)
 
+        cls._comp_name = Gtk.CheckButton(label=_("Also wake on “Loquivox” inside a sentence"))
+        cls._comp_name.set_active(bool(cfg.COMPANION_NAME_ANYWHERE))
+        cls._comp_name.set_tooltip_text(
+            _("Everything the microphone hears while the companion listens is transcribed "
+              "on this computer, never in the cloud, and nothing is kept. Costs CPU "
+              "whenever people talk."))
+        cls._field(body, _("Name anywhere"), cls._comp_name, labels)
+
         cls._comp_click = Gtk.ComboBoxText()
         for cid, label in cls._CLICK_MODES:
             cls._comp_click.append(cid, _(label))
@@ -1094,6 +1102,7 @@ class SettingsDialog:
             update_section("companion", {
                 "enabled": cls._comp_enabled.get_active(),
                 "wake_word": wake,
+                "name_anywhere": cls._comp_name.get_active(),
                 "click_mode": cls._comp_click.get_active_id(),
                 "silence_on_lock": cls._comp_lock.get_active(),
                 "silence_idle_min": int(cls._comp_idle.get_value()),
@@ -1115,6 +1124,9 @@ class SettingsDialog:
             return
         config_module.reload_config()
         from loquivox.handlers import companion
+        if config_module.CFG.COMPANION_NAME_ANYWHERE:   # its end-of-sentence model
+            from loquivox.services import turn_detector
+            turn_detector.prewarm_async()
         saved = _("<small>✓ Saved — the wake word and the click apply now, "
                   "the startup choice at the next launch.</small>")
         # Loading the model is slow and every Apply runs every tab's writer:

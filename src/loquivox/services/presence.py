@@ -98,6 +98,9 @@ class Presence:
         self._follow_until = float("-inf")
         self._follow_cb: Optional[Callable[[list], None]] = None
         self._utt: list = []
+        #: permanent listening: who gets every utterance, while ``keep_all()`` says so
+        self.on_utterance: Optional[Callable[[list], None]] = None
+        self.keep_all: Callable[[], bool] = lambda: False
         self._last_block = time.monotonic()
         self._err_logged = False
         self._dog_gen = 0
@@ -146,6 +149,7 @@ class Presence:
             stream.close()
         self.speaking = False
         self._follow_until = float("-inf")   # a session (or a silence) closes the window
+        self._utt = []
 
     def open_follow_up(self, seconds: float, callback: Callable[[list], None]) -> None:
         """For ``seconds``, hand ``callback`` each utterance the VAD keeps and Smart
@@ -159,19 +163,31 @@ class Presence:
         """Make ``blocks`` what ``take_tail`` returns: the utterance that opened the session."""
         self._tail = list(blocks)
 
-    def _follow(self, block: np.ndarray) -> None:
-        if time.monotonic() > self._follow_until:
-            self._follow_cb, self._utt = None, []
-            return
-        # local refs: open_follow_up()/release() rebind these from another thread
-        utt, cb = self._utt, self._follow_cb
+    def drop_utterance(self) -> None:
+        """Forget the sentence being heard: it is not for us (a dictation, a talk session)."""
+        self._utt = []
+        self._vad = VoiceActivityDetector(RATE)
+
+    def _listener(self) -> Optional[Callable[[list], None]]:
+        """Who gets the sentence being heard: the follow-up window, else the permanent
+        listener, else nobody."""
+        if self._follow_cb is not None and time.monotonic() > self._follow_until:
+            self._follow_cb = None
+        if self._follow_cb is not None:
+            return self._follow_cb
+        return self.on_utterance if self.keep_all() else None
+
+    def _collect(self, block: np.ndarray, cb: Callable[[list], None]) -> None:
+        # local ref: open_follow_up()/release() rebind it from another thread
+        utt = self._utt
         utt.append(block.copy())
         vad = self._vad
         if not vad.speech_started:
             del utt[:-5]   # a little pre-roll, not the silence before the voice
+            return
+        del utt[:-(TAIL_MAX * RATE // BLOCK)]   # a voice that never pauses (a radio)
         # ponytail: Smart Turn runs in the audio callback (one ONNX pass per pause); move it to a thread if it ever overruns
-        elif vad.ended and cb is not None and turn_complete(
-                vad, lambda: np.concatenate(utt)[-8 * RATE:], RATE):
+        if vad.ended and turn_complete(vad, lambda: np.concatenate(utt)[-8 * RATE:], RATE):
             self._utt = []
             threading.Thread(target=cb, args=(utt,), daemon=True).start()
 
@@ -243,8 +259,11 @@ class Presence:
         # ponytail: capped at TAIL_MAX seconds; the session opens in a few
         if self._tail is not None and len(self._tail) < TAIL_MAX * RATE // BLOCK:
             self._tail.append(block.copy())
-        if self._follow_cb is not None:
-            self._follow(block)
+        cb = self._listener()
+        if cb is not None:
+            self._collect(block, cb)
+        elif self._utt:
+            self._utt = []
         self.speaking = self._vad.speech_started and not self._vad.ended
         if self.on_level:
             rms = float(np.sqrt(np.mean(block ** 2))) if block.size else 0.0
