@@ -114,6 +114,12 @@ applies stale-guard + hallucination-guard, then dispatches to
 `_handle_dictation`, the only recording mode left. Everything spoken to the
 AI goes through the talk session (F4 and F6, below).
 
+A key release can get lost (the cause of one such loss was never found), which
+used to leave ALT in `KeyboardHandler._held` and let a bare SPACE dictate. So a
+chord only fires after `_purge_released` has checked `_held` against the
+kernel's `active_keys()` on the listened keyboards (unreadable: left as is), and
+a vanished device purges it too (`tests/test_phantom_modifier.py`).
+
 ## Talk mode (`handlers/mode.py`, `services/talk.py`, `services/vad.py`)
 
 A whole conversation, not a single utterance — so it does NOT use the
