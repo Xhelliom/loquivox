@@ -17,9 +17,9 @@ EVENTS: Dict[str, Dict[str, str]] = {
     "companion.state": {
         "state": "the bubble's state: idle, cloud, listening, thinking, speaking or silent"},
     "companion.session_opened": {
-        "cause": "wake_word, key or notification"},
+        "cause": "wake_word, name, follow_up, key or notification"},
     "companion.session_closed": {
-        "cause": "how that session had been opened: wake_word, key or notification"},
+        "cause": "how that session had been opened: wake_word, name, follow_up, key or notification"},
     "notification.received": {
         "source": "the source plugin's name",
         "title": "the first line of the notification"},

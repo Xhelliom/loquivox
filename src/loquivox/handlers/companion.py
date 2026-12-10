@@ -19,8 +19,10 @@ through ``set_mode``.
 from __future__ import annotations
 
 import contextlib
+import re
 import threading
 import time
+import unicodedata
 from typing import Callable, Optional
 
 import numpy as np
@@ -28,7 +30,7 @@ import numpy as np
 import loquivox.config as config_module
 from loquivox.services.talk import resume_history
 from loquivox.i18n import N_, _
-from loquivox.services import events, media, memory, plugins
+from loquivox.services import events, media, memory, plugins, turn_detector
 from loquivox.state import STATE, SettingsManager
 
 #: the one table of presence modes: the bubble menu, F7 and the tray read it; a mode
@@ -182,17 +184,66 @@ def judge_follow_up(text: str, last: str) -> tuple:
     return tuple(box[0]) if box else (False, "juge trop lent")
 
 
-_whisper = None
+NAME = "Loquivox"
+#: whisper's ``initial_prompt`` while listening for the name: a French sentence holding it.
+#: A bare word makes it drop a name said first (measured with whisper base).
+_NAME_PROMPT = f"Bonjour {NAME}, comment vas-tu ?"
+#: on unclear audio whisper recites its prompt: a name heard must be heard again under this one
+_CONFIRM_PROMPT = f"Vocabulaire : {NAME}."
+
+
+def _sound(text: str) -> list:
+    """The words of ``text``, spelled roughly as they sound in French."""
+    plain = unicodedata.normalize("NFD", text.lower()).encode("ascii", "ignore").decode()
+    out = []
+    for word in re.findall("[a-z]+", plain):
+        for a, b in (("x", "ks"), ("qu", "k"), ("ck", "k"), ("q", "k"), ("c", "k"), ("eau", "o"),
+                     ("au", "o"), ("ou", "u"), ("w", "v"), ("y", "i")):
+            word = word.replace(a, b)
+        out.append(re.sub(r"(.)\1+", r"\1", word))
+    return out
+
+
+def _distance(a: str, b: str) -> int:
+    """Levenshtein."""
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (x != y))
+    return row[-1]
+
+
+def heard_name(text: str) -> bool:
+    """The name anywhere in ``text``, even cut in two or three words or glued to the
+    word before, one sound off — but never its first one (« Coquivox » is another word)."""
+    words, target = _sound(text), "".join(_sound(NAME))
+    spans = ("".join(words[i:i + n]) for n in (1, 2, 3) for i in range(len(words) - n + 1))
+    return any(target in s or (s[0] == target[0] and _distance(s, target) <= 1) for s in spans)
+
+
+_whisper_lock = threading.Lock()   # one engine run at a time
 
 
 def _transcribe_locally(audio) -> str:
     """whisper.cpp, whatever the dictation backend: a bystander's words never go to the cloud."""
-    global _whisper
     try:
-        if _whisper is None:
-            from loquivox.transcription.factory import make_backend
-            _whisper = make_backend("whispercpp", config_module.CFG)
-        return _whisper.transcribe(audio, 16000, config_module.CFG.WHISPER_LANGUAGE) or ""
+        from loquivox.transcription.whispercpp_backend import WhisperCppBackend
+        cfg = config_module.CFG
+        def run(hint: str) -> str:
+            prompt = f"{cfg.VOCABULARY} {hint}".strip()
+            backend = WhisperCppBackend(model=cfg.WHISPERCPP_MODEL, prompt=prompt)
+            return backend.transcribe(audio, 16000, cfg.WHISPER_LANGUAGE) or ""
+
+        with _whisper_lock:
+            if not cfg.COMPANION_NAME_ANYWHERE:
+                return run("")
+            text = run(_NAME_PROMPT)
+            if heard_name(text):
+                again = run(_CONFIRM_PROMPT)
+                if not heard_name(again):
+                    return again
+            return text
     except Exception as e:
         print(f"⚠️  Companion: local transcription unavailable ({e})")
         return ""
@@ -226,6 +277,8 @@ class Companion:
         self._room = 0.0              # loudest mic level heard WITHOUT speech, music included
         self._room_blocks = 0
         presence.on_level = self._mic_level
+        presence.on_utterance = self._name_heard
+        presence.keep_all = lambda: config_module.CFG.COMPANION_NAME_ANYWHERE   # live from Settings
 
     def _set_state(self, state: str) -> None:
         """The bubble's state, and the event saying so (once per change)."""
@@ -245,6 +298,8 @@ class Companion:
 
     def start(self) -> None:
         self.start_modes()
+        if config_module.CFG.COMPANION_NAME_ANYWHERE:
+            turn_detector.prewarm_async()   # no session has loaded it yet
         if self.presence_on():
             self.presence.start()
         self._set_state(self._standby())
@@ -352,6 +407,9 @@ class Companion:
         the mic is released then); the blocks still in flight after the wake are dropped."""
         if level > 0:
             self._heard = time.monotonic()
+        # what is dictated, or said to F4/F6, may hold the name: it is not a call
+        if config_module.CFG.COMPANION_NAME_ANYWHERE and (STATE.recording or STATE.talk_active):
+            self.presence.drop_utterance()
         if not STATE.companion_session:
             self.bubble.set_level(level)
 
@@ -421,7 +479,7 @@ class Companion:
     def wake(self, force: bool = False, cause: str = "wake_word") -> None:
         """Wake word heard (on its own thread): run one conversation, block until over.
         ``force`` (the wake key) opens it in silence mode too. ``cause`` says why
-        it opened (wake_word, key, notification), for the events."""
+        it opened (wake_word, name, follow_up, key, notification), for the events."""
         if (self._away or not (force or self.presence_on()) or STATE.talk_active or STATE.recording
                 or STATE.companion_session):
             return
@@ -476,12 +534,32 @@ class Companion:
             ok, why = False, "micro occupé"
         else:
             text = self._transcribe(np.concatenate(blocks)) or ""
+            if config_module.CFG.COMPANION_NAME_ANYWHERE and heard_name(text):
+                self._wake_by_name(blocks)
+                return
             ok, why = judge_follow_up(text, " ".join(
                 t["content"] for t in self._last[0][-2:] if isinstance(t["content"], str)))
         print(f"🫧 Companion: relance : {'oui' if ok else 'non'}, {why}")
         if ok:
             self.presence.keep_tail(blocks)
             self.wake(cause="follow_up")
+
+    def _name_heard(self, blocks: list) -> None:
+        """Permanent listening (``name_anywhere``): wake if the name is in the sentence.
+        Nothing is kept or printed of a sentence without it."""
+        def free() -> bool:
+            return (config_module.CFG.COMPANION_NAME_ANYWHERE and self.presence_on()
+                    and not (STATE.recording or STATE.talk_active or STATE.companion_session))
+        if not free() or self._mic_busy():   # a call: those words are for someone else
+            return
+        text = self._transcribe(np.concatenate(blocks)) or ""
+        if heard_name(text) and free():
+            self._wake_by_name(blocks)
+
+    def _wake_by_name(self, blocks: list) -> None:
+        print("🫧 Companion: nom entendu")
+        self.presence.keep_tail(blocks)   # the whole sentence heads the session
+        self.wake(cause="name")
 
     def _resume_into(self, session) -> None:
         minutes = config_module.CFG.COMPANION_RESUME_MIN
