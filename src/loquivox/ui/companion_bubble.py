@@ -13,12 +13,13 @@ drop (or the stowed tab) takes the pointer: the margin around lets clicks throug
 Drag it anywhere; the spot is remembered in settings.json. A click calls
 ``on_click``, a right click pops a menu of presence modes.
 
-Stowing: drop it against the left or right edge (or throw it toward it: the
+Stowing: drop it against any of the four edges (or throw it toward it: the
 release velocity is projected like a scroll's) and it flattens against the edge
 like a drop that sticks, then slides behind the screen, leaving a thin tab in
 the state's colour (red = cloud open, so the cost stays visible). A click or a
 half second of hover brings it back by the reverse motion; pulling the tab
-detaches it. An opening session leaves it stowed and the tab breathes. Resize:
+detaches it. In a corner one edge wins. At the top or bottom the tab lies flat and
+the window moves to the overlay layer, so a bar cannot hide it. An opening session leaves it stowed and the tab breathes. Resize:
 mouse wheel on the drop or Settings → Companion → General, ``DROP_MIN``..
 ``DROP_MAX`` px; the window, the waves and the glass follow the scale. Edge,
 stowed state and size live in settings.json like the position.
@@ -64,7 +65,8 @@ DROP = 56                        # the drop's diameter, px (logical: GTK scales 
 DEFAULT_POSITION = (24, 24)      # (distance from the right edge, from the top)
 SETTINGS_KEY = "companion_position"
 SIZE_KEY = "companion_size"      # the drop's diameter, px
-DOCK_KEY = "companion_dock"      # "left" / "right" when stowed, else absent
+DOCK_KEY = "companion_dock"      # the edge (``EDGES``) when stowed, else absent
+EDGES = ("right", "left", "top", "bottom")     # in a corner, the first of these wins a tie
 DROP_MIN, DROP_MAX, DROP_STEP = 32, 96, 4
 TAB_HIT = 10                     # px of the window left on screen when stowed (the click target)
 TAB_THICK = 5                    # px the visible tab is thick
@@ -152,6 +154,7 @@ class Look:
     speaking: float = 0.0       # 0..1 white inner glow
     thinking: float = 0.0       # 0..1 the circling arc (``paint_thinking``)
     state: str = "idle"         # for the alternative styles (companion_bubble_styles)
+    edge: str = "right"         # the edge a stowed tab sticks to (set by ``paint_window``)
 
 
 def paint(cr: cairo.Context, look: Look) -> None:
@@ -288,7 +291,7 @@ def save_size(drop: int) -> None:
 
 def load_dock() -> Optional[str]:
     edge = SettingsManager.load().get(DOCK_KEY)
-    return edge if edge in ("left", "right") else None
+    return edge if edge in EDGES else None
 
 
 def save_dock(edge: Optional[str]) -> None:
@@ -298,9 +301,20 @@ def save_dock(edge: Optional[str]) -> None:
         print(f"⚠️ Failed to save companion dock: {e}")
 
 
-def rest_margin(edge: str, w: int, screen_w: int) -> int:
-    """margin-right of a bubble sitting against ``edge`` (the shadow margin is the gap)."""
-    return 0 if edge == "right" else screen_w - w
+def _vertical(edge: str) -> bool:
+    """The edge lies along the vertical axis: it moves margin-top, and its tab lies flat."""
+    return edge in ("top", "bottom")
+
+
+def over_bars(edge: str) -> bool:
+    """Stowed there, the window goes on the overlay layer: a desktop bar sits on the top one."""
+    return _vertical(edge)
+
+
+def rest_margin(edge: str, w: int, extent: int) -> int:
+    """The margin (right, or top for top/bottom; ``extent``: the screen's width or height)
+    of a bubble sitting against ``edge``: the shadow margin is the gap."""
+    return 0 if edge in ("right", "top") else extent - w
 
 
 def shown_px(reach: float, w: int) -> int:
@@ -309,22 +323,32 @@ def shown_px(reach: float, w: int) -> int:
     return max(TAB_HIT, round(reach * w / SIZE))
 
 
-def docked_margin(edge: str, w: int, screen_w: int, shown: int = TAB_HIT) -> int:
-    """margin-right once stowed: only ``shown`` px of the window stay on screen."""
-    return -(w - shown) if edge == "right" else screen_w - shown
+def docked_margin(edge: str, w: int, extent: int, shown: int = TAB_HIT) -> int:
+    """The same margin once stowed: only ``shown`` px of the window stay on screen."""
+    return -(w - shown) if edge in ("right", "top") else extent - shown
 
 
-def release_edge(pos: Tuple[int, int], vx: float, drop: int, screen_w: int) -> Optional[str]:
+def at_edge(edge: str, pos: Tuple[int, int], w: int, screen: Tuple[int, int]) -> Tuple[int, int]:
+    """``pos`` (margin-right, top) moved against ``edge``, kept where it is along it."""
+    if _vertical(edge):
+        return pos[0], rest_margin(edge, w, screen[1])
+    return rest_margin(edge, w, screen[0]), pos[1]
+
+
+def release_edge(pos: Tuple[int, int], v: Tuple[float, float], drop: int,
+                 screen: Tuple[int, int]) -> Optional[str]:
     """Which edge a release stows the bubble against, if any. ``pos`` = (margin-right, top),
-    ``vx`` the pointer's px/s (+ = rightwards): the throw is projected like a scroll's
-    (``DECEL``), so a flick toward an edge counts even from a few hundred px away."""
+    ``v`` the pointer's px/s (+ = rightwards, downwards): the throw is projected like a
+    scroll's (``DECEL``), so a flick toward an edge counts even from a few hundred px away."""
     w = window_size(drop)
     shadow = (w - drop) / 2
-    throw = vx / 1000 * DECEL / (1 - DECEL)
-    right = pos[0] + shadow - throw                      # gap to the right edge once thrown
-    left = (screen_w - w - pos[0]) + shadow + throw      # and to the left one
-    best = min((right, "right"), (left, "left"))
-    return best[1] if best[0] <= EDGE_SNAP else None
+    tx, ty = (s / 1000 * DECEL / (1 - DECEL) for s in v)
+    gaps = {"right": pos[0] - tx, "left": screen[0] - w - pos[0] + tx,     # of the window to each
+            "top": pos[1] + ty, "bottom": screen[1] - w - pos[1] - ty}     # edge, once thrown
+    edge = min(EDGES, key=gaps.get)
+    # The drop's own gap is the shadow more. A big drop's shadow alone passes EDGE_SNAP:
+    # the window flat against the edge (the drag's clamp) must always stow.
+    return edge if gaps[edge] + shadow <= max(EDGE_SNAP, shadow) else None
 
 
 def velocity(trace) -> Tuple[float, float]:
@@ -371,20 +395,24 @@ def input_region(w: int, drop: float, dock: float, edge: str,
     if dock > 0.7:                      # the tab is showing
         length = tab_len or tab_length(drop / DROP, 1.0)    # at full breath: the target does not throb
         y0, y1 = math.floor(c - length / 2), math.ceil(c + length / 2)
-        x = shown - hit if edge == "right" else w - shown
-        rects.append(cairo.RectangleInt(x, y0, hit, y1 - y0))
+        x = shown - hit if edge in ("right", "bottom") else w - shown
+        rect = (y0, x, y1 - y0, hit) if _vertical(edge) else (x, y0, hit, y1 - y0)
+        rects.append(cairo.RectangleInt(*rect))
     return cairo.Region(rects)
 
 
 def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 1.0,
                  dock: float = 0.0, edge: int = 1, edge_x: float = 0.0, pulse: float = 0.0,
-                 draw: Callable = None, tab: Callable = None, shown: int = TAB_HIT) -> None:
+                 draw: Callable = None, tab: Callable = None, shown: int = TAB_HIT,
+                 vertical: bool = False) -> None:
     """The whole window: the drop (``draw``, in its SIZE box, scaled by ``unit`` and
     centred in ``w``), squashed against the screen edge as ``dock`` goes 0 → 1 (``edge``:
-    +1 right, -1 left; ``edge_x`` = where the screen edge falls in window coordinates),
-    then the tab that stays on screen: a style's ``tab(cr, look, unit)``, drawn with the
-    origin on the screen edge (``shown`` px of the window in from it) and -x into the
-    screen, else the pill. Everything fades by springs' values, never cut."""
+    +1 right, -1 left, or with ``vertical`` +1 bottom, -1 top; ``edge_x`` = where the
+    screen edge falls in window coordinates, along that axis), then the tab that stays on
+    screen: a style's ``tab(cr, look, unit)``, drawn with the origin on the screen edge
+    (``shown`` px of the window in from it) and -x into the screen — turned a quarter for
+    top and bottom (``look.edge`` says which) — else the pill. Everything fades by
+    springs' values, never cut."""
     draw = draw or paint
     cr.set_operator(cairo.OPERATOR_SOURCE)
     cr.set_source_rgba(0, 0, 0, 0)
@@ -397,28 +425,37 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
         if s > 0:   # the blob: pressed flat against the edge as the drop reaches it, taller as it flattens
             outer = w / 2 + edge * DROP / 2 * unit
             k = _smooth(edge * (outer - edge_x) / (DROP * unit * 0.5))
-            cr.translate(edge_x, w / 2)
-            cr.scale(1 - 0.65 * k, 1 + 0.22 * k)
-            cr.translate(-edge_x, -w / 2)
+            ax, ay = (w / 2, edge_x) if vertical else (edge_x, w / 2)
+            cr.translate(ax, ay)
+            cr.scale(*((1 + 0.22 * k, 1 - 0.65 * k) if vertical else (1 - 0.65 * k, 1 + 0.22 * k)))
+            cr.translate(-ax, -ay)
         cr.translate(w / 2, w / 2)
         cr.scale(unit, unit)
         cr.translate(-SIZE / 2, -SIZE / 2)
         draw(cr, Look(**{**look.__dict__, "opacity": look.opacity * fade}))
         cr.restore()
     tabbed = _smooth((s - 0.7) / 0.3)
-    if tabbed > 0.002 and tab:
-        cr.save()
-        cr.translate(shown if edge > 0 else w - shown, w / 2)
-        cr.scale(edge, 1)
+    if tabbed <= 0.002:
+        return
+    cr.save()
+    side = edge
+    if vertical:        # the right edge's tab, turned a quarter round the window's centre
+        cr.translate(w / 2, w / 2)
+        cr.rotate(edge * math.pi / 2)
+        cr.translate(-w / 2, -w / 2)
+        side = 1
+    if tab:
+        name = ("bottom" if edge > 0 else "top") if vertical else ("right" if edge > 0 else "left")
+        cr.translate(shown if side > 0 else w - shown, w / 2)
+        cr.scale(side, 1)
         cr.push_group()
-        tab(cr, look, unit)
+        tab(cr, Look(**{**look.__dict__, "edge": name}), unit)
         cr.pop_group_to_source()
         cr.paint_with_alpha(tabbed)
-        cr.restore()
-    elif tabbed > 0.002:
+    else:
         thick = TAB_THICK + 2 * pulse
         length = tab_length(unit, pulse)
-        x = (TAB_HIT if edge > 0 else w - TAB_HIT) - thick    # centred on the screen edge: the outer half is offscreen
+        x = (TAB_HIT if side > 0 else w - TAB_HIT) - thick    # centred on the screen edge: the outer half is offscreen
         y = (w - length) / 2
         rad = thick
         cr.new_sub_path()
@@ -431,6 +468,7 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
         cr.set_source_rgba(1, 1, 1, 0.25 * tabbed)
         cr.set_line_width(1)
         cr.stroke()
+    cr.restore()
 
 
 def _theme():
@@ -509,11 +547,9 @@ class CompanionBubble(Gtk.Window):
         self._current = current
         self._extras = extras    # entries above the modes, asked at every popup (they change)
         self._state = "idle"
-        self._pos = load_position()
         self._drop = load_size()                     # the drop's diameter, px
         self._w = window_size(self._drop)            # the window
-        edge = load_dock()
-        self._docked, self._edge = edge is not None, edge or "right"
+        self._layer_over = False
         self._trace = []         # (t, x, y) of the pointer while dragging, for the throw
         self._reveal_id = 0      # hover-to-reveal timer
         self._breath = 0.0
@@ -542,7 +578,7 @@ class CompanionBubble(Gtk.Window):
             glow=Spring(0.0),
             think=Spring(0.0),
             appear=Spring(0.0, response=0.35, damping=0.8),
-            dock=Spring(1.0 if self._docked else 0.0, response=0.4),   # 1 = stowed behind the edge
+            dock=Spring(0.0, response=0.4),             # 1 = stowed behind the edge (``_restore``)
             size=Spring(float(self._drop), response=0.25),
         )
         self._angle = 0.0
@@ -584,12 +620,29 @@ class CompanionBubble(Gtk.Window):
         self.connect("unmap", lambda *_: self._stop_timer())
         self.connect("destroy", lambda *_: self._stop_timer())
         self._drag.size = self._w
-        if self._docked:
-            self._pos = (rest_margin(self._edge, self._w, self._screen_size()[0]),
-                         clamp(self._pos, self._screen_size(), self._w)[1])
+        self._restore()
+        self._sync_layer()
         self._apply_position()
         self._recolor()
         self.show_all()
+
+    def _restore(self) -> None:
+        """Where it was left: the position, and the edge it was stowed against."""
+        edge = load_dock()
+        self._docked, self._edge = edge is not None, edge or "right"
+        self._over = self._docked and over_bars(self._edge)     # above the bars (``_sync_layer``)
+        self._pos = load_position()
+        if self._docked:
+            screen = self._screen_size()
+            self._pos = at_edge(self._edge, clamp(self._pos, screen, self._w), self._w, screen)
+            self._sp["dock"].value = self._sp["dock"].target = 1.0
+
+    def _sync_layer(self) -> None:
+        """Overlay layer from a stowing at the top or bottom until it is dragged away."""
+        if self._wl and self._over != self._layer_over:
+            self._layer_over = self._over
+            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY if self._over
+                                    else GtkLayerShell.Layer.TOP)
 
     # ----------------------------------------------------------------- state
     @run_on_main_thread
@@ -653,6 +706,7 @@ class CompanionBubble(Gtk.Window):
             for s in self._sp.values():
                 s.jump()
             self._sp["calm"].value = 0.0
+        self._sync_layer()
         self._sync_geometry()
         want = self._interval()
         if want != self._timer_ms:
@@ -745,18 +799,27 @@ class CompanionBubble(Gtk.Window):
         """What the applied margins depend on."""
         return (self._w, round(self._sp["dock"].value, 3), self._pos, shown_px(_theme().reach, self._w))
 
-    def _margin_right(self, screen_w: int) -> int:
-        """Where the window really is: ``_pos`` blended toward the stowed margin by the spring."""
+    def _margin(self, axis: int, extent: int) -> int:
+        """Where the window really is on that axis (0: margin-right, 1: margin-top):
+        ``_pos`` blended toward the stowed margin by the spring."""
         d = self._sp["dock"].value
-        if d <= 0.0005:
-            return self._pos[0]
-        goal = docked_margin(self._edge, self._w, screen_w, shown_px(_theme().reach, self._w))
-        return round(self._pos[0] + (goal - self._pos[0]) * d)
+        if d <= 0.0005 or _vertical(self._edge) != bool(axis):
+            return self._pos[axis]
+        goal = docked_margin(self._edge, self._w, extent, shown_px(_theme().reach, self._w))
+        return round(self._pos[axis] + (goal - self._pos[axis]) * d)
+
+    def _margin_right(self, screen_w: int) -> int:
+        return CompanionBubble._margin(self, 0, screen_w)
+
+    def _margin_top(self, screen_h: int) -> int:
+        return CompanionBubble._margin(self, 1, screen_h)
 
     def _apply_position(self) -> None:
         self._pos = clamp(self._pos, self._screen_size(), self._w)
         self._applied = CompanionBubble._geometry(self)
-        mr, mt = self._margin_right(self._screen_size()[0]), self._pos[1]
+        screen = self._screen_size()
+        mr = CompanionBubble._margin_right(self, screen[0])
+        mt = CompanionBubble._margin_top(self, screen[1])
         if self._wl:
             GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, mr)
             GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, mt)
@@ -790,18 +853,20 @@ class CompanionBubble(Gtk.Window):
         return False
 
     # ------------------------------------------------------------- stow / size
-    def dock(self, edge: str, vx: float = 0.0) -> None:
-        """Stow against ``edge``: the blob motion. ``vx`` (px/s, + = rightwards) is handed
-        to the spring, and only a throw gets a little bounce; a plain release settles."""
+    def dock(self, edge: str, v: float = 0.0) -> None:
+        """Stow against ``edge``: the blob motion. ``v`` (px/s along the edge's axis, + =
+        rightwards or downwards) is handed to the spring, and only a throw gets a little
+        bounce; a plain release settles."""
         sp = self._sp["dock"]
         self._docked, self._edge = True, edge
-        toward = vx * (1 if edge == "right" else -1)
-        away = abs(docked_margin(edge, self._w, self._screen_size()[0]) - self._pos[0]) or 1
+        self._over = over_bars(edge)
+        screen, axis = self._screen_size(), int(_vertical(edge))
+        toward = v * (1 if edge in ("right", "bottom") else -1)
+        away = abs(docked_margin(edge, self._w, screen[axis]) - self._pos[axis]) or 1
         sp.velocity = max(0.0, toward) / away if sp.rest else sp.velocity
         sp.target = 1.0
         sp.response, sp.damping = 0.4, 0.8 if toward > 200 else 1.0
-        screen_w = self._screen_size()[0]
-        save_position((rest_margin(edge, self._w, screen_w), self._pos[1]))
+        save_position(at_edge(edge, self._pos, self._w, screen))
         save_dock(edge)
         self._kick()
 
@@ -812,7 +877,7 @@ class CompanionBubble(Gtk.Window):
         self._docked = False
         sp = self._sp["dock"]
         if sp.value >= 0.99:      # fully stowed: come out where the edge puts it; halfway, from where we are
-            self._pos = (rest_margin(self._edge, self._w, self._screen_size()[0]), self._pos[1])
+            self._pos = at_edge(self._edge, self._pos, self._w, self._screen_size())
         sp.target, sp.response, sp.damping = 0.0, 0.4, 0.85
         save_dock(None)
         self._kick()
@@ -841,7 +906,10 @@ class CompanionBubble(Gtk.Window):
             step = -1 if ev.delta_y > 0 else 1
         else:
             return False
-        self.set_size(self._drop + step * DROP_STEP)
+        drop = clamp_drop(self._drop + step * DROP_STEP)
+        self.set_size(drop)
+        from loquivox.ui.settings_dialog import SettingsDialog
+        SettingsDialog.follow_size(drop)        # an open Settings shows it too
         return True
 
     def _on_press(self, _w, ev) -> bool:
@@ -849,7 +917,7 @@ class CompanionBubble(Gtk.Window):
             # X11: root coordinates, which do not move with the window.
             x, y = (ev.x, ev.y) if self._wl else (ev.x_root, ev.y_root)
             if self._docked:      # after a throw _pos is the release point: drag from the edge instead
-                self._pos = (rest_margin(self._edge, self._w, self._screen_size()[0]), self._pos[1])
+                self._pos = at_edge(self._edge, self._pos, self._w, self._screen_size())
             self._drag.start(x, y, self._pos, None if self._wl else "click")
             self._trace = []
             self._press = True
@@ -867,6 +935,7 @@ class CompanionBubble(Gtk.Window):
             return True
         if self._docked:          # pulling the tab detaches it, the drop follows from there
             self.undock()
+        self._over = False        # dragged away: back among the ordinary windows
         self._pos, (dx, dy) = step
         self._apply_position()
         sw = self._screen_size()[0]
@@ -897,10 +966,10 @@ class CompanionBubble(Gtk.Window):
         self._rest_scale()
         if self._drag.dragging:
             pos = clamp(self._pos, self._screen_size(), self._w)
-            vx = velocity(self._trace)[0]
-            edge = release_edge(pos, vx, self._drop, self._screen_size()[0])
+            v = velocity(self._trace)
+            edge = release_edge(pos, v, self._drop, self._screen_size())
             if edge:
-                self.dock(edge, vx)
+                self.dock(edge, v[_vertical(edge)])
             else:
                 save_position(pos)
         elif self._docked:        # a click on the tab brings the drop out, nothing else
@@ -960,14 +1029,20 @@ class CompanionBubble(Gtk.Window):
     def _on_draw(self, _w, cr: cairo.Context) -> bool:
         from loquivox.ui.companion_bubble_styles import current_tab, draw_current
         snap = not self._anim()
-        sp, sw = self._sp, self._screen_size()[0]
-        e = 1 if self._edge == "right" else -1
+        sp, vertical = self._sp, _vertical(self._edge)
+        e = 1 if self._edge in ("right", "bottom") else -1
         live = self._state in ("cloud", "listening", "thinking", "speaking")
         pulse = min(1.0, (0.5 + 0.5 * math.sin(self._breath)) * 0.6 * live
                     + sp["level"].value + 12 * max(0.0, sp["bump"].value))
-        edge_x = self._w + self._margin_right(sw) if e > 0 else self._w + self._margin_right(sw) - sw
+        screen = self._screen_size()
+        if vertical:        # where the screen edge falls in the window, along that axis
+            mt = self._margin_top(screen[1])
+            edge_x = screen[1] - mt if e > 0 else -mt
+        else:
+            mr = self._margin_right(screen[0])
+            edge_x = self._w + mr if e > 0 else self._w + mr - screen[0]
         paint_window(cr, self.look(), w=self._w, unit=max(0.1, sp["size"].value / DROP),
-                     dock=sp["dock"].value, edge=e, edge_x=edge_x, pulse=pulse,
+                     dock=sp["dock"].value, edge=e, vertical=vertical, edge_x=edge_x, pulse=pulse,
                      draw=lambda c, look: draw_current(c, look, snap),   # the shipped drop unless
                      tab=current_tab(snap), shown=shown_px(_theme().reach, self._w))  # another is chosen
         return True

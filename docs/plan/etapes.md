@@ -304,20 +304,30 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
 
 ### Lot — Lot 40 — Rangement de la bulle et taille dans Apparence (launched, 2 at a time)
 
-- **Réglages › Apparence : y mettre aussi la taille de la bulle** — working
+- **Réglages › Apparence : y mettre aussi la taille de la bulle** — done
 
   Demande de l utilisateur : le thème de la bulle est dans Apparence (carte Bulle du compagnon, avec aperçu) mais sa taille est restée dans Compagnon › General. Déplacer le réglage de taille dans la carte Apparence (ui/settings_dialog.py), appliqué immédiatement comme le thème (seule la page Apparence écrit tout de suite), l aperçu suivant la taille choisie. Plus de doublon dans Compagnon, dont la phrase de renvoi couvre thème et taille. La molette sur la bulle continue de marcher. Mettre à jour locale_fr.py, tests/test_settings_layout.py et la doc (CLAUDE.md, README si concerné).
 
-  - [ ] La taille ne se règle plus que dans Apparence, et la bulle à l écran change tout de suite
-  - [ ] L aperçu reflète la taille choisie
-  - [ ] test_settings_layout et test_i18n passent
-- **Ranger la bulle : réparer, et permettre aussi en haut et en bas** — working
+  - [x] La taille ne se règle plus que dans Apparence, et la bulle à l écran change tout de suite
+  - [x] L aperçu reflète la taille choisie
+  - [x] test_settings_layout et test_i18n passent
+- **Ranger la bulle : réparer, et permettre aussi en haut et en bas** — done
 
   Bug signalé : la bulle ne se range plus. Cause vérifiée : ui/companion_bubble.py release_edge ajoute la marge d ombre (w-drop)/2 à la distance au bord et compare à EDGE_SNAP=16. Collée au bord (clamp), cette marge vaut 16 px à la taille 56 mais 18,5 px à 64 (taille de l utilisateur) : release_edge rend None dès qu on agrandit la bulle (vérifié : 56 range, 60 et 64 non). Le rangement doit marcher à toutes les tailles DROP_MIN..DROP_MAX. Nouveau, demandé : ranger aussi contre le bord haut et le bord bas, comme à gauche et à droite (lâcher ou lancer contre le bord, onglet horizontal à la couleur d état, clic ou survol pour ressortir, tirer pour détacher, état mémorisé dans companion_dock). Vaut pour les 7 styles et leurs onglets propres (companion_bubble_styles.py), la zone cliquable (input_region) et la forme rangée de l aperçu. Attention : une barre en haut (Noctalia, layer-shell avec zone exclusive) peut décaler ou masquer l onglet ; dans un coin, un seul bord gagne.
 
-  - [ ] Un test montre que lâcher la bulle contre chacun des 4 bords la range, à toutes les tailles de 32 à 96
-  - [ ] En haut et en bas, un onglet visible et cliquable reste à l écran pour chaque style, et la bulle ressort au même endroit
-  - [ ] La position rangée est retrouvée au redémarrage
+  - [x] Un test montre que lâcher la bulle contre chacun des 4 bords la range, à toutes les tailles de 32 à 96
+  - [x] En haut et en bas, un onglet visible et cliquable reste à l écran pour chaque style, et la bulle ressort au même endroit
+  - [x] La position rangée est retrouvée au redémarrage
+
+### Lot — Lot 41 — Alt fantôme sur la barre d espace (launched, one at a time)
+
+- **Alt fantôme : Espace seul lance la dictée** — working
+
+  Constaté le 10/12 pendant que le problème durait : Espace seul lançait la dictée (raccourci ALT+SPACE). Le noyau ne rapportait AUCUNE touche tenue (evdev active_keys() vide sur les 4 claviers) : Alt était donc resté seulement dans KeyboardHandler._held (handlers/keyboard.py), un relâchement n ayant jamais atteint l écoute. Version qui tournait : 63c3f5d, sans le correctif #152. La cause du relâchement perdu n est pas identifiée (grab par un autre lecteur, périphérique débranché, SYN_DROPPED…). Corriger à la source : avant de déclencher un raccourci à modificateur, confronter _held à l état réel du noyau (active_keys des claviers écoutés) et purger les touches qui n y sont plus ; si la lecture échoue, garder le comportement actuel. Purger aussi à la disparition d un périphérique.
+
+  - [ ] Un test sans périphérique réel : Alt présent dans _held mais absent du noyau, puis Espace : aucune dictée, _held purgé
+  - [ ] ALT+SPACE réellement tenu lance toujours la dictée
+  - [ ] La disparition d un clavier ne laisse aucune touche dans _held
 
 ### Lot — Lot 27 — Explorer Gemini Live (launched, one at a time)
 
