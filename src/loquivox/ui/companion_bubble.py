@@ -821,7 +821,14 @@ class CompanionBubble(Gtk.Window):
         mr = CompanionBubble._margin_right(self, screen[0])
         mt = CompanionBubble._margin_top(self, screen[1])
         if self._wl:
-            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, mr)
+            # niri keeps a right-anchored surface on screen however large the margin:
+            # past the left edge, hang it from the left with a negative margin instead.
+            ml = screen[0] - self._w - mr
+            edges = (GtkLayerShell.Edge.RIGHT, GtkLayerShell.Edge.LEFT)
+            side, other = edges[::-1] if ml < 0 else edges
+            GtkLayerShell.set_margin(self, side, ml if ml < 0 else mr)     # before the anchor: no jump
+            GtkLayerShell.set_anchor(self, side, True)
+            GtkLayerShell.set_anchor(self, other, False)
             GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, mt)
         else:
             display = Gdk.Display.get_default()
