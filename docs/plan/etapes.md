@@ -329,14 +329,14 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] ALT+SPACE réellement tenu lance toujours la dictée
   - [x] La disparition d un clavier ne laisse aucune touche dans _held
 
-### Lot — Lot 42 — Rangement à gauche et en bas (planned, one at a time)
+### Lot — Lot 42 — Rangement à gauche et en bas (launched, one at a time)
 
-- **Bulle rangée à gauche : elle reste en entier à distance du bord** — backlog
+- **Bulle rangée à gauche : elle reste en entier à distance du bord** — done
 
   Signalé avec capture (/home/swetterwald/.local/state/herdwise/uploads/t7r-mxhmjhtz-e890f8c6.png), niri, écran 3840x2160, style regard : rangée à gauche, la forme rangée apparaît en entier à quelques dizaines de px du bord au lieu d un onglet collé à lui. Le rangement à droite marche. Hypothèse NON vérifiée : la fenêtre est ancrée haut+droite et le côté gauche passe par une marge droite immense (docked_margin : screen_w - shown) ; le compositeur semble garder la surface à l écran (x = 0), alors que le dessin suppose le bord à w - shown. Le rangement en bas utilise le même mécanisme (screen_h - shown) : le vérifier aussi. Piste : ancrer LEFT / BOTTOM avec une marge négative quand on range de ce côté, comme à droite. Vérifier sur le vrai compositeur (grim) et non seulement par les tests de marges, sans écraser les réglages de l utilisateur (companion_dock, companion_position) ni toucher à son Loquivox qui tourne.
 
-  - [ ] Rangée à gauche et en bas, seul l onglet reste à l écran, collé au bord (capture grim jointe à la carte)
-  - [ ] Droite et haut inchangés, la bulle ressort au même endroit
+  - [x] Rangée à gauche et en bas, seul l onglet reste à l écran, collé au bord (capture grim jointe à la carte)
+  - [x] Droite et haut inchangés, la bulle ressort au même endroit
 
 ### Lot — Lot 27 — Explorer Gemini Live (launched, one at a time)
 

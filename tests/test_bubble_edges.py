@@ -141,6 +141,46 @@ with tempfile.TemporaryDirectory() as d:
         assert cb.load_position() == released, edge
 print("✓ restart keeps the stowed edge and place")
 
+# ---- what the compositor is asked: never a window left of the screen via RIGHT ---
+# niri keeps a right-anchored surface on screen however large margin-right is, so a
+# window that sticks out on the left must hang from the LEFT with a negative margin.
+class Shell:
+    Edge = NS(LEFT="left", RIGHT="right", TOP="top", BOTTOM="bottom")
+
+    def __init__(self):
+        self.anchor, self.margin = {"right": True, "top": True}, {}
+
+    def set_anchor(self, _w, edge, on):
+        self.anchor[edge] = on
+
+    def set_margin(self, _w, edge, px):
+        self.margin[edge] = px
+
+
+real, cb.GtkLayerShell = getattr(cb, "GtkLayerShell", None), Shell()
+w, (sw, sh) = cb.SIZE, SCREEN
+shown = cb.shown_px(st.current_theme().reach, w)
+live = NS(_wl=True, _w=w, _sp={"dock": cb.Spring(1.0)}, _screen_size=lambda: SCREEN)
+
+
+def applied(edge, dock, pos):
+    live._edge, live._pos, live._sp["dock"].value = edge, pos, dock
+    cb.CompanionBubble._apply_position(live)
+    on = {e for e, v in cb.GtkLayerShell.anchor.items() if v}
+    assert len(on) == 2 and "top" in on, (edge, on)
+    side = (on - {"top"}).pop()
+    return side, cb.GtkLayerShell.margin[side], cb.GtkLayerShell.margin["top"]
+
+
+assert applied("left", 1.0, (sw - w, 300)) == ("left", -(w - shown), 300)
+assert applied("left", 0.0, (sw - w, 300)) == ("right", sw - w, 300), "out again: as before"
+assert applied("left", 1.0, (sw - w, 300))[0] == "left"
+assert applied("right", 1.0, (0, 300)) == ("right", -(w - shown), 300)
+assert applied("top", 1.0, (500, 0)) == ("right", 500, -(w - shown))
+assert applied("bottom", 1.0, (500, sh - w)) == ("right", 500, sh - shown)
+cb.GtkLayerShell = real
+print("✓ stowed on the left, the window hangs from the left")
+
 # a bar (layer-shell, TOP layer) cannot hide a tab stowed at the top or bottom
 for edge in EDGES:
     assert cb.over_bars(edge) == (edge in ("top", "bottom")), edge

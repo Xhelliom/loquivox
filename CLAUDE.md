@@ -1429,7 +1429,9 @@ through the same `redact()`.
   `companion_dock`; in a corner one wins, the side edge on a tie). Top and bottom
   turn the tab a quarter (`paint_window(vertical=)`; `look.edge` lets `regard`
   keep its face upright) and move the window to the overlay layer, so a bar
-  cannot hide it, until it is dragged away. `tests/test_bubble_edges.py`.
+  cannot hide it, until it is dragged away. `tests/test_bubble_edges.py`. The window hangs from TOP + RIGHT, except past
+  the left edge (stowed there): niri keeps a right-anchored surface on screen
+  whatever its margin, so `_apply_position` anchors LEFT with a negative margin.
 
 ## Transcription backends
 
