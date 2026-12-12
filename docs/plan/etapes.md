@@ -615,9 +615,9 @@ Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se d
   - [ ] Banc de phrases adressées / non adressées, taux dans la PR
   - [ ] Suspendu quand une autre application utilise le micro (visio), en dictée et en F4/F6
 
-### Lot — Lot 46 — Entraîner nos noms (planned, one at a time)
+### Lot — Lot 46 — Entraîner nos noms (launched, one at a time)
 
-- **Mot d éveil : entraîner nos noms (Alyx, Orion, Zéphyr, Véga, Hé Loqui) et mesurer** — backlog
+- **Mot d éveil : entraîner nos noms (Alyx, Orion, Zéphyr, Véga, Hé Loqui) et mesurer** — done
 
   Choix de l opérateur (10/12) : Alyx, Orion, Zéphyr, Véga, Hé Loqui / Hé Loquivox (Alfred existe déjà tout fait). Faire un script réutilisable « un nom en entrée, un modèle openWakeWord .onnx en sortie » : voix de synthèse françaises (Piper, et OpenAI TTS si l opérateur a accordé la dépense), négatifs openWakeWord, entraînement sur GPU. Commencer par la forme « Hé <nom> ». Mesurer pour chaque nom les ratés et les faux réveils, et le dire quand c est de la synthèse. La machine d entraînement (VM L40S ou Colab) et la clé OpenAI demandent l accord de l opérateur : sans lui, s arrêter et le dire. Ne rien publier à la communauté. Voir docs/explorations/2026-10-27-ecoute-et-mot-d-eveil.md.
   
@@ -625,10 +625,10 @@ Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se d
   Clés : ELEVENLABS_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY sont dans l environnement (~/.config/environment.d/api-keys.conf) ; les skills gen-sfx et gpt-image les utilisent déjà.
   10/12 : PLUS de VM L40S. Entraîner sur ce PC (NVIDIA RTX PRO 2000 Blackwell, 8 Go, pilote 620.85.02, 234 Go libres ; l étude du 27/10 disait à tort qu il n y a pas de GPU CUDA). Environnement Python isolé, ne pas toucher au venv de Loquivox ni aux paquets système. Si le PC échoue vraiment, préparer un notebook Google Colab et s arrêter pour que l opérateur le lance.
 
-  - [ ] Script documenté et rejouable pour un nouveau nom
-  - [ ] Un modèle par nom choisi, chargeable par Loquivox ([companion] wake_word = chemin)
-  - [ ] Ratés et faux réveils mesurés par nom, avec la nature de l audio utilisé
-  - [ ] Licences des données et des voix listées avant tout partage
+  - [x] Script documenté et rejouable pour un nouveau nom
+  - [x] Un modèle par nom choisi, chargeable par Loquivox ([companion] wake_word = chemin)
+  - [x] Ratés et faux réveils mesurés par nom, avec la nature de l audio utilisé
+  - [x] Licences des données et des voix listées avant tout partage
 
 ### Lot — Lot 31 — Relance jugée par le modèle (launched, one at a time)
 
