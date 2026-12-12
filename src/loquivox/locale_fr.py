@@ -392,8 +392,12 @@ CATALOG = {
         "Compagnon",
     "A small bubble that listens for its wake word on this machine and opens the cloud conversation only when spoken to.":
         "Une petite bulle qui guette son mot de réveil sur cette machine et n'ouvre la conversation cloud que lorsqu'on lui parle.",
-    "Also wake on “Loquivox” inside a sentence":
-        "Réveiller aussi quand « Loquivox » est dit dans une phrase",
+    "Also wake on its name inside a sentence":
+        "Réveiller aussi quand son nom est dit dans une phrase",
+    "Names it answers to":
+        "Noms auxquels il répond",
+    "Separated by commas; empty = Loquivox. A short or common name (Toto, Alex) is confused more often: it wakes by mistake more. The instant wake word above does not change.":
+        "Séparés par des virgules ; vide = Loquivox. Un nom court ou courant (Toto, Alex) se confond plus : il réveille davantage par erreur. Le mot de réveil instantané ci-dessus ne change pas.",
     "Everything the microphone hears while the companion listens is transcribed on this computer, never in the cloud, and nothing is kept. Costs CPU whenever people talk.":
         "Tout ce que le micro entend pendant que le compagnon écoute est transcrit sur cet ordinateur, jamais dans le cloud, et rien n'est gardé. Coûte du processeur dès que des gens parlent.",
     "Name anywhere":

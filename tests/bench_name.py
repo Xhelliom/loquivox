@@ -9,6 +9,7 @@ measure of a real office (one synthetic voice, no distance, no overlap).
     python tests/bench_name.py                  # 1 h of audio without the name
     python tests/bench_name.py --hours 0.1      # quick
     python tests/bench_name.py --lang ""        # whisper's language detection
+    python tests/bench_name.py --names Toto     # [companion] names (comma separated)
 
 Needs piper, a French voice, whisper-cli and its ggml model (--voice, --model).
 Exit 1 above 0.5 false wake per hour.
@@ -41,6 +42,9 @@ TRAPS = (
     "Une locomotive passe sous le pont.", "C'est la logique qui veut ça.",
     "Il parle à voix basse dans le couloir.", "L'eau qui vaut de l'or, c'est celle du désert.",
     "Un lot qui vaut le coup.", "Tu as vu le colis qui vient d'arriver ?",
+    # short names: « Toto », « Alex »
+    "Il a mis son manteau tôt ce matin.", "Il est parti tout à l'heure, trop tôt.",
+    "Alexandre arrive à midi.", "On va à l'exposition dimanche.",
 )
 WITH_NAME = (
     "Rappelle-moi ça demain, {n}.", "{n}, quelle heure est-il ?", "Dis {n}, tu m'entends ?",
@@ -50,15 +54,16 @@ WITH_NAME = (
 )
 
 
-def corpus() -> list:
-    """French sentences of the repo, without any that says the name."""
+def corpus(names: tuple) -> list:
+    """French sentences of the repo, without any that says one of the names."""
+    said = re.compile(r"\b(%s)\b|loqui" % "|".join(map(re.escape, names)), re.I)
     out = []
     for path in sorted((ROOT / "docs").rglob("*.md")):
         for line in path.read_text(encoding="utf-8").splitlines():
             line = re.sub(r"\[([^\]]*)\]\([^)]*\)|[*`#>|_]", r"\1", line)
             for s in re.split(r"(?<=[.!?…])\s+", line):
                 s = s.strip(" -")
-                if (4 <= len(s.split()) <= 25 and "loqui" not in s.lower() and "http" not in s
+                if (4 <= len(s.split()) <= 25 and not said.search(s) and "http" not in s
                         and re.search(r"\b(le|la|les|une|est|des|pas|pour)\b", s)):
                     out.append(s)
     return list(dict.fromkeys(out))
@@ -68,6 +73,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--hours", type=float, default=1.0)
     ap.add_argument("--lang", default=None)
+    ap.add_argument("--names", default="Loquivox")
     ap.add_argument("--voice", default=str(REAL_HOME / ".cache/loquivox/piper/fr_FR-siwis-medium.onnx"))
     ap.add_argument("--model", default=str(REAL_HOME / ".local/share/loquivox/models/ggml-base.bin"))
     args = ap.parse_args()
@@ -79,8 +85,9 @@ def main() -> int:
     from loquivox.services import presence, turn_detector
     from loquivox.transcription.util import to_mono_16k
 
+    names = tuple(n.strip() for n in args.names.split(",") if n.strip())
     cfg = dataclasses.replace(config_module.CFG, COMPANION_NAME_ANYWHERE=True,
-                              WHISPERCPP_MODEL=args.model)
+                              COMPANION_NAMES=names, WHISPERCPP_MODEL=args.model)
     if args.lang is not None:
         cfg = dataclasses.replace(cfg, WHISPER_LANGUAGE=args.lang)
     config_module.CFG = cfg
@@ -119,15 +126,19 @@ def main() -> int:
         return texts, len(audio) / presence.RATE, time.monotonic() - t0
 
     misses = []
-    for template in WITH_NAME:
-        for _ in range(3):
-            text = template.format(n="Loquivox")
-            texts, _s, _w = play(text)
-            if not any(map(companion.heard_name, texts)):
-                misses.append((text, texts))
-    total = 3 * len(WITH_NAME)
+    for name in names:
+        for template in WITH_NAME:
+            for _ in range(3):
+                text = template.format(n=name)
+                texts, _s, _w = play(text)
+                if not any(map(companion.heard_name, texts)):
+                    misses.append((text, texts))
+    total = 3 * len(WITH_NAME) * len(names)
 
-    sentences = corpus()
+    # its own seed: the audio without a name is the same whatever the names
+    rng.seed(1)
+    noise = np.random.default_rng(1)
+    sentences = corpus(names)
     rng.shuffle(sentences)
     sentences = list(TRAPS) * 3 + sentences
     seconds = wait = 0.0
@@ -142,6 +153,7 @@ def main() -> int:
             print(f"… {seconds / 3600:.2f} h, {len(false)} false wake(s)", flush=True)
 
     rate = len(false) / (seconds / 3600)
+    print(f"names {', '.join(names)}")
     print(f"synthetic voice, Smart Turn {'on' if smart else 'OFF'}, whisper {Path(args.model).name}, "
           f"language {cfg.WHISPER_LANGUAGE!r}")
     print(f"without the name: {seconds / 3600:.2f} h, {n} sentences ({min(n, len(sentences))} distinct), "

@@ -184,12 +184,13 @@ def judge_follow_up(text: str, last: str) -> tuple:
     return tuple(box[0]) if box else (False, "juge trop lent")
 
 
-NAME = "Loquivox"
-#: whisper's ``initial_prompt`` while listening for the name: a French sentence holding it.
-#: A bare word makes it drop a name said first (measured with whisper base).
-_NAME_PROMPT = f"Bonjour {NAME}, comment vas-tu ?"
-#: on unclear audio whisper recites its prompt: a name heard must be heard again under this one
-_CONFIRM_PROMPT = f"Vocabulaire : {NAME}."
+def _name_prompts() -> tuple:
+    """whisper's ``initial_prompt`` while listening for a name, then the one that confirms it.
+    The first is a French sentence holding the names: a bare word makes it drop a name said
+    first (measured with whisper base). On unclear audio whisper recites its prompt, hence
+    the second: a name heard must be heard again under it."""
+    names = ", ".join(config_module.CFG.COMPANION_NAMES)
+    return f"Bonjour {names}, comment vas-tu ?", f"Vocabulaire : {names}."
 
 
 def _sound(text: str) -> list:
@@ -215,11 +216,13 @@ def _distance(a: str, b: str) -> int:
 
 
 def heard_name(text: str) -> bool:
-    """The name anywhere in ``text``, even cut in two or three words or glued to the
-    word before, one sound off — but never its first one (« Coquivox » is another word)."""
-    words, target = _sound(text), "".join(_sound(NAME))
-    spans = ("".join(words[i:i + n]) for n in (1, 2, 3) for i in range(len(words) - n + 1))
-    return any(target in s or (s[0] == target[0] and _distance(s, target) <= 1) for s in spans)
+    """One of the names anywhere in ``text``, even cut in two or three words or glued to
+    the word before, one sound off — but never its first one (« Coquivox » is another word)."""
+    words = _sound(text)
+    spans = ["".join(words[i:i + n]) for n in (1, 2, 3) for i in range(len(words) - n + 1)]
+    return any(t in s or (s[0] == t[0] and _distance(s, t) <= 1)
+               for t in ("".join(_sound(name)) for name in config_module.CFG.COMPANION_NAMES)
+               for s in spans)
 
 
 _whisper_lock = threading.Lock()   # one engine run at a time
@@ -238,9 +241,10 @@ def _transcribe_locally(audio) -> str:
         with _whisper_lock:
             if not cfg.COMPANION_NAME_ANYWHERE:
                 return run("")
-            text = run(_NAME_PROMPT)
+            hint, confirm = _name_prompts()
+            text = run(hint)
             if heard_name(text):
-                again = run(_CONFIRM_PROMPT)
+                again = run(confirm)
                 if not heard_name(again):
                     return again
             return text
