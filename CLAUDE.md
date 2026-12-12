@@ -1261,6 +1261,16 @@ what you actually say to it: the command with a missing argument, the read that
 supplies it, the action held for the yes then run after it, and a tool that
 fails. A real case that went wrong by voice becomes a scenario first.
 
+## Training a wake word (`scripts/wakeword/`)
+
+`uv run scripts/wakeword/train_wakeword.py <name>` makes an openWakeWord model of
+« Hé <name> » (`[companion] wake_word = <path>`) in its own Python 3.11
+environment, never in the app's venv. French Piper and cloud TTS voices, a quarter
+held out to measure misses; calibrated so Loquivox's fixed 0.5 threshold holds.
+Models stay out of git: their openWakeWord negatives are CC-BY-NC-SA. See its
+README; `tests/test_wakeword_training.py` covers the pure half (`wakelib.py`) and
+loads any trained model through `Presence`.
+
 ## Logs & the diagnostic report (`diagnostics.py`)
 
 The app logs through `print()`, and `install_log_file()` (called first thing
