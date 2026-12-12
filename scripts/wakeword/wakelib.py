@@ -91,7 +91,7 @@ def calibrate(logits, allowed: int) -> float:
 
 def reason(error: str) -> str:
     """One line out of an API error: its status and the message inside its JSON."""
-    message = re.search(r'"message":\s*"([^"]+)"', error)
+    message = re.search(r'"message":\s*"([^"]+)', error)      # the body may be cut short
     text = f"{error.split(':')[0]} : {message[1]}" if message else error
     return " ".join(text.split())[:160]
 
@@ -152,8 +152,22 @@ def report(results: dict, costs: dict, notes: list) -> str:
             miss, total = r.get("by_family", {}).get(fam, (0, 0))
             cells.append(f"{_fr(100 * miss / total, 0)} % ({miss}/{total})" if total else "—")
         lines.append(f"| {phrase(name)} | " + " | ".join(cells) + " |")
-    lines += ["", "Cible de l'exploration du 27/10 : ≤ 0,5 faux réveil/h et ≤ 10 % de ratés.",
-              "", "## Coût des voix cloud", ""]
+    lines += ["", "## Face à la cible", "",
+              "Cible de l'exploration du 27/10 : ≤ 0,5 faux réveil/h et ≤ 10 % de ratés. Hors cible :", ""]
+    reached = []
+    for name, r in results.items():
+        over = [f"ratés {label} {_fr(100 * r[key] / r['positives'], 1)} %"
+                for key, label in (("misses", "en calme"), ("misses_noisy", "en bruit"))
+                if r[key] > 0.10 * r["positives"]]
+        over += [f"faux réveils {label} {_fr(r['fa_' + key] / r['hours_' + key])}/h"
+                 for key, label in (("fr", "français"), ("en", "anglais et musique"))
+                 if r["fa_" + key] > 0.5 * r["hours_" + key]]
+        if over:
+            lines.append(f"- {phrase(name)} : {', '.join(over)}")
+        else:
+            reached.append(phrase(name))
+    lines += ["", f"Aucune : {', '.join(reached)}." if reached else "Tous les noms manquent au moins une cible."]
+    lines += ["", "## Coût des voix cloud", ""]
     lines += [f"- {k} : {v}" for k, v in costs.items()] or ["- aucun appel cloud"]
     if notes:
         lines += ["", "## Réserves", ""] + [f"- {n}" for n in notes]

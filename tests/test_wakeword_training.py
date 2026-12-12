@@ -72,6 +72,8 @@ def test_calibration_has_no_ceiling():
 def test_an_api_error_fits_on_one_line():
     error = 'HTTP 401: {"detail": {"message": "missing the permission text_to_speech", "status": "x"}}'
     assert wakelib.reason(error) == "HTTP 401 : missing the permission text_to_speech"
+    cut = 'HTTP 429: {"error": {"message": "You exceeded your quota, see'
+    assert wakelib.reason(cut) == "HTTP 429 : You exceeded your quota, see"
     assert wakelib.reason("<urlopen error\n timed out>") == "<urlopen error timed out>"
 
 
@@ -83,6 +85,10 @@ def test_the_report_says_what_was_measured_and_on_what():
     for expected in ("Hé Orion", "synthèse", "3,0 %", "9,0 %", "0,25", "0,09", "ElevenLabs : refusé",
                      "0,03 $", "CC-BY-NC-SA", "Piper", "OpenAI", "Gemini", "MLS"):
         assert expected in text, expected
+    assert "Aucune : Hé Orion" in text                     # 3 % and 9 %, 0,25 and 0,09/h
+    results["Orion"].update(misses_noisy=30, fa_en=11)
+    assert "- Hé Orion : ratés en bruit 30,0 %, faux réveils anglais et musique 1,00/h" in \
+        wakelib.report(results, costs={}, notes=[])
     unused = "aucun audio ElevenLabs"
     assert unused in text
     results["Orion"]["clips"]["elevenlabs"] = 8
