@@ -29,6 +29,15 @@ def float32_to_pcm16(audio: np.ndarray) -> bytes:
     return (clipped * 32767.0).astype("<i2").tobytes()
 
 
+def finish_timeout(audio_sec: float) -> float:
+    """
+    How long to wait for the final transcript of ``audio_sec`` of speech: on a
+    slow uplink the audio is still being sent when the key is released, and the
+    backlog grows with what was said.
+    """
+    return min(60.0, 8.0 + 0.5 * audio_sec)
+
+
 class StreamingSession(ABC):
     """A live transcription session for a single recording."""
 
@@ -50,11 +59,13 @@ class StreamingSession(ABC):
         """Push a captured audio chunk (float32 mono @ session rate). Non-blocking."""
 
     @abstractmethod
-    def finish(self, timeout: float = 8.0) -> Optional[str]:
+    def finish(self, timeout: Optional[float] = None) -> Optional[str]:
         """
-        Signal end-of-audio, wait (up to ``timeout`` s) for the final transcript,
-        and return it (or ``None`` if nothing was transcribed). Raise
-        ``BackendUnavailable`` if the session failed operationally.
+        Signal end-of-audio, wait for the final transcript (``timeout`` s, default
+        :func:`finish_timeout`) and return it (or ``None`` if nothing was
+        transcribed). Raise ``BackendUnavailable`` if the session failed or the
+        final transcript did not arrive in time: never return a partial one, the
+        caller still holds the whole audio and transcribes it instead.
         """
 
     def close(self) -> None:

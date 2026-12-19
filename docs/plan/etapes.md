@@ -338,6 +338,21 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Rangée à gauche et en bas, seul l onglet reste à l écran, collé au bord (capture grim jointe à la carte)
   - [x] Droite et haut inchangés, la bulle ressort au même endroit
 
+### Lot — Lot 46 — Anti-écho Live (launched, one at a time)
+
+- **Live : calibrer le filtre anti-écho quand le son sort, pas à la réception** — done
+
+  Sous le moteur Live, `EchoGate` lance sa calibration (600 ms) dès que `_quiet()` passe à faux, c'est-à-dire à la RÉCEPTION de la première trame audible (`LiveTalk._mic_chunks`). Depuis la PR #43, le tampon anti-gigue (`PREBUFFER` = 200 ms) ne joue cette trame qu'environ 200 ms plus tard. La fenêtre mesure donc en partie autre chose que l'écho : la fin de phrase de l'utilisateur, un bruit.
+  
+  Observé le 15/09 sur 12 réponses avec un casque USB (pas d'écho réel) : une fausse note « 🔇 The speakers come back into the microphone… » à 18:03:34 (écho 0.052, loudest ×1.0), et donc une réponse plus dure à interrompre (barre à 0.104). En Bluetooth, écho 0.019 ×1.0 à 18:05:28.
+  
+  La cascade applique déjà la bonne règle (CLAUDE.md, section Barge-in) : la calibration s'arme sur le premier échantillon qui sort vraiment (`started`). Faire pareil sous Live : démarrer la calibration quand `_on_play` rend la première trame audible de la réponse. Rappel à ne pas casser : un micro retenu envoie des zéros, jamais rien.
+
+  - [x] Sous Live, la fenêtre de calibration de l'EchoGate démarre au premier échantillon audible joué par `_on_play`, pas à la réception
+  - [x] Un self-check de `live_talk.py` l'épingle : audio reçu mais pas encore joué = pas de calibration
+  - [x] Test réel au casque USB, une dizaine de réponses en parlant jusqu'au début de chacune : plus de fausse note 🔇
+  - [x] Sur haut-parleurs, l'interruption marche toujours : `✋ Cut off` quand on parle, jamais sinon
+
 ### Lot — Lot 27 — Explorer Gemini Live (launched, one at a time)
 
 - **Explorer : Gemini Live comme second moteur Live (et le compagnon dessus)** — done
@@ -554,18 +569,6 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Trois directions, chacune dans tous les états, animées, publiées comme livrables
   - [x] Une recommandation avec le coût d’implémentation
   - [x] Aucun fichier de src modifié
-- **Live : calibrer le filtre anti-écho quand le son sort, pas à la réception** — backlog
-
-  Sous le moteur Live, `EchoGate` lance sa calibration (600 ms) dès que `_quiet()` passe à faux, c'est-à-dire à la RÉCEPTION de la première trame audible (`LiveTalk._mic_chunks`). Depuis la PR #43, le tampon anti-gigue (`PREBUFFER` = 200 ms) ne joue cette trame qu'environ 200 ms plus tard. La fenêtre mesure donc en partie autre chose que l'écho : la fin de phrase de l'utilisateur, un bruit.
-  
-  Observé le 15/09 sur 12 réponses avec un casque USB (pas d'écho réel) : une fausse note « 🔇 The speakers come back into the microphone… » à 18:03:34 (écho 0.052, loudest ×1.0), et donc une réponse plus dure à interrompre (barre à 0.104). En Bluetooth, écho 0.019 ×1.0 à 18:05:28.
-  
-  La cascade applique déjà la bonne règle (CLAUDE.md, section Barge-in) : la calibration s'arme sur le premier échantillon qui sort vraiment (`started`). Faire pareil sous Live : démarrer la calibration quand `_on_play` rend la première trame audible de la réponse. Rappel à ne pas casser : un micro retenu envoie des zéros, jamais rien.
-
-  - [ ] Sous Live, la fenêtre de calibration de l'EchoGate démarre au premier échantillon audible joué par `_on_play`, pas à la réception
-  - [ ] Un self-check de `live_talk.py` l'épingle : audio reçu mais pas encore joué = pas de calibration
-  - [ ] Test réel au casque USB, une dizaine de réponses en parlant jusqu'au début de chacune : plus de fausse note 🔇
-  - [ ] Sur haut-parleurs, l'interruption marche toujours : `✋ Cut off` quand on parle, jamais sinon
 
 ## Phase 10 — Détection d'adresse
 

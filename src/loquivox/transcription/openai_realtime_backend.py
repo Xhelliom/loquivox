@@ -35,10 +35,13 @@ from typing import List, Optional
 import numpy as np
 
 from .base import BackendUnavailable, TranscriptionBackend
-from .streaming import PartialCallback, StreamingSession, float32_to_pcm16
+from .streaming import (PartialCallback, StreamingSession, finish_timeout,
+                        float32_to_pcm16)
 
 #: how long a closing handshake may take before the session task is cancelled
 CLOSE_TIMEOUT = 5.0
+#: how long opening the session may take
+CONNECT_TIMEOUT = 10.0
 
 
 class OpenAIRealtimeSession(StreamingSession):
@@ -55,6 +58,14 @@ class OpenAIRealtimeSession(StreamingSession):
         self._turn_ended = False
         self._interim = ""
         self._final = ""
+        self._completed = False   # push-to-talk: the final transcript arrived
+        self._samples = 0         # audio handed to us, to size the final wait
+        # Semantic turns: what the server still owes us.
+        self._speaking = False    # a phrase is open (not committed yet)
+        self._pending = 0         # committed phrases awaiting their transcript
+        self._stopped: set = set()  # phrases the server's VAD closed itself
+        self._flushing = False    # finish() committed the tail by hand
+        self._flushed = False     # ... and the server has answered that commit
         self._error: Optional[Exception] = None
         self._ready = threading.Event()
         self._finished = threading.Event()
@@ -65,9 +76,15 @@ class OpenAIRealtimeSession(StreamingSession):
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
         # Wait until the session is configured (or failed) before feeding audio.
-        self._ready.wait(timeout=10.0)
+        ready = self._ready.wait(timeout=CONNECT_TIMEOUT)
         if self._error:
             raise BackendUnavailable(f"OpenAI Realtime connect failed: {self._error}")
+        if not ready:
+            # feed() would drop everything said until the connection is up: give
+            # up on the live session, the buffered audio is transcribed instead.
+            self.close()
+            raise BackendUnavailable(
+                f"OpenAI Realtime connect timed out after {CONNECT_TIMEOUT:.0f}s")
 
     @staticmethod
     def _supports_turn_detection(model: str) -> bool:
@@ -189,8 +206,16 @@ class OpenAIRealtimeSession(StreamingSession):
         etype = getattr(event, "type", "")
         if etype.endswith("input_audio_buffer.speech_started"):
             self._turn_ended = False  # a new phrase began — the last turn is history
+            self._speaking = True
         elif etype.endswith("input_audio_buffer.speech_stopped"):
             self._turn_ended = True   # the semantic VAD closed this phrase
+            self._stopped.add(getattr(event, "item_id", None))
+        elif etype.endswith("input_audio_buffer.committed"):
+            self._speaking = False
+            self._pending += 1
+            # A commit the VAD did not announce is the one finish() sent.
+            if self._flushing and getattr(event, "item_id", None) not in self._stopped:
+                self._flushed = True
         elif etype.endswith("input_audio_transcription.delta"):
             self._interim += getattr(event, "delta", "") or ""
             if self._on_partial:
@@ -203,10 +228,16 @@ class OpenAIRealtimeSession(StreamingSession):
                 if final:
                     self._segments.append(final)
                 self._interim = ""
+                self._pending = max(0, self._pending - 1)
                 return False
             self._final = final
+            self._completed = True
             return True
         elif etype.endswith("input_audio_transcription.failed") or etype == "error":
+            code = getattr(getattr(event, "error", None), "code", "")
+            if self._flushing and code == "input_audio_buffer_commit_empty":
+                self._flushed = True  # nothing was left to commit
+                return False
             self._error = RuntimeError(getattr(event, "error", etype))
             return True
         return False
@@ -217,6 +248,7 @@ class OpenAIRealtimeSession(StreamingSession):
         asyncio.run_coroutine_threadsafe(coro, self._loop)
 
     def feed(self, audio: np.ndarray) -> None:
+        self._samples += len(audio)
         if self._conn is None or self._error or self._stop:
             return
         b64 = base64.b64encode(float32_to_pcm16(audio)).decode("ascii")
@@ -225,50 +257,62 @@ class OpenAIRealtimeSession(StreamingSession):
     async def _commit(self) -> None:
         await self._conn.input_audio_buffer.commit()
 
-    def finish(self, timeout: float = 8.0) -> Optional[str]:
+    def finish(self, timeout: Optional[float] = None) -> Optional[str]:
         if self._error:
             raise BackendUnavailable(f"OpenAI Realtime error: {self._error}")
+        seconds = self._samples / OpenAIRealtimeBackend.stream_sample_rate
+        if timeout is None:
+            timeout = finish_timeout(seconds)
         if self._semantic:
-            # The server already committed the buffer when its VAD closed the
-            # turn — committing again is an error. Just let the transcript of
-            # the last chunk land, then join everything said this turn.
-            self._await_segment(timeout)
-            error, text = self._error, (" ".join(self._segments).strip()
-                                        or self._interim.strip())
-            self.close()
-            if error:
-                raise BackendUnavailable(f"OpenAI Realtime error: {error}")
-            return text or None
-        if self._conn is not None:
-            self._submit(self._commit())
-        # Wait for the .completed event (which ends the loop) or timeout.
-        self._finished.wait(timeout)
+            # A turn the server's VAD closed is already committed. Ended any
+            # other way (key, time limit), the tail is still open on the server,
+            # or still on its way there: commit it by hand.
+            if not self._turn_ended and self._conn is not None:
+                self._flushing = True
+                self._submit(self._commit())
+            complete = self._await_segment(timeout)
+            text = " ".join(self._segments).strip()
+        else:
+            if self._conn is not None:
+                self._submit(self._commit())
+            # Wait for the .completed event (which ends the loop) or timeout.
+            self._finished.wait(timeout)
+            complete = self._completed
+            text = self._final.strip()
         # Read before close(): stopping the loop can raise in the session
         # thread, and that late error must not shadow a good transcript.
-        error, text = self._error, (self._final or self._interim).strip()
+        error = self._error
         self.close()
         if error:
             raise BackendUnavailable(f"OpenAI Realtime error: {error}")
+        if not complete:
+            # What came in so far (_interim) is a truncated text: never typed.
+            raise BackendUnavailable(
+                f"OpenAI Realtime: no final transcript within {timeout:.0f}s "
+                f"for {seconds:.1f}s of audio")
         return text or None
 
-    def _await_segment(self, timeout: float, grace: float = 0.4) -> None:
+    def _await_segment(self, timeout: float, grace: float = 0.4) -> bool:
         """
-        Wait for this turn's transcript to land: up to ``timeout`` for the first
-        chunk, then a short ``grace`` in case the semantic VAD split the turn
-        and the last chunk is still in flight.
+        Wait until the server owes nothing more for this turn, then a short
+        ``grace`` in case the semantic VAD split it and another chunk follows.
+        False if that did not happen within ``timeout``.
         """
         deadline = time.monotonic() + timeout
         settled: Optional[float] = None
-        while time.monotonic() < deadline:
-            if self._error or self._finished.is_set():
-                return
-            if self._segments:
-                now = time.monotonic()
-                if settled is None:
-                    settled = now + grace
-                elif now >= settled:
-                    return
+        while time.monotonic() < deadline and not self._error:
+            done = (not self._speaking and not self._pending
+                    and (self._flushed or not self._flushing))
+            if not done:
+                settled = None
+            elif settled is None:
+                settled = time.monotonic() + grace
+            elif time.monotonic() >= settled:
+                return True
+            if self._finished.is_set():
+                return done
             time.sleep(0.05)
+        return False
 
     def close(self) -> None:
         """

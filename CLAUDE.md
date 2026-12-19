@@ -1172,6 +1172,11 @@ replaced by zeros, the microphone goes to the model as is (`reply_blocks_mic` /
 `calibrates_echo` in `services/vad.py`, pinned by `tests/test_echo_guard.py`);
 barge-in is the server's (Realtime) or a plain `TALK_VAD_THRESHOLD` detector.
 
+The two Live engines follow the same rule (`LiveAudio._playing`, set by
+`_on_play` on the reply's first audible chunk): the jitter buffer holds a reply
+`PREBUFFER` after it is received, and until it plays the microphone goes through
+as it is — no gate, no calibration. Pinned by `live_talk`'s self-check.
+
 What was heard when the user cut in is not thrown away: `snapshot_tail` keeps
 `TALK_BARGE_IN_KEEP` seconds and hands them to the next `_talk_listen` as its
 `prefix`, which seeds the recording buffer (the audio callback replays it into
@@ -1475,6 +1480,11 @@ through the same `redact()`.
 `CFG.BACKEND`: `groq` (default), `whispercpp` (offline, local binary),
 `deepgram` / `openai_realtime` (live streaming), or `auto`. `CFG.FALLBACK_BACKEND`
 (default `whispercpp`) kicks in automatically when the primary is unavailable.
+A live session never returns a partial text: without the server's final
+transcript (wait sized by `streaming.finish_timeout`, or connection slower than
+`CONNECT_TIMEOUT`) it raises `BackendUnavailable` and the dispatcher transcribes
+the whole buffered audio with the fallback (`tests/test_stream_timeout.py`).
+
 The offline `whisper-cli` binary is built by `.github/workflows/build-whisper-engine.yml`
 and shipped by the packaging recipes — it is NOT a Python dependency.
 
