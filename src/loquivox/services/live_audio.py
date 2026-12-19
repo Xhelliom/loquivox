@@ -81,6 +81,9 @@ class LiveAudio:
         #: audible chunks not yet fully played. The buffer itself is no answer:
         #: streamed silence keeps it busy.
         self._audible = 0
+        #: an audible sample of the current reply has reached the speakers: only
+        #: from there is there an echo to gate and to measure
+        self._playing = False
         #: when the last audible output chunk arrived; starts in the past: a
         #: session that has said nothing is not mid-sentence
         self._last_audio: float = 0.0
@@ -145,7 +148,9 @@ class LiveAudio:
         if cfg.TALK_ECHO_GUARD == "off":
             return self._open_mic(mono)
         now = time.monotonic()
-        if not self._quiet():
+        if self._quiet():
+            self._playing = False
+        elif self._playing:
             self._echo_until = now + ECHO_HANGOVER
         if now >= self._echo_until:
             self._echo_report()
@@ -187,6 +192,8 @@ class LiveAudio:
                 self._primed = True
             while self._primed and done < need and self._chunks:
                 chunk, audible = self._chunks[0]
+                if audible:
+                    self._playing = True
                 take = min(need - done, len(chunk) - self._offset)
                 outdata[done:done + take] = chunk[self._offset:self._offset + take]
                 done += take
@@ -212,6 +219,7 @@ class LiveAudio:
         with self._audio_lock:
             self._chunks.clear()
             self._offset = self._queued = self._audible = 0
+            self._playing = False
             self._primed = False
         self._last_audio = 0.0   # this reply is over; nothing more is coming
 

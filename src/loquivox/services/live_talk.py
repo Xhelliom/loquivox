@@ -1014,6 +1014,7 @@ if __name__ == "__main__":
     real_rct = asyncio.run_coroutine_threadsafe
     asyncio.run_coroutine_threadsafe = lambda coro, loop: None
     talk._last_audio = time.monotonic()      # a reply is playing
+    talk._playing = True
     talk._on_audio(np.full((480, 1), 0.001, dtype=np.float32), 480, None, None)
     asyncio.run_coroutine_threadsafe = real_rct
     assert len(sent) == 1 and not base64.b64decode(sent[0]).strip(b"\0"), \
@@ -1034,8 +1035,27 @@ if __name__ == "__main__":
     talk._flush_audio()
     assert not _is_audible(bytes(4800)) and not _is_audible(b"") and _is_audible(b"\x00\x80")
 
+    # The echo is measured from the first audible sample *played*, not received:
+    # the jitter buffer holds it back PREBUFFER, and what the microphone hears
+    # meanwhile is the user's own words, not the reply.
+    talk._gate, talk._held, talk._echo_until = None, [], 0.0
+    loud = np.full(2400, 8000, dtype=np.int16).tobytes()
+    talk._handle(_Event(type="session.output_audio.delta",
+                        delta=base64.b64encode(loud).decode()))
+    voice = np.full(480, 0.3, dtype=np.float32)
+    assert not talk._quiet() and talk._mic_chunks(voice)[0] is voice \
+        and talk._gate is None, "calibrated on audio received but not yet played"
+    talk._handle(_Event(type="session.output_audio.delta",
+                        delta=base64.b64encode(loud).decode()))
+    talk._on_play(bytearray(960), 480, None, None)
+    assert not talk._mic_chunks(voice)[0].any() and talk._gate is not None, \
+        "the reply is playing and the microphone is not gated"
+    talk._held.clear(); talk._gate = None; talk._flush_audio()
+    talk._echo_until = 0.0
+
     # A gated microphone still keeps time: gpt-live-1 needs zeros, never nothing.
     talk._last_audio = time.monotonic()               # a reply is playing
+    talk._playing = True
     echo = np.full(480, 0.3, dtype=np.float32)
     out = talk._mic_chunks(echo)
     assert len(out) == 1 and len(out[0]) == len(echo) and not out[0].any(), \

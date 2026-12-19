@@ -663,6 +663,7 @@ if __name__ == "__main__":
 
     # A held microphone still goes out, as zeros of the same length — never nothing.
     talk._speaking = True                        # a reply is playing
+    talk._playing = True
     echo = np.full(480, 0.3, dtype=np.float32)
     out = talk._mic_chunks(echo)
     assert len(out) == 1 and len(out[0]) == len(echo) and not out[0].any(), \
