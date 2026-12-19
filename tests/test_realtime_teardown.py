@@ -122,11 +122,16 @@ def finished(session):
 
 def semantic_finished(session):
     session._segments.append("bonjour")
+    session._turn_ended = True  # closed by the server's VAD: nothing to commit
     assert session.finish(timeout=2.0) == "bonjour"
 
 
 def unanswered(session):
-    assert session.finish(timeout=0.2) is None
+    try:  # no final transcript: raise (batch fallback), never a partial
+        session.finish(timeout=0.2)
+    except rt.BackendUnavailable:
+        return
+    raise AssertionError("finish() returned without a final transcript")
 
 
 def cancelled(session):
@@ -135,7 +140,6 @@ def cancelled(session):
 
 
 if __name__ == "__main__":
-    ready_wait = rt.threading.Event.wait
     run("dictation finished", finished)
     run("dictation cancelled", cancelled)
     run("talk turn (semantic VAD) finished", semantic_finished, semantic=True)
@@ -155,9 +159,19 @@ if __name__ == "__main__":
     Conn.close = deaf_once
     run("close handshake never answered", cancelled, within=7.0)
     Conn.close = real_close
-    # Cancelled while still connecting: the constructor's wait is cut short.
-    rt.threading.Event.wait = lambda self, timeout=None: ready_wait(
-        self, 0.2 if timeout == 10.0 else timeout)
-    run("cancelled while connecting", cancelled, hang_connect=True)
-    rt.threading.Event.wait = ready_wait
+    # Connect too slow: the constructor gives up and leaves no thread behind.
+    OPTS.clear()
+    OPTS["hang_connect"] = True
+    rt.CONNECT_TIMEOUT = 0.2
+    before = rt.threading.active_count()
+    try:
+        rt.OpenAIRealtimeSession("gpt-4o-transcribe", "fr", None)
+        raise AssertionError("a connect timeout must raise")
+    except rt.BackendUnavailable:
+        pass
+    deadline = time.monotonic() + 2.0
+    while rt.threading.active_count() > before and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert rt.threading.active_count() == before, "connect timeout: thread left running"
+    print("ok  connect timed out")
     print("realtime teardown: all good")
