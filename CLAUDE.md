@@ -1462,6 +1462,11 @@ through the same `redact()`.
 `CFG.BACKEND`: `groq` (default), `whispercpp` (offline, local binary),
 `deepgram` / `openai_realtime` (live streaming), or `auto`. `CFG.FALLBACK_BACKEND`
 (default `whispercpp`) kicks in automatically when the primary is unavailable.
+A live session never returns a partial text: without the server's final
+transcript (wait sized by `streaming.finish_timeout`, or connection slower than
+`CONNECT_TIMEOUT`) it raises `BackendUnavailable` and the dispatcher transcribes
+the whole buffered audio with the fallback (`tests/test_stream_timeout.py`).
+
 The offline `whisper-cli` binary is built by `.github/workflows/build-whisper-engine.yml`
 and shipped by the packaging recipes — it is NOT a Python dependency.
 
