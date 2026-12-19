@@ -1172,6 +1172,11 @@ replaced by zeros, the microphone goes to the model as is (`reply_blocks_mic` /
 `calibrates_echo` in `services/vad.py`, pinned by `tests/test_echo_guard.py`);
 barge-in is the server's (Realtime) or a plain `TALK_VAD_THRESHOLD` detector.
 
+The two Live engines follow the same rule (`LiveAudio._playing`, set by
+`_on_play` on the reply's first audible chunk): the jitter buffer holds a reply
+`PREBUFFER` after it is received, and until it plays the microphone goes through
+as it is — no gate, no calibration. Pinned by `live_talk`'s self-check.
+
 What was heard when the user cut in is not thrown away: `snapshot_tail` keeps
 `TALK_BARGE_IN_KEEP` seconds and hands them to the next `_talk_listen` as its
 `prefix`, which seeds the recording buffer (the audio callback replays it into
