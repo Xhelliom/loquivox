@@ -365,6 +365,11 @@ def test_companion_settings_apply_without_editing_toml():
             cls._comp_enabled.set_active(False)
             cls._comp_wake.set_active_id("alexa")
             cls._comp_click.set_active_id("active")
+            cls._comp_name.set_active(False)
+            assert not cls._comp_names.get_sensitive()
+            cls._comp_name.set_active(True)
+            assert cls._comp_names.get_sensitive()
+            cls._comp_names.set_text(" Toto, Alex ,")
             from loquivox.handlers import companion
             import threading, time, types
             seen, real_set, real_comp = [], companion.set_wake_word, companion._companion
@@ -393,11 +398,16 @@ def test_companion_settings_apply_without_editing_toml():
             cfg = config_module.CFG
             assert (cfg.COMPANION_ENABLED, cfg.COMPANION_WAKE_WORD,
                     cfg.COMPANION_CLICK_MODE) == (False, "alexa", "active"), cfg
+            assert cfg.COMPANION_NAMES == ("Toto", "Alex"), cfg.COMPANION_NAMES
+            cls._comp_names.set_text("")
+            cls._on_apply_companion(None)
+            assert config_module.CFG.COMPANION_NAMES == ("Loquivox",)
+            cls._comp_name.set_active(False)
         finally:
             config_module.CONFIG_FILE = config_io.CONFIG_FILE = real
             config_module.reload_config()
     example = (Path(__file__).resolve().parents[1] / "config.example.toml").read_text()
-    for key in ("enabled", "wake_word", "click_mode"):
+    for key in ("enabled", "wake_word", "click_mode", "name_anywhere", "names"):
         assert f"\n{key} = " in example, key
     print("✓ companion settings apply live and are documented")
 

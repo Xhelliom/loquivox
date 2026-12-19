@@ -13,7 +13,9 @@ so the app always starts.
 from __future__ import annotations
 
 import os
+import re
 import tomllib
+import unicodedata
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -489,8 +491,10 @@ class Config:
     #: A session opened less than this many minutes after the previous one
     #: resumes its last turns. 0 = never.
     COMPANION_RESUME_MIN: float = 10.0
-    #: Every utterance the VAD keeps is transcribed locally and wakes the companion if its
-    #: name is in it, wherever. Off by default: it means permanent local transcription.
+    #: The names it answers to inside a sentence (``name_anywhere``); never empty.
+    COMPANION_NAMES: Tuple[str, ...] = ("Loquivox",)
+    #: Every utterance the VAD keeps is transcribed locally and wakes the companion if one
+    #: of its names is in it, wherever. Off by default: it means permanent local transcription.
     COMPANION_NAME_ANYWHERE: bool = False
     #: seconds after a session closes during which the next utterance is judged locally
     #: (whisper.cpp) and, if it is for the companion, reopens one. 0 = off.
@@ -918,6 +922,16 @@ def mcp_servers_from(data: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     return {str(n): dict(t) for n, t in servers.items()} if isinstance(servers, dict) else {}
 
 
+def _companion_names(value) -> Tuple[str, ...]:
+    """``[companion] names``: a list of strings with at least one letter (the matcher
+    keeps a-z once accents are dropped). Anything else is dropped: empty = the default."""
+    if not isinstance(value, list):
+        return ()
+    names = (n.strip() for n in value if isinstance(n, str))
+    return tuple(dict.fromkeys(
+        n for n in names if re.search("[a-z]", unicodedata.normalize("NFD", n.lower()))))
+
+
 def _build_config() -> Config:
     """Construct the global Config, layering config.toml over the defaults."""
     data = _load_user_toml()
@@ -1027,6 +1041,10 @@ def _build_config() -> Config:
         overrides["COMPANION_SOURCE_SILENCE_SEC"] = float(companion["source_silence"])
     if "resume_min" in companion:
         overrides["COMPANION_RESUME_MIN"] = max(0.0, float(companion["resume_min"]))
+    if "names" in companion:
+        names = _companion_names(companion["names"])
+        if names:
+            overrides["COMPANION_NAMES"] = names
     if "name_anywhere" in companion:
         overrides["COMPANION_NAME_ANYWHERE"] = bool(companion["name_anywhere"])
     if "follow_up_sec" in companion:

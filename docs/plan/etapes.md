@@ -591,16 +591,16 @@ Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se d
   - [x] Option off : aucune transcription, travail au repos inchangé
   - [x] Faux réveils : un banc rejouable les mesure sur de l audio disponible ou de synthèse, chiffre et durée dans la PR ; ne pas prétendre avoir mesuré 8 h réelles de bureau, cette mesure (cible ≤ 0,5/h) reste à l opérateur
 
-### Lot — Lot 44 — Choisir ses noms (planned, one at a time)
+### Lot — Lot 44 — Choisir ses noms (launched, one at a time)
 
-- **Compagnon : choisir les noms qui le réveillent (Toto, Alex…)** — backlog
+- **Compagnon : choisir les noms qui le réveillent (Toto, Alex…)** — done
   - after: Compagnon : se réveiller sur son nom n'importe où dans la phrase (transcription locale, option)
 
   Demande de l utilisateur : pouvoir appeler le compagnon par d autres noms que Loquivox, plus familiers. La carte « nom n importe où » fixe NAME = « Loquivox » dans handlers/companion.py. En faire un réglage `[companion] names` (liste, défaut ["Loquivox"]), modifiable dans Compagnon à côté de l option name_anywhere ; initial_prompt et comparaison tolérante suivent la liste. Un nom court ou courant se confond plus : le dire dans Réglages, et mesurer avec tests/bench_name.py les faux réveils pour quelques noms (Loquivox, Toto, Alex), chiffres dans la PR. Le mot d éveil instantané (openWakeWord) ne change pas.
 
-  - [ ] Plusieurs noms réglables ; chacun réveille, à n importe quelle position
-  - [ ] Liste vide ou invalide : retour à Loquivox
-  - [ ] Faux réveils mesurés par le banc pour au moins trois noms
+  - [x] Plusieurs noms réglables ; chacun réveille, à n importe quelle position
+  - [x] Liste vide ou invalide : retour à Loquivox
+  - [x] Faux réveils mesurés par le banc pour au moins trois noms
 
 ### Lot — Lot 45 — Écoute active locale (planned, one at a time)
 

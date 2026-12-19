@@ -709,13 +709,20 @@ class SettingsDialog:
         extra.pack_start(cls._comp_install, False, False, 0)
         cls._field(body, _("Wake word"), cls._comp_wake, labels, extra=extra)
 
-        cls._comp_name = Gtk.CheckButton(label=_("Also wake on “Loquivox” inside a sentence"))
+        cls._comp_name = Gtk.CheckButton(label=_("Also wake on its name inside a sentence"))
         cls._comp_name.set_active(bool(cfg.COMPANION_NAME_ANYWHERE))
         cls._comp_name.set_tooltip_text(
             _("Everything the microphone hears while the companion listens is transcribed "
               "on this computer, never in the cloud, and nothing is kept. Costs CPU "
               "whenever people talk."))
         cls._field(body, _("Name anywhere"), cls._comp_name, labels)
+        cls._comp_names = Gtk.Entry(text=", ".join(cfg.COMPANION_NAMES))
+        cls._comp_name.bind_property("active", cls._comp_names, "sensitive",
+                                     GObject.BindingFlags.SYNC_CREATE)
+        cls._field(body, _("Names it answers to"), cls._comp_names, labels)
+        cls._note(body, _("Separated by commas; empty = Loquivox. A short or common name "
+                          "(Toto, Alex) is confused more often: it wakes by mistake more. "
+                          "The instant wake word above does not change."))
 
         cls._comp_click = Gtk.ComboBoxText()
         for cid, label in cls._CLICK_MODES:
@@ -1103,6 +1110,7 @@ class SettingsDialog:
                 "enabled": cls._comp_enabled.get_active(),
                 "wake_word": wake,
                 "name_anywhere": cls._comp_name.get_active(),
+                "names": [n.strip() for n in cls._comp_names.get_text().split(",") if n.strip()],
                 "click_mode": cls._comp_click.get_active_id(),
                 "silence_on_lock": cls._comp_lock.get_active(),
                 "silence_idle_min": int(cls._comp_idle.get_value()),
