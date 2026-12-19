@@ -30,7 +30,7 @@ import numpy as np
 import loquivox.config as config_module
 from loquivox.services.talk import resume_history
 from loquivox.i18n import N_, _
-from loquivox.services import events, media, memory, plugins, turn_detector
+from loquivox.services import addressee, events, media, memory, plugins, turn_detector
 from loquivox.state import STATE, SettingsManager
 
 #: the one table of presence modes: the bubble menu, F7 and the tray read it; a mode
@@ -87,6 +87,7 @@ DUCK_ROOM_MARGIN = 2.0   # speech must be this many times louder than the room (
 DUCK_CALIBRATION = 6     # mic blocks (~0.6 s) that only measure the room at session start
 DUCK_CONFIRM = 3         # consecutive loud blocks that make it speech, not a click
 SPEAK_HOLD = 0.8   # s; same order as live_talk.AUDIO_IDLE (1.0), shorter so listening comes back fast
+CONTINUITY_SEC = 120.0   # s after a session during which its last exchange is context for the judge
 
 
 def live_options(cfg=None) -> dict:
@@ -239,7 +240,7 @@ def _transcribe_locally(audio) -> str:
             return backend.transcribe(audio, 16000, cfg.WHISPER_LANGUAGE) or ""
 
         with _whisper_lock:
-            if not cfg.COMPANION_NAME_ANYWHERE:
+            if not (cfg.COMPANION_NAME_ANYWHERE or STATE.active_listening):
                 return run("")
             hint, confirm = _name_prompts()
             text = run(hint)
@@ -282,7 +283,29 @@ class Companion:
         self._room_blocks = 0
         presence.on_level = self._mic_level
         presence.on_utterance = self._name_heard
-        presence.keep_all = lambda: config_module.CFG.COMPANION_NAME_ANYWHERE   # live from Settings
+        presence.keep_all = self._keeps_all   # live from Settings and the menu
+
+    @staticmethod
+    def _keeps_all() -> bool:
+        return config_module.CFG.COMPANION_NAME_ANYWHERE or STATE.active_listening
+
+    def set_listening(self, on: bool) -> None:
+        """Active listening, on or off: never persisted, so off again after a restart."""
+        if on == STATE.active_listening:
+            return
+        STATE.active_listening = on
+        print(f"👂 Listening: {'on' if on else 'off'}")
+        if on:
+            turn_detector.prewarm_async()   # no session may have loaded it yet
+            addressee.start(config_module.CFG.COMPANION_LISTEN_MODEL)
+            if STATE.presence_mode != "active":
+                self.set_mode("active")     # asked for by hand: silence is over
+        else:
+            addressee.stop()
+            self.presence.drop_utterance()
+        self.bubble.restyle()
+        from loquivox.ui.tray import TrayManager  # lazy: GTK
+        TrayManager.update_menu()
 
     def _set_state(self, state: str) -> None:
         """The bubble's state, and the event saying so (once per change)."""
@@ -412,7 +435,7 @@ class Companion:
         if level > 0:
             self._heard = time.monotonic()
         # what is dictated, or said to F4/F6, may hold the name: it is not a call
-        if config_module.CFG.COMPANION_NAME_ANYWHERE and (STATE.recording or STATE.talk_active):
+        if self._keeps_all() and (STATE.recording or STATE.talk_active):
             self.presence.drop_utterance()
         if not STATE.companion_session:
             self.bubble.set_level(level)
@@ -538,27 +561,49 @@ class Companion:
             ok, why = False, "micro occupé"
         else:
             text = self._transcribe(np.concatenate(blocks)) or ""
-            if config_module.CFG.COMPANION_NAME_ANYWHERE and heard_name(text):
+            if self._keeps_all() and heard_name(text):
                 self._wake_by_name(blocks)
                 return
-            ok, why = judge_follow_up(text, " ".join(
-                t["content"] for t in self._last[0][-2:] if isinstance(t["content"], str)))
+            if STATE.active_listening:   # nothing to the cloud before a local yes
+                self._wake_if_addressed(text, blocks)
+                return
+            ok, why = judge_follow_up(text, self._last_exchange())
         print(f"🫧 Companion: relance : {'oui' if ok else 'non'}, {why}")
         if ok:
             self.presence.keep_tail(blocks)
             self.wake(cause="follow_up")
 
     def _name_heard(self, blocks: list) -> None:
-        """Permanent listening (``name_anywhere``): wake if the name is in the sentence.
-        Nothing is kept or printed of a sentence without it."""
-        def free() -> bool:
-            return (config_module.CFG.COMPANION_NAME_ANYWHERE and self.presence_on()
-                    and not (STATE.recording or STATE.talk_active or STATE.companion_session))
-        if not free() or self._mic_busy():   # a call: those words are for someone else
+        """Permanent listening (``name_anywhere`` or active listening): wake if the name
+        is in the sentence or, in active listening, if it is judged addressed to us.
+        Nothing is kept or printed of the words otherwise."""
+        if not self._free_to_listen() or self._mic_busy():   # a call: not for us
             return
         text = self._transcribe(np.concatenate(blocks)) or ""
-        if heard_name(text) and free():
+        if not self._free_to_listen():
+            return
+        if heard_name(text):
             self._wake_by_name(blocks)
+        elif STATE.active_listening:
+            self._wake_if_addressed(text, blocks)
+
+    def _free_to_listen(self) -> bool:
+        return (self._keeps_all() and self.presence_on()
+                and not (STATE.recording or STATE.talk_active or STATE.companion_session))
+
+    def _last_exchange(self) -> str:
+        return " ".join(t["content"] for t in self._last[0][-2:] if isinstance(t["content"], str))
+
+    def _wake_if_addressed(self, text: str, blocks: list) -> None:
+        """The local judge's say. The journal gives the verdict, never the words."""
+        recent = time.monotonic() - self._last[1] < CONTINUITY_SEC
+        last = "\n".join(f"{t['role']}: {t['content']}" for t in self._last[0][-2:]
+                         if isinstance(t["content"], str)) if recent else ""
+        ok, why = addressee.judge(text, last)
+        print(f"👂 Listening: {'oui' if ok else 'non'}, {why}")
+        if ok and self._free_to_listen():
+            self.presence.keep_tail(blocks)   # nothing to say again
+            self.wake(cause="addressed")
 
     def _wake_by_name(self, blocks: list) -> None:
         print("🫧 Companion: nom entendu")
@@ -663,7 +708,10 @@ def bubble_menu() -> list:
     def pick(name):
         threading.Thread(target=lambda: _safe_choose(name), daemon=True).start()
 
+    listen = _("Stop active listening") if STATE.active_listening else _("Start active listening")
+
     return [("item", talk, wake_key),
+            ("item", listen, toggle_listening),
             ("sub", _("Wake word"),
              [(wake_label(w), w == current, lambda w=w: pick(w)) for w in wake_choices(current)],
              _("Say “{word}”").format(word=wake_label(current)))]
@@ -689,6 +737,15 @@ def resize(px: int) -> None:
     else:
         from loquivox.ui.companion_bubble import save_size
         save_size(px)
+
+
+def available() -> bool:
+    return _companion is not None
+
+
+def toggle_listening() -> None:
+    if _companion is not None:
+        _companion.set_listening(not STATE.active_listening)
 
 
 def toggle_silence() -> None:

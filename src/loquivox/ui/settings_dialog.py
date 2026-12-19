@@ -619,6 +619,11 @@ class SettingsDialog:
         cls._adv_comp_idle.set_tooltip_text(
             _("Seconds of silence, both ways, that end a conversation"))
         cls._field(body, _("Conversation ends after (s)"), cls._adv_comp_idle, labels)
+        cls._adv_listen_model = entry(cfg.COMPANION_LISTEN_MODEL, _(
+            "A small GGUF model run by llama-server, on this machine, that judges in active "
+            "listening whether a sentence is for the companion. Empty = wording rules. "
+            "Used from the next time the mode is switched on."))
+        cls._field(body, _("Listening judge model"), cls._adv_listen_model, labels)
         cls._adv_comp_stop = entry(
             ", ".join(cfg.COMPANION_STOP_PHRASES),
             _("Said on their own, these close the conversation without a reply"))
@@ -668,6 +673,7 @@ class SettingsDialog:
             update_section("companion", {
                 "idle_timeout": cls._adv_comp_idle.get_value(),
                 "stop_phrases": stop,
+                "listen_model": cls._adv_listen_model.get_text().strip(),
                 "duck_hold": cls._adv_duck_hold.get_value(),
             })
         except ConfigWriteError as e:

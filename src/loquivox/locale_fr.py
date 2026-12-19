@@ -1121,4 +1121,14 @@ CATALOG = {
         'Signature des mails',
     'Write on request':
         'Rédiger sur demande',
+    'Active listening':
+        'Écoute active',
+    'Start active listening':
+        'Activer l’écoute active',
+    'Stop active listening':
+        'Arrêter l’écoute active',
+    'Listening judge model':
+        'Modèle juge de l’écoute',
+    'A small GGUF model run by llama-server, on this machine, that judges in active listening whether a sentence is for the companion. Empty = wording rules. Used from the next time the mode is switched on.':
+        'Un petit modèle GGUF exécuté par llama-server, sur cette machine, qui juge en écoute active si une phrase est pour le compagnon. Vide = règles sur la formulation. Pris en compte à la prochaine activation du mode.',
 }

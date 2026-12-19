@@ -255,6 +255,13 @@ pip install -e '.[turn]'   # onnxruntime; the model is fetched on first use
 
 **Companion bubble style**: `goutte` (default), `plasma`, `radar`, `reacteur`, `signal` (a dark disc, one pictogram per state), `orbe` (a pearl of light) or `regard` (a character with two eyes) — Settings → Appearance (animated preview), or `bubble_style` under `[companion]` in `config.toml`; applied live. Its **size** is set on the same card, or with the mouse wheel over the bubble. Previews: `docs/bubble-styles/`.
 
+**Active listening** (tray or bubble menu, off at every start): the companion follows what is
+said and answers when it judges a sentence is for it, without its name or the wake word. The
+judgement is local — nothing is sent before it says yes. Set `[companion] listen_model` to a
+small GGUF model run by llama.cpp's `llama-server` (Settings → Companion → Presence →
+Advanced); without one, wording rules judge and miss most requests. It still gets things
+wrong (about 1 sentence in 10 not meant for it wakes it): `tests/bench_listen.py`.
+
 **Companion wake word** (local, [openwakeword](https://github.com/dscripka/openWakeWord)):
 Settings → Companion has an *Install openwakeword* button. It installs the ONNX engine's
 real dependencies, then openwakeword with `--no-deps` (its `tflite-runtime` requirement has

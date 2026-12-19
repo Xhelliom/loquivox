@@ -491,6 +491,8 @@ class Config:
     #: A session opened less than this many minutes after the previous one
     #: resumes its last turns. 0 = never.
     COMPANION_RESUME_MIN: float = 10.0
+    #: Active listening's local judge, a GGUF file run by llama-server; "" = wording rules.
+    COMPANION_LISTEN_MODEL: str = ""
     #: The names it answers to inside a sentence (``name_anywhere``); never empty.
     COMPANION_NAMES: Tuple[str, ...] = ("Loquivox",)
     #: Every utterance the VAD keeps is transcribed locally and wakes the companion if one
@@ -1049,6 +1051,8 @@ def _build_config() -> Config:
         overrides["COMPANION_NAME_ANYWHERE"] = bool(companion["name_anywhere"])
     if "follow_up_sec" in companion:
         overrides["COMPANION_FOLLOW_UP_SEC"] = max(0.0, float(companion["follow_up_sec"]))
+    if "listen_model" in companion:
+        overrides["COMPANION_LISTEN_MODEL"] = str(companion["listen_model"]).strip()
     if "follow_up_judge" in companion:
         overrides["COMPANION_FOLLOW_UP_JUDGE"] = bool(companion["follow_up_judge"])
     if "digest_max" in companion:
