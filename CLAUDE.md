@@ -1002,6 +1002,19 @@ follow-up window takes the name without its judge. Nothing is logged but
 « nom entendu ». Off: nothing buffered, nothing transcribed. False wakes:
 `tests/bench_name.py` (synthetic voices, not a real office).
 
+**Active listening** (tray or bubble menu; `STATE.active_listening`, never persisted). The
+name-anywhere path (every utterance, whisper.cpp) plus a verdict: `services/addressee.py`
+judges, **on this machine only**, whether the sentence is for the companion; yes →
+`wake(cause="addressed")` with the audio as `take_tail`. It also replaces the cloud judge of
+the follow-up window: nothing leaves before a local yes. Judge = `[companion] listen_model`
+(GGUF, `llama-server` on 127.0.0.1, up only while the mode is on, `setpriv --pdeathsig`),
+else wording rules. Suspended like the name (call, dictation, F4/F6, session, silence);
+switching it on ends a silence. Shown by a red dot on the bubble and a tray icon. Journal:
+verdict and reason, never the words. **Rates** (`python tests/bench_listen.py --model …`,
+blind set of `tests/listen_cases.py`, 80 phrases; false wakes / missed): Qwen2.5-7B Q4
+10 % / 35 % (~40 ms on an RTX PRO 2000), rules 8 % / 60 %, both ANDed 0 % / 65 %;
+LFM3-1.7B was unusable. Never tune on the blind set.
+
 **Thinking** (`companion.state` = `thinking`, the bubble's circling arc): a
 reply is owed and not yet heard. `LiveAudio.thinking()` answers for both Live
 engines — the user's sentence closed or quiet for `TALK_LIVE_TURN_GAP`, or a

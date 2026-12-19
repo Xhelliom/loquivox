@@ -1265,7 +1265,7 @@ ADVANCED = {
     ("Conversation", "Engine"): ("_adv_live_model", "_adv_realtime_transcribe"),
     ("Conversation", "Flow"): ("_adv_vad_threshold", "_adv_vad_silence",
                                "_adv_vad_min_speech"),
-    ("Companion", "Presence"): ("_adv_comp_idle", "_adv_comp_stop"),
+    ("Companion", "Presence"): ("_adv_comp_idle", "_adv_comp_stop", "_adv_listen_model"),
     ("Sound", "Microphone & music"): ("_adv_duck_hold",),
     ("Tools", "Writing & screen"): ("_adv_look_tool",),
     ("Tools", "MCP servers"): ("_adv_agent_turns", "_adv_agent_sec"),
