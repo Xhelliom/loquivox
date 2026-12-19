@@ -57,6 +57,50 @@ def test_the_name_is_matched_with_tolerance_anywhere_in_the_sentence():
         assert not companion.heard_name(text), text
 
 
+def test_the_names_are_a_setting_and_an_empty_or_invalid_list_means_loquivox():
+    assert config_module.Config().COMPANION_NAMES == ("Loquivox",)
+    path = Path(_hermetic.HOME) / ".config" / "loquivox" / "config.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        for toml, want in (('[" Toto ", "Alex", "Toto"]', ("Toto", "Alex")),
+                           ('["Zéphyr", "", "42", 7]', ("Zéphyr",)),
+                           ("[]", ("Loquivox",)), ('["  ", "!!"]', ("Loquivox",)),
+                           ('"Toto"', ("Loquivox",)), ("3", ("Loquivox",))):
+            path.write_text(f"[companion]\nnames = {toml}\n")
+            assert config_module._build_config().COMPANION_NAMES == want, toml
+    finally:
+        path.unlink()
+
+
+def test_each_configured_name_wakes_at_any_position_and_no_other():
+    _cfg(COMPANION_NAMES=("Toto", "Alex", "Hé Zéphyr"))
+    try:
+        for name in ("Toto", "Alex", "Hé Zéphyr"):
+            for template in ("{} !", "{}, quelle heure est-il ?", "Note ça {} avant midi.",
+                             "Tu en penses quoi, {} ?"):
+                assert companion.heard_name(template.format(name)), template.format(name)
+        assert not companion.heard_name("Loquivox, quelle heure est-il ?")
+        assert not companion.heard_name("Rappelle-moi ça demain")
+    finally:
+        _cfg(COMPANION_NAMES=("Loquivox",))
+
+
+def test_the_prompts_follow_the_names():
+    from loquivox.transcription.whispercpp_backend import WhisperCppBackend
+    prompts = []
+    real = WhisperCppBackend.transcribe
+    WhisperCppBackend.transcribe = (lambda self, a, sr, lang:
+                                    prompts.append(self._prompt) or "Alex.")
+    try:
+        _cfg(COMPANION_NAME_ANYWHERE=True, VOCABULARY="", COMPANION_NAMES=("Toto", "Alex"))
+        companion._transcribe_locally(BLOCKS[0])
+    finally:
+        WhisperCppBackend.transcribe = real
+        _cfg(COMPANION_NAME_ANYWHERE=False, COMPANION_NAMES=("Loquivox",))
+    assert len(prompts) == 2 and all("Toto" in p and "Alex" in p and "Loquivox" not in p
+                                     for p in prompts), prompts
+
+
 def _listening(always: bool):
     heard = []
     _Stream.opened = []
@@ -203,13 +247,13 @@ def test_the_transcription_is_whisper_cpp_with_the_name_in_the_prompt():
 def test_a_name_only_one_prompt_hears_is_not_a_name():
     from loquivox.transcription.whispercpp_backend import WhisperCppBackend
     real = WhisperCppBackend.transcribe
-    answers = {companion._NAME_PROMPT: "Loquivox, comment vas-tu ?",
-               companion._CONFIRM_PROMPT: "Un lot qui vaut le coup."}
+    answers = {companion._name_prompts()[0]: "Loquivox, comment vas-tu ?",
+               companion._name_prompts()[1]: "Un lot qui vaut le coup."}
     WhisperCppBackend.transcribe = lambda self, a, sr, lang: answers[self._prompt]
     try:
         _cfg(COMPANION_NAME_ANYWHERE=True, VOCABULARY="")
         assert not companion.heard_name(companion._transcribe_locally(BLOCKS[0]))   # recited
-        answers[companion._CONFIRM_PROMPT] = "Loquivox."
+        answers[companion._name_prompts()[1]] = "Loquivox."
         assert companion.heard_name(companion._transcribe_locally(BLOCKS[0]))
     finally:
         WhisperCppBackend.transcribe = real

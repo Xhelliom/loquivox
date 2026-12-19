@@ -990,9 +990,11 @@ decision, reason only, never the text. Outside the window nothing is buffered.
 
 **Name anywhere** (`[companion] name_anywhere`, off). `Presence.keep_all()` /
 `on_utterance`: every utterance (VAD + Smart Turn, capped at `TAIL_MAX`) goes to
-`Companion._name_heard`, transcribed locally with `_NAME_PROMPT` as
+`Companion._name_heard`, transcribed locally with `_name_prompts()` as
 `initial_prompt` (a bare word made whisper drop a name said first), and
-`heard_name` (rough French phonetics, 1–3 words, one edit) — confirmed by a second
+`heard_name` (rough French phonetics, 1–3 words, one edit, against any of
+`[companion] names` — default Loquivox, empty or invalid list = the default; both
+prompts list them; a short name is confused far more) — confirmed by a second
 pass with another prompt, whisper reciting the first on unclear audio — wakes with
 `cause="name"` and the whole sentence as `take_tail`. Skipped while the mic is
 busy (a call), and while dictating or in F4/F6 (`drop_utterance`). The
