@@ -145,6 +145,8 @@ class AppState:
     # Companion: "active" (listening for the wake word) or "silent"; and True
     # while its cloud session is open (no transcript reaches the chat then).
     presence_mode: str = "active"
+    #: active listening (``services/addressee.py``): never written to disk
+    active_listening: bool = False
     companion_session: bool = False
     # Whatever talk mode wants the audio callback to feed while it listens:
     # a VoiceActivityDetector between turns, an EchoGate while a reply plays

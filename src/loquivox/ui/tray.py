@@ -48,6 +48,7 @@ class TrayManager:
         """Shipped icon for the current state; recording wins over silence."""
         name = ("loquivox-recording-symbolic" if STATE.recording
                 else "loquivox-silent-symbolic" if STATE.presence_mode != "active"
+                else "loquivox-listening-symbolic" if STATE.active_listening
                 else "loquivox-symbolic")
         return Path(__file__).resolve().parent.parent / "assets" / f"{name}.svg"
 
@@ -85,6 +86,13 @@ class TrayManager:
         silence.set_active(STATE.presence_mode != "active")
         silence.connect("toggled", TrayManager._toggle_silence)
         menu.append(silence)
+
+        from loquivox.handlers import companion
+        if companion.available():
+            listening = Gtk.CheckMenuItem(label=_("Active listening"))
+            listening.set_active(STATE.active_listening)
+            listening.connect("toggled", TrayManager._toggle_listening)
+            menu.append(listening)
 
         chat_toggle = Gtk.CheckMenuItem(label=_("Show chat"))
         chat_toggle.set_active(STATE.chat_enabled)
@@ -148,6 +156,12 @@ class TrayManager:
         TrayManager.update_menu()
 
     @staticmethod
+    def _toggle_listening(widget) -> None:
+        from loquivox.handlers import companion
+        if widget.get_active() != STATE.active_listening:
+            companion.toggle_listening()
+
+    @staticmethod
     def _toggle_silence(widget) -> None:
         """Same effect as F7; the menu is rebuilt by ``set_mode`` (also when F7 acts)."""
         want = widget.get_active()
@@ -159,5 +173,7 @@ class TrayManager:
     @staticmethod
     def _quit(widget) -> None:
         """Quit application."""
+        from loquivox.services import addressee
+        addressee.stop()   # os._exit skips atexit
         Gtk.main_quit()
         os._exit(0)

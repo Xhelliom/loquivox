@@ -159,6 +159,7 @@ class _FPresence:
 class _FBubble:
     def set_state(self, s): pass
     def set_level(self, x): pass
+    def restyle(self): pass
 
 
 def _companion(said, busy=False):

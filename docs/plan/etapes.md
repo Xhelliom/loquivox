@@ -602,18 +602,18 @@ Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se d
   - [x] Liste vide ou invalide : retour à Loquivox
   - [x] Faux réveils mesurés par le banc pour au moins trois noms
 
-### Lot — Lot 45 — Écoute active locale (planned, one at a time)
+### Lot — Lot 45 — Écoute active locale (launched, one at a time)
 
-- **Compagnon : mode écoute active (répond quand on lui parle, jugement local)** — backlog
+- **Compagnon : mode écoute active (répond quand on lui parle, jugement local)** — done
   - after: Compagnon : choisir les noms qui le réveillent (Toto, Alex…)
 
   Demande de l utilisateur : un mode qu on allume et éteint (réglage, menu de la bulle ou de la barre d état), pendant lequel Loquivox suit la conversation et répond quand il comprend qu on lui parle, sans le nom ni « Hey Jarvis ». Partir du chemin de « nom n importe où » (VAD + Smart Turn + whisper.cpp). Jugement ENTIÈREMENT LOCAL, rien au cloud avant le réveil (ni audio ni texte, quel que soit le fournisseur configuré). Le juge de la fenêtre de relance (follow_up_judge) utilise un modèle cloud : ne pas le réutiliser tel quel. Choisir le juge sur mesures : règles (2e personne, question, impératif, continuité) et/ou un petit modèle local si l un est déjà disponible sans nouvelle dépendance lourde ; sinon le dire et s arrêter. Constituer un banc rejouable de phrases adressées et non adressées en français et donner les taux (faux réveils, ratés) dans la PR. Journal sans le contenu. État visible tant que le mode est actif. Voir docs/explorations/2026-10-27-ecoute-et-mot-d-eveil.md.
 
-  - [ ] Mode activable et désactivable, éteint par défaut et au redémarrage, visible quand il est actif
-  - [ ] Aucun envoi au cloud avant que le jugement local ait réveillé le compagnon
-  - [ ] Quand le juge dit oui, la session compagnon habituelle s ouvre (GPT Live tel que réglé) avec la phrase entendue, sans avoir à la répéter
-  - [ ] Banc de phrases adressées / non adressées, taux dans la PR
-  - [ ] Suspendu quand une autre application utilise le micro (visio), en dictée et en F4/F6
+  - [x] Mode activable et désactivable, éteint par défaut et au redémarrage, visible quand il est actif
+  - [x] Aucun envoi au cloud avant que le jugement local ait réveillé le compagnon
+  - [x] Quand le juge dit oui, la session compagnon habituelle s ouvre (GPT Live tel que réglé) avec la phrase entendue, sans avoir à la répéter
+  - [x] Banc de phrases adressées / non adressées, taux dans la PR
+  - [x] Suspendu quand une autre application utilise le micro (visio), en dictée et en F4/F6
 
 ### Lot — Lot 46 — Entraîner nos noms (launched, one at a time)
 

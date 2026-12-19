@@ -50,7 +50,7 @@ import cairo
 from loquivox.config import CFG
 from loquivox.decorators import run_on_main_thread
 from loquivox.platform import SESSION_TYPE
-from loquivox.state import SettingsManager
+from loquivox.state import STATE, SettingsManager
 from loquivox.ui.recording_overlay import HAS_LAYER_SHELL
 
 import gi
@@ -399,6 +399,23 @@ def input_region(w: int, drop: float, dock: float, edge: str,
         rect = (y0, x, y1 - y0, hit) if _vertical(edge) else (x, y0, hit, y1 - y0)
         rects.append(cairo.RectangleInt(*rect))
     return cairo.Region(rects)
+
+
+def paint_listening(cr: cairo.Context, w: int, dock: float, e: int, vertical: bool,
+                    edge_x: float, shown: int) -> None:
+    """The mark of active listening, whatever the style: a ringed red dot on the drop's
+    shoulder, which follows the tab when the bubble is stowed."""
+    corner, mid = w / 2 + DROP * w / SIZE * 0.34, w / 2
+    across, along = edge_x - e * min(shown, w) / 2, mid - DROP * w / SIZE * 0.34
+    stowed = (along, across) if vertical else (across, along)
+    x = corner + (stowed[0] - corner) * dock
+    y = (w - corner) + (stowed[1] - (w - corner)) * dock
+    ring = 6.0 + (min(6.0, shown / 2) - 6.0) * dock   # stowed: it fits what stays on screen
+    for radius, colour in ((ring, (1, 1, 1)), (ring * 0.75, (0.90, 0.16, 0.20))):
+        cr.new_path()
+        cr.arc(x, y, radius, 0, 2 * math.pi)
+        cr.set_source_rgb(*colour)
+        cr.fill()
 
 
 def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 1.0,
@@ -1052,6 +1069,9 @@ class CompanionBubble(Gtk.Window):
                      dock=sp["dock"].value, edge=e, vertical=vertical, edge_x=edge_x, pulse=pulse,
                      draw=lambda c, look: draw_current(c, look, snap),   # the shipped drop unless
                      tab=current_tab(snap), shown=shown_px(_theme().reach, self._w))  # another is chosen
+        if STATE.active_listening and self._state != "silent":
+            paint_listening(cr, self._w, sp["dock"].value, e, vertical, edge_x,
+                            shown_px(_theme().reach, self._w))
         return True
 
 
