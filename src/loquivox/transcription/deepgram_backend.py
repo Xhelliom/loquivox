@@ -24,7 +24,8 @@ from typing import Optional
 import numpy as np
 
 from .base import BackendUnavailable, TranscriptionBackend
-from .streaming import PartialCallback, StreamingSession, float32_to_pcm16
+from .streaming import (PartialCallback, StreamingSession, finish_timeout,
+                        float32_to_pcm16)
 
 _FINISH = object()  # sentinel queued by finish() to end the send loop
 
@@ -41,6 +42,10 @@ class DeepgramSession(StreamingSession):
         self._interim = ""
         self._error: Optional[Exception] = None
         self._done = threading.Event()
+        self._complete = False  # the server flushed everything and closed
+        self._rate = sample_rate
+        self._samples = 0
+        self._timeout = finish_timeout(0)
         self._thread = threading.Thread(
             target=self._run, args=(client, model, language, sample_rate, keyterms),
             daemon=True,
@@ -85,8 +90,8 @@ class DeepgramSession(StreamingSession):
                             # signal end-of-stream.
                             conn.send_finalize()
                             conn.send_close_stream()
-                        except Exception:
-                            pass
+                        except Exception as e:
+                            self._error = e
                         break
                     try:
                         conn.send_media(item)
@@ -94,7 +99,9 @@ class DeepgramSession(StreamingSession):
                         self._error = e
                         break
                 # Let final transcripts arrive before the context closes the socket.
-                listener.join(timeout=4.0)
+                listener.join(timeout=self._timeout)
+                # The server closes the socket once every result is out.
+                self._complete = not listener.is_alive()
         except Exception as e:
             self._error = e
         finally:
@@ -119,13 +126,20 @@ class DeepgramSession(StreamingSession):
         return " ".join([*self._finals, self._interim]).strip()
 
     def feed(self, audio: np.ndarray) -> None:
+        self._samples += len(audio)
         self._queue.put(float32_to_pcm16(audio))
 
-    def finish(self, timeout: float = 8.0) -> Optional[str]:
+    def finish(self, timeout: Optional[float] = None) -> Optional[str]:
+        seconds = self._samples / self._rate
+        self._timeout = finish_timeout(seconds) if timeout is None else timeout
         self._queue.put(_FINISH)
-        self._done.wait(timeout)
+        self._done.wait(self._timeout + 0.5)
         if self._error:
             raise BackendUnavailable(f"Deepgram stream error: {self._error}")
+        if not self._complete:
+            raise BackendUnavailable(
+                f"Deepgram: no final transcript within {self._timeout:.0f}s "
+                f"for {seconds:.1f}s of audio")
         return " ".join(self._finals).strip() or None
 
     def close(self) -> None:
