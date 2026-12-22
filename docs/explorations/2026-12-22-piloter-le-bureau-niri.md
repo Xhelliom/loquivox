@@ -60,7 +60,7 @@ presque pleine). Les temps du pilote sont donc pessimistes, et il y a 1 à 3 ess
 | GTK Widget Factory (GTK4) | ✅ 72 contrôles, dont 39 nommés | Les autres n'ont pas de nom : il faut l'image |
 | LibreOffice Calc | ✅ ~100 contrôles | Lecture tronquée à 2 s |
 | Obsidian (Electron) | ⚠️ seulement si lancé avec `ACCESSIBILITY_ENABLED=1` **et** `--force-renderer-accessibility` | Aucun des deux ne suffit seul |
-| Bitwarden (Electron) | non lu, même avec les deux | À bloquer de toute façon |
+| Bitwarden (Electron) | ❌ sans les options ; avec elles, **non vérifié** (il s'enregistre, mais mon relevé a échoué avant de le lire) | À bloquer de toute façon |
 | Alacritty | ❌ rien | La saisie marche ; à bloquer par défaut |
 | Discord, Claude Desktop, Cursor, OrcaSlicer, herdr-app | non essayé | |
 
