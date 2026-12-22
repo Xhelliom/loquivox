@@ -65,6 +65,10 @@ def wake_problem(name: str) -> str:
 REFRACTORY: float = 2.0
 #: longest stretch kept after a wake word (seconds)
 TAIL_MAX: int = 30
+#: less voice than this never closes a turn (the VAD's min_speech_ms)…
+MIN_SPEECH: float = 0.3
+#: …so after this long a pause it is given up
+SHORT_PAUSE: float = 2.0
 #: at most one near-miss line per this many seconds
 NEAR_MISS_EVERY: float = 5.0
 
@@ -98,6 +102,7 @@ class Presence:
         self._follow_until = float("-inf")
         self._follow_cb: Optional[Callable[[list], None]] = None
         self._utt: list = []
+        self._trimmed: Optional[list] = None   # the utterance whose start was already cut
         #: permanent listening: who gets every utterance, while ``keep_all()`` says so
         self.on_utterance: Optional[Callable[[list], None]] = None
         self.keep_all: Callable[[], bool] = lambda: False
@@ -149,7 +154,8 @@ class Presence:
             stream.close()
         self.speaking = False
         self._follow_until = float("-inf")   # a session (or a silence) closes the window
-        self._utt = []
+        # after a wake word the sentence under way is in the tail, not lost
+        self._drop("micro relâché (séance ou silence)" if self._tail is None else "")
 
     def open_follow_up(self, seconds: float, callback: Callable[[list], None]) -> None:
         """For ``seconds``, hand ``callback`` each utterance the VAD keeps and Smart
@@ -163,10 +169,24 @@ class Presence:
         """Make ``blocks`` what ``take_tail`` returns: the utterance that opened the session."""
         self._tail = list(blocks)
 
-    def drop_utterance(self) -> None:
-        """Forget the sentence being heard: it is not for us (a dictation, a talk session)."""
+    def drop_utterance(self, why: str = "") -> bool:
+        """Forget the sentence being heard: it is not for us (a dictation, a talk session).
+        ``why`` goes to the journal; True when there was a sentence to give up."""
+        heard = self._vad.speech_started
+        self._drop(why)
+        if heard:
+            self._vad = VoiceActivityDetector(RATE)
+        return heard and bool(why)
+
+    def _drop(self, why: str) -> None:
+        """Empty the sentence being collected; one journal line if it held a voice."""
+        if why and self._utt and self._vad.speech_started:
+            self._say_dropped(why)
         self._utt = []
-        self._vad = VoiceActivityDetector(RATE)
+
+    @staticmethod
+    def _say_dropped(why: str) -> None:
+        print(f"🫧 Companion: énoncé abandonné : {why}")
 
     def _listener(self) -> Optional[Callable[[list], None]]:
         """Who gets the sentence being heard: the follow-up window, else the permanent
@@ -185,7 +205,14 @@ class Presence:
         if not vad.speech_started:
             del utt[:-5]   # a little pre-roll, not the silence before the voice
             return
-        del utt[:-(TAIL_MAX * RATE // BLOCK)]   # a voice that never pauses (a radio)
+        if len(utt) > TAIL_MAX * RATE // BLOCK:   # a voice that never pauses (a radio, a call)
+            del utt[:-(TAIL_MAX * RATE // BLOCK)]
+            if self._trimmed is not utt:
+                self._trimmed = utt
+                self._say_dropped(f"début jeté, plus de {TAIL_MAX} s sans pause")
+        if not vad.ended and vad.speech_seconds < MIN_SPEECH and vad.silent_for > SHORT_PAUSE:
+            self.drop_utterance(f"trop court (moins de {MIN_SPEECH * 1000:.0f} ms de voix)")
+            return
         # ponytail: Smart Turn runs in the audio callback (one ONNX pass per pause); move it to a thread if it ever overruns
         if vad.ended and turn_complete(vad, lambda: np.concatenate(utt)[-8 * RATE:], RATE):
             self._utt = []
@@ -236,6 +263,7 @@ class Presence:
             self._side(block)
         except Exception:
             self._report("side work")
+            self._drop("erreur audio")
             # start over from a clean state, or the same error comes back each block
             self._vad, self._follow_cb, self._utt = VoiceActivityDetector(RATE), None, []
             self.speaking = False
@@ -263,7 +291,7 @@ class Presence:
         if cb is not None:
             self._collect(block, cb)
         elif self._utt:
-            self._utt = []
+            self._drop("écoute coupée ou fenêtre de relance fermée")
         self.speaking = self._vad.speech_started and not self._vad.ended
         if self.on_level:
             rms = float(np.sqrt(np.mean(block ** 2))) if block.size else 0.0
