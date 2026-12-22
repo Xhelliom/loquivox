@@ -374,7 +374,7 @@ review_timeout = 120.0
 # persona, the tone, the kind of work you usually discuss. ADDED to the
 # built-in prompt, never replacing it, so talk mode keeps asking one question
 # at a time and keeps knowing when to stop. Both engines read it. Editable in
-# Settings → Conversation. Use system_prompt below instead to replace the base outright.
+# Settings → Companion → Voice defaults. Use system_prompt below instead to replace the base outright.
 # instructions = """
 # Tu réponds toujours en français, simplement et sans formalisme.
 # Le contexte est technique : sois précis, et demande une précision plutôt que

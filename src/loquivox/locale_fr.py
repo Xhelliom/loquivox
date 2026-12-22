@@ -312,8 +312,6 @@ CATALOG = {
         "(le journal est vide)",
     "managed install — add this optional backend via your package manager (or reinstall in a venv), not from the app":
         "installation gérée — ajoutez ce backend optionnel via votre gestionnaire de paquets (ou réinstallez dans un venv), pas depuis l'application",
-    "End my turns on meaning, not on silence (cascade)":
-        "Terminer mes tours sur le sens, pas sur le silence (cascade)",
     "<small>✓ Saved — the wake word and the click apply now, the startup choice at the next launch.</small>":
         "<small>✓ Enregistré — le mot de réveil et le clic s'appliquent maintenant, le choix de démarrage au prochain lancement.</small>",
     "Dictation":
@@ -594,8 +592,6 @@ CATALOG = {
         "Exemple :\nTu réponds toujours en français, simplement et sans formalisme. Le contexte est technique : sois précis, et demande une précision plutôt que de deviner. Les seuls mots anglais sont les termes techniques.",
     "Screen context":
         "Contexte d'écran",
-    "Most of what you are about to dictate is already on your screen. The focused window is captured when the session starts, in parallel with your first sentence, and described by the vision model; <b>S</b> looks again once something has changed. {ai_key} and the companion always capture; the box below only decides it for {talk_key}, and is off by default. Each time, that window leaves the machine.":
-        "L'essentiel de ce que vous allez dicter est déjà à l'écran. La fenêtre au premier plan est capturée au début de la session, en parallèle de votre première phrase, et décrite par le modèle de vision ; <b>S</b> regarde à nouveau quand quelque chose a changé. {ai_key} et le compagnon capturent toujours ; la case ci-dessous ne décide que pour {talk_key}, et elle est décochée par défaut. À chaque fois, cette fenêtre quitte la machine.",
     "The focused window (recommended)":
         "La fenêtre au premier plan (recommandé)",
     "A box around the cursor (X11 / Hyprland)":
@@ -614,8 +610,6 @@ CATALOG = {
         "Réduire à (px)",
     "Capturing a window copies the image to the clipboard on niri, which has no way to skip it. Off by default — the session ends by leaving its generated text there anyway, so the only loss is whatever you had copied a minute ago. Text only.":
         "Capturer une fenêtre copie l'image dans le presse-papiers sous niri, qui ne permet pas de l'éviter. Désactivé par défaut — la session se termine de toute façon en y laissant son texte généré, donc la seule perte est ce que vous aviez copié il y a une minute. Texte seulement.",
-    "Timings, prompts and the turn-detection thresholds live under <tt>[talk]</tt> in config.toml.":
-        "Les durées, les prompts et les seuils de détection de fin de tour se trouvent sous <tt>[talk]</tt> dans config.toml.",
     "Ending turns on meaning needs onnxruntime (~200 MB), plus an 8 MB model downloaded the first time it runs. Without it, turns keep ending on silence.":
         "Terminer les tours sur le sens nécessite onnxruntime (~200 Mo), plus un modèle de 8 Mo téléchargé au premier usage. Sans lui, les tours continuent de se terminer sur le silence.",
     " · pasted without review":
@@ -646,8 +640,6 @@ CATALOG = {
         "Outils",
     "Flow":
         "Déroulé",
-    "Screen":
-        "Écran",
     "General":
         "Général",
     "Voice & thinking":
@@ -748,8 +740,6 @@ CATALOG = {
         "Quand l'assistant juge avoir assez de contexte",
     "Paste the finished text straight away, without reviewing it":
         "Coller le texte terminé tout de suite, sans relecture",
-    "Let the assistant see what you are working in":
-        "Laisser l'assistant voir sur quoi vous travaillez",
     "Put back what was on the clipboard afterwards":
         "Remettre ensuite ce qu'il y avait dans le presse-papiers",
     "Install onnxruntime?":
@@ -762,8 +752,6 @@ CATALOG = {
         "Enregistrer le journal…",
     "Start something":
         "Démarrer quelque chose",
-    "Dictation records while its key is down — or press once to start and again to stop, see the Dictation tab. The others open a conversation, or the companion's.":
-        "La dictée enregistre tant que sa touche est enfoncée — ou appuyez une fois pour démarrer et une autre pour arrêter, voir l'onglet Dictée. Les autres ouvrent une conversation, ou celle du compagnon.",
     "Act on a session":
         "Agir sur une session",
     "Pressed once, acting on whatever is already running.":
@@ -798,8 +786,6 @@ CATALOG = {
         "{talk_key} seulement : le briefing se termine par un texte écrit, et ceci règle à quel point l'assistant vous questionne avant d'écrire. {ai_key} est un chat ouvert et ne le lit jamais. S'applique à tous les moteurs.",
     "How far it digs ({talk_key})":
         "Jusqu'où creuser ({talk_key})",
-    "Cascade engine, {ai_key} and {talk_key}. The Realtime and Live engines close your turns on their own server, so this does nothing there. If onnxruntime is missing, ticking asks before installing it.":
-        "Moteur cascade, {ai_key} et {talk_key}. Les moteurs Realtime et Live terminent vos tours sur leur propre serveur, donc cela ne change rien là. Si onnxruntime manque, cocher demande avant de l'installer.",
     "A session normally takes the keyboard for itself while it waits on you, so nothing you press reaches the app underneath.\n\nTicked, it leaves it alone: you carry on typing, and your shortcuts keep working. Every key then lands in that app too, so the session answers to {talk_key} / {ai_key} alone — pressed again, it ends the session — and Space / Enter / Esc / S / T no longer do anything to it. The review of the finished text still takes the keyboard: it is a question with an answer.\n\nThe bubble carries the same switch, so it can also be flipped mid-conversation — and what you flip it to lands back here.":
         "Une session prend normalement le clavier pour elle pendant qu'elle vous attend, donc rien de ce que vous tapez n'atteint l'application dessous.\n\nCoché, elle le laisse tranquille : vous continuez à taper, et vos raccourcis continuent de fonctionner. Chaque touche arrive alors aussi dans cette application, donc la session ne répond qu'à {talk_key} / {ai_key} — appuyé à nouveau, il termine la session — et Espace / Entrée / Échap / S / T ne lui font plus rien. La relecture du texte terminé prend toujours le clavier : c'est une question qui attend une réponse.\n\nLa bulle porte le même interrupteur, donc on peut aussi le basculer en pleine conversation — et ce que vous choisissez revient ici.",
     "Ending the briefing ({talk_key})":
@@ -808,8 +794,6 @@ CATALOG = {
         "Entrée écrit toujours le texte — ou la touche de conversation elle-même, avec le clavier libre. Celle-là ne peut pas être désactivée, il y a donc toujours une sortie. Voici des options en plus. Un chat ({ai_key}) se termine sur la touche seule : il écrit via l'outil, quand vous le demandez, sans se terminer.",
     "{label} — installing onnxruntime…":
         "{label} — installation d'onnxruntime…",
-    " · {n} chars of instructions":
-        " · {n} caractères d'instructions",
     "<small>✓ Applied — ends on: {ends}{instr_note}.</small>":
         "<small>✓ Appliqué — se termine sur : {ends}{instr_note}.</small>",
     "Stored in <tt>{v0}</tt> (chmod 600) and loaded at startup, so they survive a reboot. Applied live on save.":
@@ -939,13 +923,6 @@ CATALOG = {
     "act on {where}": "agir sur {where}",
     "do what you asked": "faire ce que tu as demandé",
     "All right, I am not doing it.": "D'accord, je ne le fais pas.",
-    "Like the conversation": "Comme la conversation",
-    "The companion always talks through the Live engine. Each setting below follows the Conversation tab until you give it a value of its own.":
-        "Le compagnon parle toujours par le moteur Live. Chaque réglage ci-dessous suit l'onglet Conversation tant que vous ne lui donnez pas de valeur propre.",
-    "Empty = the instructions of the Conversation tab. Given here, they replace those for the companion.":
-        "Vide = les instructions de l'onglet Conversation. Renseignées ici, elles les remplacent pour le compagnon.",
-    "On waking, the companion captures the focused window and has it described — as the screen framing set in <b>Conversation › Screen</b> says.":
-        "Au réveil, le compagnon capture la fenêtre active et la fait décrire, avec le cadrage réglé dans <b>Conversation › Écran</b>.",
     "When the companion listens, and when it keeps quiet.":
         "Quand le compagnon écoute, et quand il se tait.",
     "Enabled": "Activé",
@@ -978,34 +955,24 @@ CATALOG = {
         '<small>✓ Enregistré — utilisé dès le prochain enregistrement.</small>',
     '<small>✓ Saved.</small>':
         '<small>✓ Enregistré.</small>',
-    'A separate engine that speaks written text, so it works everywhere and can be local. It is not the Realtime or Live voice (Conversation tab): those are the model speaking for itself.':
-        "Un moteur à part qui lit du texte écrit : il marche partout et peut être local. Ce n'est pas la voix de Realtime ou de Live (onglet Conversation) : celles-là sont le modèle qui parle de lui-même.",
     'Answers':
         'Réponses',
     'Anti-echo and cutting in are set in <b>Sound › Echo guard</b>.':
         "L'anti-écho et la coupure de parole se règlent dans <b>Son › Anti-écho</b>.",
-    'Cascade engine only: Realtime and Live speak with their own voice. Unticked, a conversation speaks only while the switch above is on.':
-        "Moteur cascade seulement : Realtime et Live parlent avec leur propre voix. Décoché, une conversation ne parle que si l'interrupteur ci-dessus est activé.",
     'Chat answers':
         'Réponses du chat',
     'Cloud cascade — live transcription, cloud voice, and your chat provider answers (set in Models by role). The default, ~1.8s before you hear a reply.':
         "Cascade cloud — transcription en direct, voix cloud, et votre fournisseur de chat répond (réglé dans Modèles par rôle). Le choix par défaut, ~1,8 s avant d'entendre une réponse.",
-    'Conversations':
-        'Conversations',
     'Fill the engine, the transcription and the voice in one click — each lives on its own tab. Hover a preset to see what it picks; nothing is saved until you click Apply, and everything stays editable.':
         "Remplit le moteur, la transcription et la voix en un clic — chacun a son propre onglet. Survolez un préréglage pour voir ce qu'il choisit ; rien n'est enregistré avant de cliquer sur Appliquer, et tout reste modifiable.",
     'Final text':
         'Texte final',
-    'How {ai_key} and {talk_key} conversations behave. "How far it digs" only applies to {talk_key}; "End my turns on meaning" only to the cascade engine. Reading replies aloud is set in Sound.':
-        "Comment se comportent les conversations {ai_key} et {talk_key}. « Jusqu'où il creuse » ne vaut que pour {talk_key} ; « Finir mes tours au sens » que pour le moteur cascade. La lecture des réponses à voix haute se règle dans Son.",
     'Memory judge':
         'Juge de la mémoire',
     'One row per job, a provider then a model. The agent answers {ai_key}, {talk_key} and the companion and runs their tools; the chat model writes the final text and refines your dictation; vision reads the screen; search looks facts up on the web; the memory judge decides what the companion no longer repeats. A row left on “Same as chat” follows the chat model.':
         "Une ligne par tâche, un fournisseur puis un modèle. L'agent répond à {ai_key}, {talk_key} et au compagnon et lance leurs outils ; le modèle de chat écrit le texte final et raffine votre dictée ; la vision lit l'écran ; la recherche cherche les faits sur le web ; le juge de la mémoire décide de ce que le compagnon ne répète plus. Une ligne laissée sur « Comme le chat » suit le modèle de chat.",
     'Read chat answers aloud':
         'Lire les réponses du chat à voix haute',
-    'Read conversation replies aloud, even with the switch above off':
-        "Lire les réponses des conversations à voix haute, même avec l'interrupteur ci-dessus coupé",
     'Search is switched on in <b>Tools › Search</b>.':
         "La recherche s'active dans <b>Outils › Recherche</b>.",
     'The ears: what turns your voice into text, for every mode. Applied live. The microphone is set in <b>Sound</b>.':
@@ -1014,8 +981,6 @@ CATALOG = {
         "L'entrée que tous les modes écoutent : dictée, conversations et mot de réveil du compagnon. Prend effet au prochain enregistrement.",
     'The provider and the model are set in <b>Models &amp; keys › Models by role</b>.':
         'Le fournisseur et le modèle se règlent dans <b>Modèles et clés › Modèles par rôle</b>.',
-    'The same switch as {key}. It also makes conversations speak their replies when the box below is not ticked.':
-        "Le même interrupteur que {key}. Il fait aussi parler les conversations quand la case ci-dessous n'est pas cochée.",
     'Vision':
         'Vision',
     'What keeps the assistant from hearing its own voice, and how you cut in on it. It applies to every conversation engine and to the companion.':
@@ -1176,4 +1141,48 @@ CATALOG = {
         'Il se trompe souvent : aux essais, environ 1 phrase sur 10 qui ne lui était pas destinée l’a réveillé, et 1 demande sur 3 ou davantage a été manquée. Un juge sur cet ordinateur décide ; rien n’est envoyé avant qu’il dise oui. Un point rouge reste sur la bulle tant que l’option est allumée.',
     'A small GGUF model run by llama-server, on this machine, that judges whether a sentence without its name is for the companion (experimental option). Empty = wording rules.':
         'Un petit modèle GGUF exécuté par llama-server, sur cette machine, qui juge si une phrase sans son nom est pour le compagnon (option expérimentale). Vide = règles sur la formulation.',
+    'Same as the default':
+        'Comme la valeur par défaut',
+    'End my turns on meaning, not on silence':
+        'Terminer mes prises de parole sur le sens, pas sur le silence',
+    'Legacy':
+        'Anciens modes',
+    'The companion always talks through the Live engine. Each setting below follows <b>Voice defaults</b> until you give it a value of its own.':
+        'Le compagnon parle toujours par le moteur Live. Chaque réglage ci-dessous suit <b>Voix par défaut</b> tant que vous ne lui donnez pas de valeur propre.',
+    'Empty = the instructions of <b>Voice defaults</b>. Given here, they replace those for the companion.':
+        'Vide = les instructions de <b>Voix par défaut</b>. Renseignées ici, elles les remplacent pour le compagnon.',
+    'On waking, the companion captures the focused window and has it described — as the screen framing set in <b>Tools › Writing &amp; screen</b> says.':
+        'Au réveil, le compagnon capture la fenêtre active et la fait décrire, avec le cadrage réglé dans <b>Outils › Écriture et écran</b>.',
+    'Voice and thinking defaults':
+        'Voix et réflexion par défaut',
+    'The companion uses these wherever its own setting says “Same as the default”. The older F4 and F6 conversations use them too.':
+        'Le compagnon les utilise partout où son propre réglage dit « Comme la valeur par défaut ». Les anciennes conversations F4 et F6 les utilisent aussi.',
+    '<small>✓ Saved — used from the next session.</small>':
+        '<small>✓ Enregistré — utilisé dès la prochaine session.</small>',
+    'A separate engine that speaks written text, so it works everywhere and can be local. It is not the Realtime or Live voice: those are the model speaking for itself.':
+        "Un moteur à part qui lit du texte écrit : il marche partout et peut être local. Ce n'est pas la voix de Realtime ou de Live : celles-là sont le modèle qui parle de lui-même.",
+    'Used when the companion listens for your next sentence or its name, and by the older cascade conversations. If onnxruntime is missing, ticking asks before installing it.':
+        "Sert quand le compagnon écoute votre phrase suivante ou son nom, et dans les anciennes conversations en cascade. Si onnxruntime manque, cocher la case demande avant de l'installer.",
+    'Older conversation modes':
+        'Anciens modes de conversation',
+    'F4 and F6, set up in the Legacy tab. Their keys work as before.':
+        "F4 et F6, réglés dans l'onglet Anciens modes. Leurs touches marchent comme avant.",
+    "Dictation records while its key is down — or press once to start and again to stop, see the Dictation tab. The other opens the companion's conversation.":
+        "La dictée enregistre tant que la touche est enfoncée — ou un appui démarre et un autre arrête, voir l'onglet Dictée. L'autre ouvre la conversation du compagnon.",
+    'Voice defaults':
+        'Voix par défaut',
+    'The same switch as {key}.':
+        'Le même interrupteur que {key}.',
+    'How {ai_key} and {talk_key} conversations behave. "How far it digs" only applies to {talk_key}.':
+        "Comment se comportent les conversations {ai_key} et {talk_key}. « Jusqu'où il creuse » ne concerne que {talk_key}.",
+    '{ai_key} and the companion always capture; this box only decides it for {talk_key}. The framing is set in Tools › Writing & screen.':
+        "{ai_key} et le compagnon capturent toujours ; cette case n'en décide que pour {talk_key}. Le cadrage se règle dans Outils › Écriture et écran.",
+    'Let the assistant see what you are working in ({talk_key})':
+        "Laisser l'assistant voir ce sur quoi vous travaillez ({talk_key})",
+    'Most of what you are about to say is already on your screen. The companion (on waking) and {ai_key} always capture the focused window and have it described; {talk_key} only if its box is ticked (Legacy). Each time, that window leaves the machine.':
+        "L'essentiel de ce que vous allez dire est déjà à l'écran. Le compagnon (à son réveil) et {ai_key} capturent toujours la fenêtre active et la font décrire ; {talk_key} seulement si sa case est cochée (Anciens modes). À chaque fois, cette fenêtre quitte la machine.",
+    'Cascade engine only: Realtime and Live speak with their own voice. Unticked, a conversation speaks only while “Read chat answers aloud” (Sound) is on.':
+        'Moteur en cascade seulement : Realtime et Live parlent avec leur propre voix. Décochée, une conversation ne parle que si « Lire les réponses du chat à voix haute » (Son) est activé.',
+    'Read replies aloud, even with chat read-aloud off':
+        'Lire les réponses à voix haute, même si la lecture du chat est coupée',
 }
