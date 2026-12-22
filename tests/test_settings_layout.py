@@ -34,13 +34,13 @@ DEFAULT_WIDTH = 640
 #: tab -> its sub-pages (None: a single page), in the documented order
 SUBTABS = {
     "Dictation": ["Transcription", "Refinement"],
-    "Conversation": ["Engine", "Flow", "Screen"],
-    "Companion": ["General", "Voice & thinking", "Presence", "Notifications",
-                  "Memory"],
+    "Companion": ["General", "Voice & thinking", "Voice defaults", "Presence",
+                  "Notifications", "Memory"],
     "Sound": ["Microphone & music", "Echo guard", "Spoken voice"],
     "Tools": ["Search", "Writing & screen", "MCP servers", "Rules"],
     "Models & keys": ["Models by role", "Keys", "Presets"],
     "Appearance": None, "Hotkeys": None, "Support": None,
+    "Legacy": ["Engine", "Flow"],
 }
 TABS = list(SUBTABS)
 
@@ -270,7 +270,7 @@ def test_handlers_find_their_widgets():
     cls = SettingsDialog
     cls._fill_preset(*cls.PRESETS[0][2:])   # a preset fills every combo it names
     cls._on_talk_engine_changed(cls._engine_combo)
-    cls._on_talk_shot_toggled(cls._talk_shot_check)
+    cls._update_talk_sensitivity()
     cls._update_pp_sensitivity()
     cls._update_media_sensitivity()
     cls._update_talk_sensitivity()
@@ -283,7 +283,7 @@ def test_greying_a_control_greys_its_label():
     """A live label beside a dead control is the tell of a hand-built row."""
     cls = SettingsDialog
     cls._talk_shot_region.set_active_id("window")
-    cls._on_talk_shot_toggled(cls._talk_shot_check)
+    cls._update_talk_sensitivity()
     region = cls._talk_shot_cursor
     label = _label_before(region)
     assert label is not None, "the Capture row lost its label"
@@ -364,7 +364,9 @@ def test_companion_settings_apply_without_editing_toml():
         try:
             cls._comp_enabled.set_active(False)
             cls._comp_wake.set_active_id("alexa")
-            cls._comp_click.set_active_id("active")
+            cls._comp_click.set_active_id("talk")
+            cls._comp_on.set_active(False)
+            cls._comp_guess.set_active(True)
             cls._comp_name.set_active(False)
             assert not cls._comp_names.get_sensitive()
             cls._comp_name.set_active(True)
@@ -375,6 +377,9 @@ def test_companion_settings_apply_without_editing_toml():
             seen, real_set, real_comp = [], companion.set_wake_word, companion._companion
             companion.set_wake_word = seen.append
             companion._companion = types.SimpleNamespace(bubble=types.SimpleNamespace(_kick=lambda: None, set_size=lambda px: None))  # "running": Apply reloads through set_wake_word
+            switched, guessed = [], []
+            companion._companion.set_mode = lambda mode: switched.append(mode != "off")
+            companion._companion.set_listening = guessed.append
 
             def settle():  # the reload runs on a thread
                 time.sleep(0.2)
@@ -397,7 +402,9 @@ def test_companion_settings_apply_without_editing_toml():
                 companion.set_wake_word, companion._companion = real_set, real_comp
             cfg = config_module.CFG
             assert (cfg.COMPANION_ENABLED, cfg.COMPANION_WAKE_WORD,
-                    cfg.COMPANION_CLICK_MODE) == (False, "alexa", "active"), cfg
+                    cfg.COMPANION_CLICK_MODE) == (False, "alexa", "talk"), cfg
+            assert cfg.COMPANION_ACTIVE_LISTENING
+            assert switched == [False] and guessed[-1] is True, (switched, guessed)
             assert cfg.COMPANION_NAMES == ("Toto", "Alex"), cfg.COMPANION_NAMES
             cls._comp_names.set_text("")
             cls._on_apply_companion(None)
@@ -407,7 +414,8 @@ def test_companion_settings_apply_without_editing_toml():
             config_module.CONFIG_FILE = config_io.CONFIG_FILE = real
             config_module.reload_config()
     example = (Path(__file__).resolve().parents[1] / "config.example.toml").read_text()
-    for key in ("enabled", "wake_word", "click_mode", "name_anywhere", "names"):
+    for key in ("enabled", "wake_word", "click_mode", "name_anywhere", "names",
+                "active_listening"):
         assert f"\n{key} = " in example, key
     print("✓ companion settings apply live and are documented")
 
@@ -576,35 +584,23 @@ def test_the_preview_timer_stops_with_its_page_and_window():
 
 
 def test_conversation_settings_say_where_they_apply():
-    """Each Conversation setting names its mode, and the cascade-only one greys elsewhere."""
+    """Each F4/F6 setting names its mode; meaning-based turns also serve the companion."""
     cls = SettingsDialog
     from loquivox import config as config_module
     ai_key = config_module.CFG.HOTKEY_DEFS['ai'][0]
     talk_key = config_module.CFG.HOTKEY_DEFS['talk'][0]
     assert talk_key in _label_before(cls._talk_depth).get_text()
-    assert "cascade" in cls._talk_semantic_check.get_label().lower()
-    tip = cls._talk_semantic_check.get_tooltip_text()
-    assert f"Cascade engine, {ai_key} and {talk_key}" in tip
-    for engine, on in (("realtime", False), ("live", False), ("cascade", True)):
+    for engine in ("realtime", "live", "cascade"):
         cls._engine_combo.set_active_id(engine)
-        cls._on_talk_engine_changed(cls._engine_combo)
-        assert cls._talk_semantic_check.get_sensitive() is on, engine
+        assert cls._talk_semantic_check.get_sensitive(), ("the companion reads it", engine)
         assert cls._talk_depth.get_sensitive(), "depth reads for F6 on every engine"
-    # Right after construction, before anyone touches the combo.
-    import dataclasses
-    from loquivox import config as config_module
-    real_cfg = config_module.CFG
-    try:
-        for engine, on in (("realtime", False), ("cascade", True)):
-            config_module.CFG = dataclasses.replace(real_cfg, TALK_ENGINE=engine)
-            win = cls._create_dialog()
-            assert cls._talk_semantic_check.get_sensitive() is on, engine
-            win.destroy()
-    finally:
-        config_module.CFG = real_cfg
-        cls.show()  # widgets on the class point at the dialog again
+    assert "companion" in cls._talk_semantic_check.get_tooltip_text().lower()
+    win = cls._create_dialog()      # right after construction too
+    assert cls._talk_semantic_check.get_sensitive()
+    win.destroy()
+    cls.show()  # widgets on the class point at the dialog again
 
-    # The install thread's completion must not wake the box outside the cascade.
+    # The install thread's completion wakes the box again, whatever the engine.
     import threading
     from gi.repository import GLib
     real = (cls._semantic_needs_onnx, cls._pip_install, Gtk.MessageDialog.run)
@@ -623,10 +619,11 @@ def test_conversation_settings_say_where_they_apply():
                 break
             threading.Event().wait(0.01)
         assert cls._talk_semantic_check.get_label().endswith("(ready)"), "done() never ran"
-        assert not cls._talk_semantic_check.get_sensitive(), "woken outside the cascade"
+        assert cls._talk_semantic_check.get_sensitive()
     finally:
         cls._semantic_needs_onnx, cls._pip_install, Gtk.MessageDialog.run = real
-    print("✓ Conversation settings name their mode; cascade-only one greys elsewhere")
+        cls._engine_combo.set_active_id("cascade")
+    print("✓ F4/F6 settings name their mode; meaning-based turns stay live")
 
 
 def _tab(name: str) -> Gtk.Widget:
@@ -662,8 +659,8 @@ def test_settings_live_where_they_are_used():
     for attr, tab in (("_toggle_mode_check", "Dictation"),
                       ("_chat_enabled_check", "Appearance"),
                       ("_tts_enabled_check", "Sound"),
-                      ("_engine_combo", "Conversation"),
-                      ("_talk_semantic_check", "Conversation"),
+                      ("_engine_combo", "Legacy"),
+                      ("_talk_semantic_check", "Companion"),
                       ("_media_combo", "Sound"),
                       ("_media_duck_scale", "Sound"),
                       ("_comp_duck_ai", "Sound"),
@@ -742,18 +739,22 @@ def test_dependent_fields_grey_out():
 
 
 def test_live_fields_are_the_engines_and_the_companion_has_its_own():
-    """F4/F6's Live fields follow the engine alone; the companion's sit on its tab."""
+    """The shared Live defaults are never greyed by F4/F6's engine: the companion reads them."""
     cls = SettingsDialog
-    for engine, on in (("cascade", False), ("live", True)):
+    for engine in ("cascade", "realtime", "live"):
         cls._engine_combo.set_active_id(engine)
-        assert cls._live_voice.get_sensitive() is on, engine
+        for w in (cls._live_voice, cls._live_provider, cls._gemini_model,
+                  cls._gemini_voice, cls._live_delegation, cls._live_backend,
+                  cls._live_web_search):
+            assert w.get_sensitive(), (engine, w)
+        assert cls._realtime_voice.get_sensitive() is (engine == "realtime"), engine
     cls._engine_combo.set_active_id("cascade")
     for combo in (cls._live_voice, cls._comp_voice):
         offered = {row[0] for row in combo.get_model()}
         assert {"Brise", "Sillage"} <= offered, offered
     # the companion's: "like the conversation" first, and its own value wins
     assert cls._comp_voice.get_active_id() == ""
-    assert cls._comp_voice.get_model()[0][0] == "Like the conversation"
+    assert cls._comp_voice.get_model()[0][0] == "Same as the default"
     cls._comp_delegation.set_active_id("client")
     assert not cls._comp_backend.get_sensitive() and not cls._comp_web.get_sensitive()
     cls._comp_delegation.set_active_id("responses")
@@ -1076,7 +1077,6 @@ def test_the_sound_tab_holds_mic_music_echo_and_voice():
                       ("_talk_echo_guard", "Echo guard"),
                       ("_talk_barge_margin", "Echo guard"),
                       ("_tts_enabled_check", "Spoken voice"),
-                      ("_talk_speak_check", "Spoken voice"),
                       ("_tts_engine_combo", "Spoken voice"),
                       ("_voice_combo", "Spoken voice")):
         assert where.get(id(getattr(cls, name))) == ("Sound", sub), (name, where.get(id(getattr(cls, name))))
@@ -1241,31 +1241,141 @@ def test_the_role_table_applies():
     print("✓ the role table writes the five roles on Apply")
 
 
-def test_read_aloud_keeps_both_cases_on_the_sound_tab():
-    """Chat answers (F10) and conversation replies are two switches: the default speaks only the second."""
+def test_read_aloud_keeps_both_cases():
+    """Chat answers (F10, Sound) and F4/F6 replies (Legacy) are two switches."""
     from loquivox import config as config_module
     cls = SettingsDialog
+    assert _on_tab(cls._tts_enabled_check, "Sound")
+    assert _on_tab(cls._talk_speak_check, "Legacy")
     labels = {cls._tts_enabled_check.get_label(), cls._talk_speak_check.get_label()}
     assert len(labels) == 2 and all("aloud" in l for l in labels), labels
     restore = _tmp_config()
     try:
         cls._talk_speak_check.set_active(False)
-        cls._on_apply_voice(None)
-        assert config_module.CFG.TALK_SPEAK_REPLIES is False
         cls._on_apply_talk(None)
-        assert config_module.CFG.TALK_SPEAK_REPLIES is False, "the talk writer must not own it"
+        assert config_module.CFG.TALK_SPEAK_REPLIES is False
+        cls._on_apply_voice(None)
+        assert config_module.CFG.TALK_SPEAK_REPLIES is False, "the voice writer must not own it"
     finally:
         restore()
         cls._talk_speak_check.set_active(True)
-    print("✓ both read-aloud switches live on Sound and are written by its writer")
+    print("✓ both read-aloud switches are written by their own writer")
+
+
+#: what only F4/F6 read: the Legacy tab
+LEGACY = ("_engine_combo", "_realtime_model", "_realtime_voice", "_adv_realtime_transcribe",
+          "_talk_depth", "_talk_free_kbd_check", "_talk_speak_check", "_talk_shot_check",
+          "_talk_phrase_check", "_talk_model_check", "_talk_autopaste_check",
+          "_adv_vad_min_speech")
+
+#: the [talk] settings the companion uses or inherits: never on Legacy
+COMPANION_NEEDS = {
+    ("Companion", "Voice defaults"): (
+        "_live_provider", "_gemini_model", "_gemini_voice", "_live_voice",
+        "_live_delegation", "_live_backend", "_live_web_search", "_talk_instructions",
+        "_adv_live_model"),
+    ("Companion", "Presence"): ("_talk_semantic_check", "_adv_vad_threshold",
+                                "_adv_vad_silence"),
+    ("Tools", "Writing & screen"): ("_talk_shot_region", "_talk_shot_cursor",
+                                    "_talk_shot_max", "_talk_shot_clip"),
+    ("Sound", "Echo guard"): ("_talk_echo_guard", "_talk_barge_margin"),
+}
+
+
+def test_legacy_is_last_and_holds_only_f4_and_f6():
+    cls, where = SettingsDialog, _where()
+    assert TABS[-1] == "Legacy"
+    for name in LEGACY:
+        assert where.get(id(getattr(cls, name)), ("?",))[0] == "Legacy", (name, where.get(id(getattr(cls, name))))
+    for spot, names in COMPANION_NEEDS.items():
+        for name in names:
+            assert where.get(id(getattr(cls, name))) == spot, (name, where.get(id(getattr(cls, name))))
+    stray = [a for a, w in vars(cls).items()
+             if isinstance(w, Gtk.Widget) and where.get(id(w), ("",))[0] == "Legacy"
+             and a not in LEGACY and not a.endswith(("_status", "_test"))]
+    assert not stray, f"on Legacy but not listed: {stray}"
+    print("✓ Legacy is last; what the companion needs is outside it")
+
+
+def test_applying_an_existing_config_changes_nothing():
+    """Open the window on a config.toml of one's own, Apply: same [talk]/[companion]."""
+    import dataclasses
+    from loquivox import config as config_module
+    restore = _tmp_config()
+    try:
+        config_module.CONFIG_FILE.write_text("""
+[talk]
+engine = "realtime"
+realtime_model = "rt-x"
+realtime_voice = "cedar"
+live_provider = "google"
+gemini_model = "g-x"
+gemini_voice = "Puck"
+live_voice = "cedar"
+live_delegation = "client"
+live_backend_model = "b-x"
+live_web_search = "native"
+live_model = "l-x"
+realtime_transcribe = "whisper-1"
+instructions = "Tutoie-moi."
+depth = "deep"
+semantic_turns = false
+free_keyboard = true
+finish_on_phrase = false
+finish_by_model = false
+auto_paste = true
+speak_replies = false
+screenshot = true
+screenshot_region = "cursor"
+screenshot_cursor_px = 900
+screenshot_max_px = 1024
+screenshot_restore_clipboard = true
+vad_threshold = 0.04
+silence_ms = 900
+min_speech_ms = 300
+
+[companion]
+live_provider = ""
+""")
+        config_module.reload_config()
+        read = lambda: {f.name: getattr(config_module.CFG, f.name)
+                        for f in dataclasses.fields(config_module.CFG)
+                        if f.name.startswith(("TALK_", "COMPANION_"))}
+        before = read()
+        SettingsDialog._instance.destroy()
+        SettingsDialog.show()
+        SettingsDialog._apply_all(None)
+        after = read()
+        changed = {k: (before[k], after[k]) for k in before if before[k] != after[k]}
+        assert not changed, changed
+    finally:
+        restore()
+        SettingsDialog._instance.destroy()
+        SettingsDialog.show()
+    print("✓ an existing config.toml reads the same after Apply")
+
+
+def test_the_f4_f6_keys_come_last():
+    from loquivox.ui.hotkey_bar import HotkeyBar
+    from loquivox.i18n import _
+    from loquivox.config import HOTKEY_DESCRIPTIONS
+    rows = [desc for _keys, desc in HotkeyBar.rows()]
+    assert rows[-2:] == [_(HOTKEY_DESCRIPTIONS["ai"]), _(HOTKEY_DESCRIPTIONS["talk"])], rows
+    hot = [w.get_text() for w in _widgets(_tab("Hotkeys"))
+           if isinstance(w, Gtk.Label) and w.get_name() == "field-label"]
+    assert hot[-2:] == ["Conversation — chat", "Conversation — write"], hot
+    assert {"ai", "talk"} <= set(SettingsDialog._hotkey_entries)
+    print("✓ F4 and F6 close the hotkey list and the hotkey bar")
+
 
 #: (tab, sub-page) -> the widgets of its « Advanced » fold: what used to exist
 #: in config.toml only
 ADVANCED = {
-    ("Conversation", "Engine"): ("_adv_live_model", "_adv_realtime_transcribe"),
-    ("Conversation", "Flow"): ("_adv_vad_threshold", "_adv_vad_silence",
-                               "_adv_vad_min_speech"),
-    ("Companion", "Presence"): ("_adv_comp_idle", "_adv_comp_stop", "_adv_listen_model"),
+    ("Legacy", "Engine"): ("_adv_realtime_transcribe",),
+    ("Legacy", "Flow"): ("_adv_vad_min_speech",),
+    ("Companion", "Voice defaults"): ("_adv_live_model",),
+    ("Companion", "Presence"): ("_adv_vad_threshold", "_adv_vad_silence",
+                                "_adv_comp_idle", "_adv_comp_stop", "_adv_listen_model"),
     ("Sound", "Microphone & music"): ("_adv_duck_hold",),
     ("Tools", "Writing & screen"): ("_adv_look_tool",),
     ("Tools", "MCP servers"): ("_adv_agent_turns", "_adv_agent_sec"),
@@ -1464,7 +1574,10 @@ if __name__ == "__main__":
     test_a_preset_fills_the_widgets_and_apply_saves_them()
     test_models_are_set_in_the_role_table_and_nowhere_else()
     test_the_role_table_applies()
-    test_read_aloud_keeps_both_cases_on_the_sound_tab()
+    test_read_aloud_keeps_both_cases()
+    test_legacy_is_last_and_holds_only_f4_and_f6()
+    test_applying_an_existing_config_changes_nothing()
+    test_the_f4_f6_keys_come_last()
     test_f10_survives_an_apply_of_the_voice_page()
     test_a_custom_onnx_model_joins_the_wake_word_combo()
     test_apply_reports_an_invalid_onnx_even_without_a_running_companion()

@@ -10,19 +10,21 @@ on screen: no transcript in the chat, no final generation, nothing poured into
     wake word → bubble red + capture the active window (halo) → release the
     mic → Live session → silence → resume the mic, bubble back to standby
 
-Presence modes, ``STATE.presence_mode``, all listed in ``MODES``: ``off``
-(mic closed, no wake word, no wake by a notification), ``silent`` (the same,
-but messages are kept for a summary on return) and ``active`` (listening). The
-silence key, a click on the bubble, its menu, the tray and Settings all go
-through ``set_mode``.
+Presence modes, ``STATE.presence_mode``. Two states are offered (``MODES``):
+``silent`` (mic closed, no wake word, messages kept for a summary on return) and
+``active`` (listening: its wake word or its name). ``off`` is not a state one
+picks in passing but a switch in Settings → Companion. The silence key, a click
+on the bubble, its menu, the tray and Settings all go through ``set_mode``.
 """
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import threading
 import time
 import unicodedata
+from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
@@ -33,23 +35,39 @@ from loquivox.i18n import N_, _
 from loquivox.services import addressee, events, interrupt, media, memory, plugins, turn_detector
 from loquivox.state import STATE, SettingsManager
 
-#: the one table of presence modes: the bubble menu, F7 and the tray read it; a mode
-#: added here shows up in the menu (it must also say what it does in ``_set_mode``)
-MODES = (("off", N_("Switched off")), ("silent", N_("Silent")), ("active", N_("Listening")))
+#: the two states the bubble menu (and, as silence on/off, F7 and the tray) offers
+MODES = (("silent", N_("Silent")), ("active", N_("Listening")))
+#: every mode ``presence_mode`` may hold; "off" is set from Settings only
+PRESENCE_MODES = ("off", *(m for m, _label in MODES))
 
 
 #: the one table of shipped wake words: Settings and the bubble menu both read it
 WAKE_WORDS = ("hey_jarvis", "alexa", "hey_mycroft", "hey_rhasspy", "timer", "weather")
+#: the accents a model's file name loses (``scripts/wakeword``'s slug)
+_ACCENTS = {"vega": "Véga", "zephyr": "Zéphyr"}
+
+
+def local_wake_models() -> list:
+    """The models ``scripts/wakeword`` trained, where it writes them."""
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    return sorted(str(p) for p in (data / "loquivox" / "wake").glob("*.onnx"))
 
 
 def wake_choices(current: str) -> list:
-    """The shipped words, plus the current one when it is a custom model (.onnx path or other)."""
-    return [*WAKE_WORDS, current] if current not in WAKE_WORDS else list(WAKE_WORDS)
+    """The shipped words, our own models, and the current one if it is neither."""
+    words = [*WAKE_WORDS, *local_wake_models()]
+    return words if current in words else [*words, current]
 
 
 def wake_label(name: str) -> str:
-    """``hey_jarvis`` → ``Hey Jarvis``; a custom model shows its file name."""
-    return name.rsplit("/", 1)[-1].removesuffix(".onnx").replace("_", " ").title()
+    """``hey_jarvis`` → ``Hey Jarvis``; ``…/he_vega_voix.onnx`` → ``Hé Véga (my voice)``."""
+    stem = name.rsplit("/", 1)[-1].removesuffix(".onnx")
+    if not stem.startswith("he_"):
+        return stem.replace("_", " ").title()
+    mine = stem.endswith("_voix")
+    words = stem.removeprefix("he_").removesuffix("_voix").split("_")
+    label = "Hé " + " ".join(_ACCENTS.get(w, w.title()) for w in words)
+    return f"{label} ({_('my voice')})" if mine else label
 
 
 class _NoKeys:
@@ -312,17 +330,24 @@ class Companion:
     def _keeps_all() -> bool:
         return config_module.CFG.COMPANION_NAME_ANYWHERE or STATE.active_listening
 
+    _judge_model = ""   # what the running judge was started with
+
     def set_listening(self, on: bool) -> None:
-        """Active listening, on or off: never persisted, so off again after a restart."""
+        """The experimental guess (``[companion] active_listening``), on or off. It never
+        ends a silence: only the two states do. Called again while on, a judge model
+        named since (another writer of the same Apply) restarts the judge."""
+        model = config_module.CFG.COMPANION_LISTEN_MODEL
         if on == STATE.active_listening:
+            if on and model != self._judge_model:
+                self._judge_model = model
+                addressee.start(model)
             return
         STATE.active_listening = on
         print(f"👂 Listening: {'on' if on else 'off'}")
         if on:
             turn_detector.prewarm_async()   # no session may have loaded it yet
-            addressee.start(config_module.CFG.COMPANION_LISTEN_MODEL)
-            if STATE.presence_mode != "active":
-                self.set_mode("active")     # asked for by hand: silence is over
+            self._judge_model = model
+            addressee.start(model)
         else:
             addressee.stop()
             self.presence.drop_utterance("écoute coupée")
@@ -341,13 +366,15 @@ class Companion:
     def start_modes(self) -> None:
         """Restore the mode the user left (F7 / click), written by ``set_mode``."""
         saved = SettingsManager.load().get("presence_mode")
-        if saved in dict(MODES):
+        if saved in PRESENCE_MODES:
             STATE.presence_mode = saved
             from loquivox.ui.tray import TrayManager  # lazy: GTK
             TrayManager.refresh_icon()  # the tray may already be up
 
     def start(self) -> None:
         self.start_modes()
+        if config_module.CFG.COMPANION_ACTIVE_LISTENING:
+            self.set_listening(True)
         if config_module.CFG.COMPANION_NAME_ANYWHERE:
             turn_detector.prewarm_async()   # no session has loaded it yet
         if self.presence_on():
@@ -417,8 +444,8 @@ class Companion:
     def _set_mode_locked(self, mode: str, persist: bool) -> None:
         if persist:
             self._away.clear()
-        if mode not in dict(MODES) or mode == STATE.presence_mode:
-            if persist and mode in dict(MODES):
+        if mode not in PRESENCE_MODES or mode == STATE.presence_mode:
+            if persist and mode in PRESENCE_MODES:
                 SettingsManager.update("presence_mode", mode)
             return
         STATE.presence_mode = mode
@@ -444,11 +471,12 @@ class Companion:
         self.set_mode("silent" if STATE.presence_mode == "active" else "active")
 
     def click(self) -> None:
-        """One click: to the configured mode, and back if already there."""
+        """One click. In a conversation it ends it; else, as configured: open one
+        (``talk``, silence included), or to that mode and back if already there."""
         target = config_module.CFG.COMPANION_CLICK_MODE
         interrupt.stop("click")     # a click halts whatever is being done, then does its own job
-        if STATE.companion_session:
-            STATE.talk_click.put("finish")
+        if STATE.companion_session or target == "talk":
+            self.wake_key()
         else:
             self.set_mode("active" if STATE.presence_mode == target else target)
 
@@ -539,6 +567,8 @@ class Companion:
                 or STATE.companion_session):
             if cause in ("name", "addressed", "follow_up"):   # a sentence is lost with it
                 _abandon(self._why_deaf() or "compagnon en silence")
+            if cause == "key":     # asked by hand (click, menu, F8): say why nothing opens
+                self._say_refused()
             return
         from loquivox.services.talk import TalkSession
         STATE.talk_active = STATE.companion_session = True
@@ -584,6 +614,42 @@ class Companion:
                                              self._follow_up)
             self.ensure_mic()
             self._set_state(self._standby())
+
+    def _say_refused(self) -> None:
+        if "lock" in self._away:
+            why = _("the screen is locked")
+        elif self._away:
+            why = _("the computer is idle")
+        elif STATE.recording:
+            why = _("a dictation is in progress")
+        elif STATE.talk_active or STATE.companion_session:
+            why = _("a conversation is already in progress")
+        else:
+            return
+        self.bubble.say(_("Cannot open the conversation: {why}.").format(why=why))
+
+    def suspended(self) -> str:
+        """Why it is not listening although it should (for the bubble menu), "" if it is.
+        Silence is a state of its own, shown as such."""
+        if STATE.presence_mode == "off":
+            return _("Switched off: turn it back on in Settings → Companion")
+        if not self.presence_on() or STATE.companion_session:
+            return ""
+        if STATE.recording:
+            why = _("a dictation is in progress")
+        elif STATE.talk_active:
+            why = _("a conversation is already in progress")
+        elif self._mic_alerted:
+            why = _("the microphone could not be opened")
+        elif self.presence.wake_error:
+            return _("Wake word off: {why}").format(why=self.presence.wake_error)
+        else:
+            holder = self._mic_busy() if self._keeps_all() else ""
+            if not holder:
+                return ""
+            # the instant wake word still works: only the sentences are ignored
+            return _("Name not listened for: microphone used by {app}").format(app=holder)
+        return _("Listening suspended: {why}").format(why=why)
 
     def _follow_up(self, blocks: list) -> None:
         """An utterance heard just after a session: for us? The journal says why, never what."""
@@ -756,20 +822,25 @@ def choose_wake_word(name: str) -> None:
 
 def bubble_menu() -> list:
     """Entries the bubble's right-click menu shows above the presence modes:
-    ``("item", label, cb)`` or ``("sub", label, [(label, active, cb)], hint)``."""
+    ``("item", label, cb)``, ``("sub", label, [(label, active, cb)], hint)`` or
+    ``("note", text)``, a line that says something."""
     talk = _("End the conversation") if STATE.companion_session else _("Talk now")
     current = config_module.CFG.COMPANION_WAKE_WORD
 
     def pick(name):
         threading.Thread(target=lambda: _safe_choose(name), daemon=True).start()
 
-    listen = _("Stop active listening") if STATE.active_listening else _("Start active listening")
+    hint = _("Say “{word}”").format(word=wake_label(current))
+    if config_module.CFG.COMPANION_NAME_ANYWHERE:
+        hint = _("Say “{word}”, or its name: {names}").format(
+            word=wake_label(current), names=", ".join(config_module.CFG.COMPANION_NAMES))
+    why = _companion.suspended() if _companion is not None else ""
 
     return [("item", talk, wake_key),
-            ("item", listen, toggle_listening),
+            *([("note", why)] if why else []),
             ("sub", _("Wake word"),
              [(wake_label(w), w == current, lambda w=w: pick(w)) for w in wake_choices(current)],
-             _("Say “{word}”").format(word=wake_label(current)))]
+             hint)]
 
 
 def _safe_choose(name: str) -> None:
@@ -798,9 +869,19 @@ def available() -> bool:
     return _companion is not None
 
 
-def toggle_listening() -> None:
+def set_listening(on: bool) -> None:
+    """Settings ticked or unticked the experimental guess."""
+    if _companion is not None and (on or STATE.active_listening):   # off and staying off
+        _companion.set_listening(on)
+
+
+def set_on(on: bool) -> None:
+    """Settings' switch: off, or back to listening."""
+    mode = "active" if on else "off"
     if _companion is not None:
-        _companion.set_listening(not STATE.active_listening)
+        _companion.set_mode(mode)
+    else:
+        SettingsManager.update("presence_mode", mode)
 
 
 def toggle_silence() -> None:

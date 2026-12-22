@@ -190,11 +190,10 @@ class SettingsDialog:
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
 
         # Group the (now numerous) settings into tabs instead of one long scroll.
-        # One tab per use, in the order you meet them: Dictation (F3), the
-        # Conversation (F4/F6) and the Companion, then the Tools they can
-        # reach, then who does the work and with which keys (Models & keys),
-        # then how it looks (Appearance) and how it is driven (Hotkeys), and
-        # where to look when something breaks (Support).
+        # The two uses first, Dictation (F3) and the Companion, then what they
+        # share: Sound, Tools, who does the work and with which keys (Models &
+        # keys), how it looks (Appearance) and is driven (Hotkeys), Support.
+        # Legacy (F4/F6, the in-between modes) is last.
         notebook = Gtk.Notebook()
         notebook.set_scrollable(True)
         for m in ("top", "start", "end"):
@@ -470,11 +469,9 @@ class SettingsDialog:
     _TABS = (
         (N_("Dictation"), "dictation",
          (("transcription", N_("Transcription")), ("refinement", N_("Refinement")))),
-        (N_("Conversation"), "conversation",
-         (("engine", N_("Engine")), ("flow", N_("Flow")), ("screen", N_("Screen")))),
         (N_("Companion"), "companion",
          (("general", N_("General")), ("voice", N_("Voice & thinking")),
-          ("presence", N_("Presence")), ("notifications", N_("Notifications")),
+          ("defaults", N_("Voice defaults")), ("presence", N_("Presence")), ("notifications", N_("Notifications")),
           ("memory", N_("Memory")))),
         (N_("Sound"), "sound",
          (("mic", N_("Microphone & music")), ("echo", N_("Echo guard")),
@@ -488,6 +485,7 @@ class SettingsDialog:
         (N_("Appearance"), "appearance", None),
         (N_("Hotkeys"), "hotkeys", None),
         (N_("Support"), "support", None),
+        (N_("Legacy"), "legacy", (("engine", N_("Engine")), ("flow", N_("Flow")))),
     )
 
     #: "tab/sub" -> (page box, its label size group), filled by ``_build_tabs``
@@ -514,18 +512,18 @@ class SettingsDialog:
         cls._build_recording_section(box, lab)
         cls._build_postprocess_section(at("dictation/refinement")[0])
 
-        flow, flow_lab = at("conversation/flow")
-        screen, screen_lab = at("conversation/screen")
-        cls._build_engine_section(*at("conversation/engine"))
-        cls._build_echo_section(*at("sound/echo"))   # before the talk page, which greys by it
-        cls._build_talk_section(flow, flow_lab, screen, screen_lab)
+        cls._build_engine_section(*at("legacy/engine"))
+        cls._build_echo_section(*at("sound/echo"))
+        cls._build_live_defaults(*at("companion/defaults"))
+        cls._build_screen_section(*at("tools/writing"))
+        cls._build_talk_section(*at("legacy/flow"))
 
         cls._build_companion_section(at("companion/general"), at("companion/voice"),
                                      at("companion/presence"))
         cls._build_mic_section(*at("sound/mic"))
         cls._build_music_section(*at("sound/mic"))
         cls._build_voice_section(*at("sound/voice"))
-        # Both read-aloud boxes exist now: the engine greys the cascade-only one.
+        # The cascade-only box exists now: the engine greys it.
         cls._on_talk_engine_changed(cls._engine_combo)
         # Presets first: they reach into the other tabs' slots, the shortcut lives here.
         cls._build_presets(at("models/presets")[0])
@@ -589,18 +587,25 @@ class SettingsDialog:
             e.set_tooltip_text(hint)
             return e
 
-        page, labels = at("conversation/engine")
+        page, labels = at("companion/defaults")
         body = cls._fold(page)
         cls._adv_live_model = entry(cfg.TALK_LIVE_MODEL, _("The Live engine's voice model"))
         cls._field(body, _("Live model"), cls._adv_live_model, labels)
+
+        page, labels = at("legacy/engine")
+        body = cls._fold(page)
         cls._adv_realtime_transcribe = entry(
             cfg.TALK_REALTIME_TRANSCRIBE,
             _("Transcribes your side of a Realtime conversation"))
         cls._field(body, _("Realtime transcription"), cls._adv_realtime_transcribe, labels)
-        cls._advanced_status = Gtk.Label()
-        cls._actions(page, cls._on_apply_advanced, cls._advanced_status)
 
-        page, labels = at("conversation/flow")
+        page, labels = at("legacy/flow")
+        body = cls._fold(page)
+        cls._adv_vad_min_speech = cls._spin(cfg.TALK_VAD_MIN_SPEECH_MS, 100, 2000, 50)
+        cls._adv_vad_min_speech.set_tooltip_text(_("Shorter sounds are ignored"))
+        cls._field(body, _("Shortest speech (ms)"), cls._adv_vad_min_speech, labels)
+
+        page, labels = at("companion/presence")
         body = cls._fold(page)
         cls._adv_vad_threshold = cls._spin(cfg.TALK_VAD_THRESHOLD, 0.005, 0.2, 0.005, 3)
         cls._adv_vad_threshold.set_tooltip_text(
@@ -609,20 +614,14 @@ class SettingsDialog:
         cls._adv_vad_silence = cls._spin(cfg.TALK_VAD_SILENCE_MS, 200, 3000, 50)
         cls._adv_vad_silence.set_tooltip_text(_("A pause this long ends your turn"))
         cls._field(body, _("Pause that ends a turn (ms)"), cls._adv_vad_silence, labels)
-        cls._adv_vad_min_speech = cls._spin(cfg.TALK_VAD_MIN_SPEECH_MS, 100, 2000, 50)
-        cls._adv_vad_min_speech.set_tooltip_text(_("Shorter sounds are ignored"))
-        cls._field(body, _("Shortest speech (ms)"), cls._adv_vad_min_speech, labels)
-
-        page, labels = at("companion/presence")
-        body = cls._fold(page)
         cls._adv_comp_idle = cls._spin(cfg.COMPANION_IDLE_TIMEOUT, 3, 300, 1, 1)
         cls._adv_comp_idle.set_tooltip_text(
             _("Seconds of silence, both ways, that end a conversation"))
         cls._field(body, _("Conversation ends after (s)"), cls._adv_comp_idle, labels)
         cls._adv_listen_model = entry(cfg.COMPANION_LISTEN_MODEL, _(
-            "A small GGUF model run by llama-server, on this machine, that judges in active "
-            "listening whether a sentence is for the companion. Empty = wording rules. "
-            "Used from the next time the mode is switched on."))
+            "A small GGUF model run by llama-server, on this machine, that judges whether a "
+            "sentence without its name is for the companion (experimental option). Empty = "
+            "wording rules."))
         cls._field(body, _("Listening judge model"), cls._adv_listen_model, labels)
         cls._adv_comp_stop = entry(
             ", ".join(cfg.COMPANION_STOP_PHRASES),
@@ -654,6 +653,10 @@ class SettingsDialog:
         cls._adv_agent_sec.set_tooltip_text(_("Time limit for one answer, tools included"))
         cls._field(body, _("Agent time limit (s)"), cls._adv_agent_sec, labels)
 
+        cls._advanced_status = Gtk.Label()
+        cls._actions(at("companion/presence")[0], cls._on_apply_advanced,
+                     cls._advanced_status)
+
     @classmethod
     def _on_apply_advanced(cls, _btn) -> None:
         from loquivox.config_io import ConfigWriteError, update_section
@@ -680,6 +683,8 @@ class SettingsDialog:
             cls._advanced_status.set_markup(f"<small>❌ {e}</small>")
             return
         config_module.reload_config()
+        from loquivox.handlers import companion   # the judge model may be new
+        companion.set_listening(config_module.CFG.COMPANION_ACTIVE_LISTENING)
         cls._advanced_status.set_markup(
             _("<small>✓ Advanced settings saved — used from the next session.</small>"))
 
@@ -687,7 +692,8 @@ class SettingsDialog:
     # Companion tab: the always-present bubble
     # -----------------------------------------------------------------
     _CLICK_MODES = (("silent", N_("Silence the companion")),
-                    ("active", N_("Wake the companion")))
+                    ("active", N_("Wake the companion")),
+                    ("talk", N_("Talk to the companion")))
 
     @classmethod
     def _build_companion_section(cls, general, voice, presence) -> None:
@@ -699,10 +705,18 @@ class SettingsDialog:
             _("A small bubble that listens for its wake word on this machine and "
             "opens the cloud conversation only when spoken to."))
 
+        cls._comp_on = Gtk.CheckButton(label=_("Companion switched on"))
+        cls._comp_on_was = STATE.presence_mode != "off"
+        cls._comp_on.set_active(cls._comp_on_was)
+        cls._comp_on.set_tooltip_text(
+            _("Unchecked: microphone closed, no wake word, no notification. To keep quiet "
+              "for a while, use silence instead (click or F7)."))
+        cls._field(body, _("On"), cls._comp_on, labels)
+
         cls._comp_wake = Gtk.ComboBoxText()
-        from loquivox.handlers.companion import wake_choices
+        from loquivox.handlers.companion import wake_choices, wake_label
         for w in wake_choices(cfg.COMPANION_WAKE_WORD):
-            cls._comp_wake.append(w, w)
+            cls._comp_wake.append(w, wake_label(w))
         cls._comp_wake.set_active_id(cfg.COMPANION_WAKE_WORD)
         cls._comp_install = Gtk.Button(label=_("Install openwakeword"))
         cls._comp_install.connect("clicked", cls._on_install_wake)
@@ -734,6 +748,7 @@ class SettingsDialog:
         for cid, label in cls._CLICK_MODES:
             cls._comp_click.append(cid, _(label))
         cls._comp_click.set_active_id(cfg.COMPANION_CLICK_MODE)
+        cls._comp_click.set_tooltip_text(_("During a conversation, a click always ends it."))
         cls._field(body, _("Click on the bubble"), cls._comp_click, labels)
 
         cls._comp_resume = Gtk.SpinButton.new_with_range(0, 120, 1)
@@ -751,8 +766,8 @@ class SettingsDialog:
         cls._build_companion_voice(*voice)
         cls._build_companion_presence(*presence)
 
-    #: first entry of the companion's combos: its own value is unset
-    _LIKE_TALK = N_("Like the conversation")
+    #: first entry of the companion's combos: its own value is unset (the [talk] one applies)
+    _LIKE_TALK = N_("Same as the default")
     _DELEGATION_LABELS = {
         "auto": N_("Auto — follow the chat provider"),
         "client": N_("Your backend — the chat model, with plugins"),
@@ -774,7 +789,7 @@ class SettingsDialog:
         body = cls._group(
             vbox, _("How the companion talks and thinks"),
             _("The companion always talks through the Live engine. Each setting "
-            "below follows the Conversation tab until you give it a value of "
+            "below follows <b>Voice defaults</b> until you give it a value of "
             "its own."))
 
         def combo(options, current, labelled):
@@ -844,11 +859,11 @@ class SettingsDialog:
         cls._comp_instructions.get_buffer().set_text(cfg.COMPANION_INSTRUCTIONS)
         scroll.add(cls._comp_instructions)
         cls._field(body, _("Companion instructions"), scroll, labels)
-        cls._note(body, _("Empty = the instructions of the Conversation tab. "
+        cls._note(body, _("Empty = the instructions of <b>Voice defaults</b>. "
                         "Given here, they replace those for the companion."))
         cls._note(body, _("On waking, the companion captures the focused window "
                         "and has it described — as the screen framing set in "
-                        "<b>Conversation › Screen</b> says."))
+                        "<b>Tools › Writing &amp; screen</b> says."))
 
     @classmethod
     def _update_companion_live(cls) -> None:
@@ -894,6 +909,7 @@ class SettingsDialog:
             _("Seconds without a word heard before a notification may open a "
               "conversation by itself"))
         cls._field(body, _("Delay before announcing (s)"), cls._comp_source_silence, labels)
+        cls._build_semantic_check(body)
         cls._comp_follow = Gtk.SpinButton.new_with_range(0, 60, 1)
         cls._comp_follow.set_value(cfg.COMPANION_FOLLOW_UP_SEC)
         cls._comp_follow.set_tooltip_text(
@@ -909,6 +925,15 @@ class SettingsDialog:
               "model, which says whether it is for the companion. Off: nothing is sent "
               "and the follow-up window never reopens a conversation."))
         cls._field(body, _("Follow-up judge"), cls._comp_follow_judge, labels)
+
+        cls._comp_guess = Gtk.CheckButton(
+            label=_("Guess when I am talking to it without saying its name"))
+        cls._comp_guess.set_active(bool(cfg.COMPANION_ACTIVE_LISTENING))
+        cls._field(body, _("Experimental"), cls._comp_guess, labels)
+        cls._note(body, _("It gets this wrong often: in tests about 1 sentence in 10 not meant "
+                          "for it woke it, and 1 request in 3 or more was missed. A judge on "
+                          "this computer decides; nothing is sent before it says yes. A red dot "
+                          "shows on the bubble while it is on."))
 
         cls._note(body, _("The silence key is set in the <b>Hotkeys</b> tab "
                         "(<i>Companion</i>, F7 by default); it applies right away."))
@@ -1077,7 +1102,8 @@ class SettingsDialog:
     def _set_custom_wake(cls, path: str) -> None:
         """Put a .onnx path in the wake-word combo; Apply writes it and loads it."""
         if path not in [row[1] for row in cls._comp_wake.get_model()]:
-            cls._comp_wake.append(path, path)
+            from loquivox.handlers.companion import wake_label
+            cls._comp_wake.append(path, wake_label(path))
         cls._comp_wake.set_active_id(path)
 
     @classmethod
@@ -1118,6 +1144,7 @@ class SettingsDialog:
                 "name_anywhere": cls._comp_name.get_active(),
                 "names": [n.strip() for n in cls._comp_names.get_text().split(",") if n.strip()],
                 "click_mode": cls._comp_click.get_active_id(),
+                "active_listening": cls._comp_guess.get_active(),
                 "silence_on_lock": cls._comp_lock.get_active(),
                 "silence_idle_min": int(cls._comp_idle.get_value()),
                 "source_silence": cls._comp_source_silence.get_value(),
@@ -1133,11 +1160,18 @@ class SettingsDialog:
                 "live_web_search": cls._comp_web.get_active_id() or "",
                 "instructions": instructions,
             })
+            update_section("talk",
+                           {"semantic_turns": bool(cls._talk_semantic_check.get_active())})
         except ConfigWriteError as e:
             cls._comp_status.set_markup(f"<small>❌ {e}</small>")
             return
         config_module.reload_config()
         from loquivox.handlers import companion
+        on = cls._comp_on.get_active()
+        if on != cls._comp_on_was:   # touched here: else F7 or the lock keeps its say
+            cls._comp_on_was = on
+            companion.set_on(on)
+        companion.set_listening(config_module.CFG.COMPANION_ACTIVE_LISTENING)
         if config_module.CFG.COMPANION_NAME_ANYWHERE:   # its end-of-sentence model
             from loquivox.services import turn_detector
             turn_detector.prewarm_async()
@@ -1403,6 +1437,26 @@ class SettingsDialog:
         cls._realtime_test.connect("clicked", cls._on_test_realtime_voice)
         cls._field(body, _("Realtime voice"), cls._realtime_voice, labels, extra=cls._realtime_test)
 
+        # Each engine's own fields only mean anything when it is the one
+        # running. The Live ones are shared defaults, on Companion › Voice defaults.
+        cls._engine_combo.connect("changed", cls._on_talk_engine_changed)
+        cls._on_talk_engine_changed(cls._engine_combo)
+
+        cls._engine_status = Gtk.Label()
+        cls._actions(body, cls._on_apply_engine, cls._engine_status)
+
+    @classmethod
+    def _build_live_defaults(cls, vbox: Gtk.Box, labels: Gtk.SizeGroup) -> None:
+        """
+        ``[talk]``'s Live voice and instructions: what the companion inherits
+        when its own field is left unset, and what F4/F6 use. Never greyed by
+        F4/F6's engine — the companion reads them whatever it is.
+        """
+        body = cls._group(
+            vbox, _("Voice and thinking defaults"),
+            _("The companion uses these wherever its own setting says “Same as "
+              "the default”. The older F4 and F6 conversations use them too."))
+
         # Who holds a Live conversation: the same engine, two servers.
         cls._live_provider = Gtk.ComboBoxText()
         for pid in config_module.CFG.TALK_LIVE_PROVIDERS:
@@ -1484,59 +1538,45 @@ class SettingsDialog:
             "search ignores your search provider and model."))
         cls._field(body, _("Web search"), cls._live_web_search, labels)
 
-        # Each engine's own fields only mean anything when it is the one
-        # running — greying them out is the shortest answer to "why are there
-        # three voices here". The cascade's "end turns on meaning" box is on
-        # this tab too, so it follows the same combo (see _build_talk_section).
-        cls._engine_combo.connect("changed", cls._on_talk_engine_changed)
-        cls._live_delegation.connect("changed", cls._on_talk_engine_changed)
-        cls._live_provider.connect("changed", cls._on_talk_engine_changed)
-        cls._on_talk_engine_changed(cls._engine_combo)
+        live_status = Gtk.Label()
+        cls._live_status = live_status
+        cls._actions(body, cls._on_apply_live_defaults, live_status)
 
-        engine_status = Gtk.Label()
-        cls._actions(body, cls._on_apply_engine, engine_status)
-        # The engine's own feedback used to land in the preset card's status
-        # line, two groups above the setting that caused it.
-        cls._engine_status = engine_status
+        body = cls._group(
+            vbox, _("Instructions"),
+            _("Standing instructions for the conversation: language, persona, "
+            "tone, the kind of work you usually discuss. Added to the built-in "
+            "prompt rather than replacing it, and read by both engines. Leave "
+            "empty for the default."))
+        instr_scroll = Gtk.ScrolledWindow()
+        instr_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        instr_scroll.set_size_request(-1, 120)
+        instr_scroll.set_shadow_type(Gtk.ShadowType.IN)
+        cls._talk_instructions = Gtk.TextView()
+        cls._talk_instructions.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        cls._talk_instructions.set_left_margin(6)
+        cls._talk_instructions.set_right_margin(6)
+        cls._talk_instructions.get_buffer().set_text(
+            config_module.CFG.TALK_INSTRUCTIONS)
+        cls._talk_instructions.set_tooltip_text(
+            _("Example:\nYou always answer in French, simply and without "
+            "formality. The context is technical: be precise, and ask for a "
+            "clarification rather than guess. The only English words are "
+            "technical terms.")
+        )
+        instr_scroll.add(cls._talk_instructions)
+        body.pack_start(instr_scroll, False, False, 0)
 
     @classmethod
     def _on_talk_engine_changed(cls, _combo: Gtk.ComboBoxText) -> None:
-        """
-        Show each engine only the fields it reads.
-
-        Driven by the engine combo *and* the delegation one, because the
-        backend model is a field of a field: it only means anything when Live
-        is running and its thinking goes to OpenAI.
-        """
-        # Lazy, like every service import in this file: live_talk pulls numpy
-        # and the sound card, and the dialog opens on machines where talk mode
-        # never runs.
-        from loquivox.services.live_talk import resolve_delegation
-
+        """Show each F4/F6 engine only the fields it reads."""
         engine = (cls._engine_combo.get_active_id() or "cascade"
                   if cls._engine_combo is not None else "cascade")
-        # The companion has its own Live fields (Companion tab): these are F4/F6's.
-        live = engine == "live"
-        google = (cls._live_provider is not None
-                  and cls._live_provider.get_active_id() == "google")
-        openai_live = live and not google
-        to_openai = (openai_live and cls._live_delegation is not None
-                     and resolve_delegation(cls._live_delegation.get_active_id())
-                     == "responses")
         for widget, on in (
-                (cls._talk_semantic_check, engine == "cascade"),
                 (cls._talk_speak_check, engine == "cascade"),
                 (cls._realtime_model, engine == "realtime"),
                 (cls._realtime_voice, engine == "realtime"),
                 (cls._realtime_test, engine == "realtime"),
-                (cls._live_provider, live),
-                (cls._gemini_model, live and google),
-                (cls._gemini_voice, live and google),
-                (cls._live_voice, openai_live),
-                (cls._live_test, openai_live),
-                (cls._live_delegation, openai_live),
-                (cls._live_backend, live and to_openai),
-                (cls._live_web_search, live and to_openai),
         ):
             if widget is not None:
                 widget.set_sensitive(on)
@@ -1582,13 +1622,13 @@ class SettingsDialog:
     @classmethod
     def _on_test_live_voice(cls, btn: Gtk.Button) -> None:
         """Hear the Live voice itself: gpt-live says a line, the recording is cached."""
-        cls._play_voice_sample(btn, cls._live_voice.get_active_id() or "", cls._engine_status)
+        cls._play_voice_sample(btn, cls._live_voice.get_active_id() or "", cls._live_status)
 
     @classmethod
     def _on_test_gemini_voice(cls, btn: Gtk.Button) -> None:
         model = cls._gemini_model.get_text().strip() or config_module.CFG.TALK_GEMINI_MODEL
         voice = cls._gemini_voice.get_active_id() or "Kore"
-        cls._play_voice_sample(btn, voice, cls._engine_status, model=model)
+        cls._play_voice_sample(btn, voice, cls._live_status, model=model)
 
     @classmethod
     def _on_test_comp_voice(cls, btn: Gtk.Button) -> None:
@@ -1646,13 +1686,6 @@ class SettingsDialog:
                 "engine": engine,
                 "realtime_model": cls._realtime_model.get_text().strip(),
                 "realtime_voice": cls._realtime_voice.get_active_id() or "marin",
-                "live_voice": cls._live_voice.get_active_id() or "marin",
-                "live_provider": cls._live_provider.get_active_id() or "openai",
-                "gemini_model": cls._gemini_model.get_text().strip(),
-                "gemini_voice": cls._gemini_voice.get_active_id() or "Kore",
-                "live_delegation": cls._live_delegation.get_active_id() or "auto",
-                "live_backend_model": cls._live_backend.get_text().strip(),
-                "live_web_search": cls._live_web_search.get_active_id() or "plugin",
             })
         except ConfigWriteError as e:
             cls._engine_status.set_markup(f"<small>❌ {e}</small>")
@@ -1662,6 +1695,32 @@ class SettingsDialog:
         cls._engine_status.set_markup(
             _("<small>✓ {engine} — takes effect on the next talk "
                "session.</small>").format(engine=engine))
+
+    @classmethod
+    def _on_apply_live_defaults(cls, _btn) -> None:
+        """Write the [talk] Live voice settings and instructions."""
+        from loquivox.config_io import ConfigWriteError, update_section
+
+        buffer = cls._talk_instructions.get_buffer()
+        instructions = buffer.get_text(buffer.get_start_iter(),
+                                       buffer.get_end_iter(), False).strip()
+        try:
+            update_section("talk", {
+                "live_voice": cls._live_voice.get_active_id() or "marin",
+                "live_provider": cls._live_provider.get_active_id() or "openai",
+                "gemini_model": cls._gemini_model.get_text().strip(),
+                "gemini_voice": cls._gemini_voice.get_active_id() or "Kore",
+                "live_delegation": cls._live_delegation.get_active_id() or "auto",
+                "live_backend_model": cls._live_backend.get_text().strip(),
+                "live_web_search": cls._live_web_search.get_active_id() or "plugin",
+                "instructions": instructions,
+            })
+        except ConfigWriteError as e:
+            cls._live_status.set_markup(f"<small>❌ {e}</small>")
+            return
+        config_module.reload_config()
+        cls._live_status.set_markup(
+            _("<small>✓ Saved — used from the next session.</small>"))
 
     # -----------------------------------------------------------------
     # Voice (TTS): which engine speaks, and with which voice
@@ -1673,23 +1732,13 @@ class SettingsDialog:
             vbox, _("Spoken voice"),
             _("A separate engine that speaks written text, so it works "
               "everywhere and can be local. It is not the Realtime or Live "
-              "voice (Conversation tab): those are the model speaking for "
-              "itself."))
+              "voice: those are the model speaking for itself."))
 
         cls._tts_enabled_check = Gtk.CheckButton(label=_("Read chat answers aloud"))
         cls._tts_enabled_check.set_active(bool(STATE.tts_enabled))
         cls._tts_enabled_check.set_tooltip_text(
-            _("The same switch as {key}. It also makes conversations speak "
-              "their replies when the box below is not ticked.").format(key=key))
+            _("The same switch as {key}.").format(key=key))
         cls._field(body, _("Chat answers"), cls._tts_enabled_check, labels)
-
-        cls._talk_speak_check = Gtk.CheckButton(
-            label=_("Read conversation replies aloud, even with the switch above off"))
-        cls._talk_speak_check.set_active(bool(config_module.CFG.TALK_SPEAK_REPLIES))
-        cls._talk_speak_check.set_tooltip_text(
-            _("Cascade engine only: Realtime and Live speak with their own voice. "
-              "Unticked, a conversation speaks only while the switch above is on."))
-        cls._field(body, _("Conversations"), cls._talk_speak_check, labels)
 
         cls._tts_engine_combo = Gtk.ComboBoxText()
         for model in config_module.CFG.TTS_ENGINES:
@@ -1717,15 +1766,7 @@ class SettingsDialog:
 
     @classmethod
     def _on_apply_voice(cls, _btn) -> None:
-        """Save the voice (settings.json) and the conversation switch ([talk])."""
-        from loquivox.config_io import ConfigWriteError, update_section
-
-        try:
-            update_section("talk", {"speak_replies": bool(cls._talk_speak_check.get_active())})
-        except ConfigWriteError as e:
-            cls._voice_status.set_markup(f"<small>❌ {e}</small>")
-            return
-        config_module.reload_config()
+        """Save the voice (settings.json)."""
         enabled = cls._tts_enabled_check.get_active()
         refresh = enabled != STATE.tts_enabled
         STATE.tts_enabled = enabled
@@ -2825,7 +2866,7 @@ class SettingsDialog:
         config_module.reload_config()   # talk mode reads CFG live
         cls._echo_status.set_markup(_("<small>✓ Saved — applies from the next reply.</small>"))
 
-    _SEMANTIC_LABEL_BASE = N_("End my turns on meaning, not on silence (cascade)")
+    _SEMANTIC_LABEL_BASE = N_("End my turns on meaning, not on silence")
 
     @classmethod
     def _semantic_needs_onnx(cls) -> bool:
@@ -2846,17 +2887,14 @@ class SettingsDialog:
         return True
 
     @classmethod
-    def _build_talk_section(cls, vbox: Gtk.Box, labels: Gtk.SizeGroup,
-                            screen: Gtk.Box, screen_labels: Gtk.SizeGroup) -> None:
-        """Conversation knobs: who may end the briefing, how it converses, what it sees."""
+    def _build_talk_section(cls, vbox: Gtk.Box, labels: Gtk.SizeGroup) -> None:
+        """F4/F6 only: how they converse and who may end the briefing."""
         ai_key = config_module.CFG.HOTKEY_DEFS['ai'][0]
         talk_key = config_module.CFG.HOTKEY_DEFS['talk'][0]
         body = cls._group(
             vbox, _("Conversation"),
             _('How {ai_key} and {talk_key} conversations behave. "How far it '
-                       'digs" only applies to {talk_key}; "End my turns on meaning" '
-                       "only to the cascade engine. Reading replies aloud is set in "
-                       "Sound.").format(ai_key=ai_key, talk_key=talk_key))
+              'digs" only applies to {talk_key}.').format(ai_key=ai_key, talk_key=talk_key))
 
         cls._talk_depth = Gtk.ComboBoxText()
         for depth_id, label in cls._TALK_DEPTHS:
@@ -2870,24 +2908,6 @@ class SettingsDialog:
                        "engine.").format(talk_key=talk_key, ai_key=ai_key))
         cls._field(body, _("How far it digs ({talk_key})").format(talk_key=talk_key),
                    cls._talk_depth, labels)
-
-        cls._talk_semantic_check = Gtk.CheckButton(
-            label=_(cls._SEMANTIC_LABEL_BASE) + (
-                _(" (offers to install onnxruntime)") if cls._semantic_needs_onnx() else ""))
-        # Its label gets "(offers to install onnxruntime)" / "— installing…"
-        # appended: let it wrap rather than set the window's width.
-        _lbl = cls._talk_semantic_check.get_child()
-        _lbl.set_line_wrap(True)
-        _lbl.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        _lbl.set_max_width_chars(52)
-        cls._talk_semantic_check.set_active(bool(config_module.CFG.TALK_SEMANTIC_TURNS))
-        cls._talk_semantic_check.connect("toggled", cls._on_talk_semantic_toggled)
-        cls._talk_semantic_check.set_tooltip_text(
-            _("Cascade engine, {ai_key} and {talk_key}. The Realtime and Live "
-                       "engines close your turns on their own server, so this does "
-                       "nothing there. If onnxruntime is missing, ticking asks before "
-                       "installing it.").format(ai_key=ai_key, talk_key=talk_key))
-        body.pack_start(cls._talk_semantic_check, False, False, 0)
 
         cls._talk_free_kbd_check = Gtk.CheckButton(
             label=_("Keep typing in other apps while the conversation runs"))
@@ -2909,6 +2929,24 @@ class SettingsDialog:
         body.pack_start(cls._talk_free_kbd_check, False, False, 0)
 
         cls._note(body, _("Anti-echo and cutting in are set in <b>Sound › Echo guard</b>."))
+
+        cls._talk_speak_check = Gtk.CheckButton(
+            label=_("Read replies aloud, even with chat read-aloud off"))
+        cls._talk_speak_check.set_active(bool(config_module.CFG.TALK_SPEAK_REPLIES))
+        cls._talk_speak_check.set_tooltip_text(
+            _("Cascade engine only: Realtime and Live speak with their own voice. "
+              "Unticked, a conversation speaks only while “Read chat answers aloud” (Sound) is on."))
+        body.pack_start(cls._talk_speak_check, False, False, 0)
+
+        cls._talk_shot_check = Gtk.CheckButton(
+            label=_("Let the assistant see what you are working in ({talk_key})").format(
+                talk_key=talk_key))
+        cls._talk_shot_check.set_active(bool(config_module.CFG.TALK_SCREENSHOT))
+        cls._talk_shot_check.set_tooltip_text(
+            _("{ai_key} and the companion always capture; this box only decides it "
+              "for {talk_key}. The framing is set in Tools › Writing & screen.").format(
+                ai_key=ai_key, talk_key=talk_key))
+        body.pack_start(cls._talk_shot_check, False, False, 0)
 
         body = cls._group(
             vbox, _("Ending the briefing ({talk_key})").format(talk_key=talk_key),
@@ -2939,47 +2977,21 @@ class SettingsDialog:
         )
         body.pack_start(cls._talk_autopaste_check, False, False, 0)
 
-        body = cls._group(
-            vbox, _("Instructions"),
-            _("Standing instructions for the conversation: language, persona, "
-            "tone, the kind of work you usually discuss. Added to the built-in "
-            "prompt rather than replacing it, and read by both engines. Leave "
-            "empty for the default."))
+        # One writer for F4/F6's own knobs: everything above lands in [talk].
+        cls._talk_status = Gtk.Label()
+        cls._actions(vbox, cls._on_apply_talk, cls._talk_status)
 
-        instr_scroll = Gtk.ScrolledWindow()
-        instr_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        instr_scroll.set_size_request(-1, 120)
-        instr_scroll.set_shadow_type(Gtk.ShadowType.IN)
-        cls._talk_instructions = Gtk.TextView()
-        cls._talk_instructions.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        cls._talk_instructions.set_left_margin(6)
-        cls._talk_instructions.set_right_margin(6)
-        cls._talk_instructions.get_buffer().set_text(
-            config_module.CFG.TALK_INSTRUCTIONS)
-        cls._talk_instructions.set_tooltip_text(
-            _("Example:\nYou always answer in French, simply and without "
-            "formality. The context is technical: be precise, and ask for a "
-            "clarification rather than guess. The only English words are "
-            "technical terms.")
-        )
-        instr_scroll.add(cls._talk_instructions)
-        body.pack_start(instr_scroll, False, False, 0)
-
+    @classmethod
+    def _build_screen_section(cls, screen: Gtk.Box, screen_labels: Gtk.SizeGroup) -> None:
+        """How the screen is captured, by the companion as by F4 and F6."""
         body = cls._group(
             screen, _("Screen context"),
-            _("Most of what you are about to dictate is already on your screen. "
-            "The focused window is captured when the session starts, in "
-            "parallel with your first sentence, and described by the vision "
-            "model; <b>S</b> looks again once something has changed. {ai_key} and "
-            "the companion always capture; the box below only decides it for "
-            "{talk_key}, and is off by default. Each time, that window leaves "
-            "the machine.").format(ai_key=ai_key, talk_key=talk_key))
-
-        cls._talk_shot_check = Gtk.CheckButton(
-            label=_("Let the assistant see what you are working in"))
-        cls._talk_shot_check.set_active(bool(config_module.CFG.TALK_SCREENSHOT))
-        cls._talk_shot_check.connect("toggled", cls._on_talk_shot_toggled)
-        body.pack_start(cls._talk_shot_check, False, False, 0)
+            _("Most of what you are about to say is already on your screen. The "
+              "companion (on waking) and {ai_key} always capture the focused "
+              "window and have it described; {talk_key} only if its box is ticked "
+              "(Legacy). Each time, that window leaves the machine.").format(
+                  ai_key=config_module.CFG.HOTKEY_DEFS['ai'][0],
+                  talk_key=config_module.CFG.HOTKEY_DEFS['talk'][0]))
 
         cls._talk_shot_region = Gtk.ComboBoxText()
         cls._talk_shot_region.append("window", _("The focused window (recommended)"))
@@ -3024,13 +3036,28 @@ class SettingsDialog:
         body.pack_start(cls._talk_shot_clip, False, False, 0)
         cls._update_talk_sensitivity()
 
-        cls._note(screen,
-                  _("Timings, prompts and the turn-detection thresholds live "
-                  "under <tt>[talk]</tt> in config.toml."))
+        cls._screen_status = Gtk.Label()
+        cls._actions(body, cls._on_apply_screen, cls._screen_status)
 
-        # One writer for the whole tab: everything above lands in [talk].
-        cls._talk_status = Gtk.Label()
-        cls._actions(vbox, cls._on_apply_talk, cls._talk_status)
+    @classmethod
+    def _build_semantic_check(cls, body: Gtk.Box) -> None:
+        """``[talk] semantic_turns``: the companion's end-of-sentence too."""
+        cls._talk_semantic_check = Gtk.CheckButton(
+            label=_(cls._SEMANTIC_LABEL_BASE) + (
+                _(" (offers to install onnxruntime)") if cls._semantic_needs_onnx() else ""))
+        # Its label gets "(offers to install onnxruntime)" / "— installing…"
+        # appended: let it wrap rather than set the window's width.
+        _lbl = cls._talk_semantic_check.get_child()
+        _lbl.set_line_wrap(True)
+        _lbl.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        _lbl.set_max_width_chars(52)
+        cls._talk_semantic_check.set_active(bool(config_module.CFG.TALK_SEMANTIC_TURNS))
+        cls._talk_semantic_check.connect("toggled", cls._on_talk_semantic_toggled)
+        cls._talk_semantic_check.set_tooltip_text(
+            _("Used when the companion listens for your next sentence or its name, "
+              "and by the older cascade conversations. If onnxruntime is missing, "
+              "ticking asks before installing it."))
+        body.pack_start(cls._talk_semantic_check, False, False, 0)
 
     @classmethod
     def _on_talk_semantic_toggled(cls, check: Gtk.CheckButton) -> None:
@@ -3060,8 +3087,7 @@ class SettingsDialog:
             ok, msg = cls._pip_install("onnxruntime")
 
             def done():
-                # Back to what the engine says, not to True: it may have changed meanwhile.
-                cls._on_talk_engine_changed(cls._engine_combo)
+                check.set_sensitive(True)
                 if ok:
                     check.set_label(_("{label} (ready)").format(label=_(cls._SEMANTIC_LABEL_BASE)))
                 else:
@@ -3073,10 +3099,6 @@ class SettingsDialog:
             GLib.idle_add(done)
 
         threading.Thread(target=work, daemon=True).start()
-
-    @classmethod
-    def _on_talk_shot_toggled(cls, _check: Gtk.CheckButton) -> None:
-        cls._update_talk_sensitivity()
 
     @classmethod
     def _update_talk_sensitivity(cls) -> None:
@@ -3120,27 +3142,18 @@ class SettingsDialog:
         phrase = bool(cls._talk_phrase_check.get_active())
         by_model = bool(cls._talk_model_check.get_active())
         depth = cls._talk_depth.get_active_id() or "normal"
-        semantic = bool(cls._talk_semantic_check.get_active())
         free_keyboard = bool(cls._talk_free_kbd_check.get_active())
         screenshot = bool(cls._talk_shot_check.get_active())
         auto_paste = bool(cls._talk_autopaste_check.get_active())
-        buffer = cls._talk_instructions.get_buffer()
-        instructions = buffer.get_text(buffer.get_start_iter(),
-                                       buffer.get_end_iter(), False).strip()
         try:
             update_section("talk", {
+                "speak_replies": bool(cls._talk_speak_check.get_active()),
                 "free_keyboard": free_keyboard,
                 "finish_on_phrase": phrase,
                 "finish_by_model": by_model,
                 "depth": depth,
-                "semantic_turns": semantic,
                 "screenshot": screenshot,
-                "instructions": instructions,
                 "auto_paste": auto_paste,
-                "screenshot_region": cls._talk_shot_region.get_active_id() or "window",
-                "screenshot_restore_clipboard": bool(cls._talk_shot_clip.get_active()),
-                "screenshot_cursor_px": int(cls._talk_shot_cursor.get_value()),
-                "screenshot_max_px": int(cls._talk_shot_max.get_value()),
             })
         except ConfigWriteError as e:
             cls._talk_status.set_markup(f"<small>❌ {e}</small>")
@@ -3148,15 +3161,30 @@ class SettingsDialog:
         config_module.reload_config()  # talk mode reads config_module.CFG live
         ends = [name for name, on in ((_("Enter"), True), (_("spoken"), phrase),
                                       (_("assistant"), by_model)) if on]
-        instr_note = (_(" · {n} chars of instructions").format(n=len(instructions))
-                      if instructions else "")
-        if auto_paste:
-            instr_note += _(" · pasted without review")
+        instr_note = _(" · pasted without review") if auto_paste else ""
         cls._talk_status.set_markup(
             _("<small>✓ Applied — ends on: {ends}{instr_note}.</small>").format(ends=', '.join(ends), instr_note=instr_note)
         )
         print(f"🗣️  Talk: finish_on_phrase={phrase} finish_by_model={by_model} "
-              f"depth={depth} semantic_turns={semantic} screenshot={screenshot}")
+              f"depth={depth} screenshot={screenshot}")
+
+    @classmethod
+    def _on_apply_screen(cls, _btn) -> None:
+        from loquivox.config_io import ConfigWriteError, update_section
+
+        try:
+            update_section("talk", {
+                "screenshot_region": cls._talk_shot_region.get_active_id() or "window",
+                "screenshot_restore_clipboard": bool(cls._talk_shot_clip.get_active()),
+                "screenshot_cursor_px": int(cls._talk_shot_cursor.get_value()),
+                "screenshot_max_px": int(cls._talk_shot_max.get_value()),
+            })
+        except ConfigWriteError as e:
+            cls._screen_status.set_markup(f"<small>❌ {e}</small>")
+            return
+        config_module.reload_config()
+        cls._screen_status.set_markup(
+            _("<small>✓ Saved — used from the next session.</small>"))
 
     # -----------------------------------------------------------------
     # API keys section (#stored in secrets.env, applied live)
@@ -3320,14 +3348,14 @@ class SettingsDialog:
         # (a recording, a conversation, the companion) and the ones that act on
         # whatever is already running. Reading ten bindings as one flat list is
         # what hid the difference.
-        opens = ("dictation", "ai", "talk", "companion_wake")
+        opens = ("dictation", "companion_wake")
         labels = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         bodies = {
             True: cls._group(
                 vbox, _("Start something"),
                 _("Dictation records while its key is down — or press once to "
-                "start and again to stop, see the Dictation tab. The others "
-                "open a conversation, or the companion's.")),
+                "start and again to stop, see the Dictation tab. The other opens "
+                "the companion's conversation.")),
             False: cls._group(
                 vbox, _("Act on a session"),
                 _("Pressed once, acting on whatever is already running.")),
@@ -3348,7 +3376,12 @@ class SettingsDialog:
         cls._hotkey_scope.connect("changed", lambda _c: cls._grey_hotkeys())
         cls._field(scope_body, _("Active hotkeys"), cls._hotkey_scope, labels)
 
-        for mode_id, (_label, specs) in config_module.CFG.HOTKEY_DEFS.items():
+        older = ("ai", "talk")
+        bodies["older"] = cls._group(
+            vbox, _("Older conversation modes"),
+            _("F4 and F6, set up in the Legacy tab. Their keys work as before."))
+        for mode_id, (_label, specs) in sorted(config_module.CFG.HOTKEY_DEFS.items(),
+                                               key=lambda item: item[0] in older):
             name = _(cls._HOTKEY_LABELS.get(mode_id, mode_id.replace("_", " ").title()))
             entry = Gtk.Entry()
             entry.set_hexpand(True)
@@ -3359,7 +3392,7 @@ class SettingsDialog:
             capture_btn.set_tooltip_text(_("Press a key to bind it (no need to know its name)"))
             capture_btn.connect("clicked", cls._on_capture_hotkey, mode_id, entry)
 
-            cls._field(bodies[mode_id in opens], name, entry, labels,
+            cls._field(bodies["older" if mode_id in older else mode_id in opens], name, entry, labels,
                        extra=capture_btn)
             cls._hotkey_entries[mode_id] = entry
             cls._hotkey_capture_btns.append(capture_btn)

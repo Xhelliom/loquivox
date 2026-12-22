@@ -113,8 +113,6 @@ network, no key, API error.
 | Key | Action | What it does |
 |:---:|:---|:---|
 | `R-Alt` / `F3` | **Dictate** | Transcribe your voice to text at the cursor |
-| `F4` | **Chat** | Talk about what's on screen and the text you selected — say *"write it"* to turn it into a text |
-| `F6` | **Talk** | Talk it through with the AI, then get the text it was all about — select text first to rework it, or press `T` mid-conversation to send a selection |
 | `F7` | **Companion** | Toggle silence mode of the always-present companion bubble: it listens locally for the wake word and opens a cloud conversation (red bubble, no transcript on screen) only when spoken to. Click the bubble to switch mode, right-click for the menu |
 | `F8` | **Companion wake** | Open a companion session without the wake word (also in silence mode); pressed again during the session, it ends it |
 | `F9` | **Pin** | Toggle "always on top" for the chat overlay |
@@ -122,6 +120,11 @@ network, no key, API error.
 | `Esc` | **Cancel** | Abort the active recording / transcription (nothing inserted) |
 | `Space` | **Pause** | Pause / resume the current recording |
 | *(unbound)* | **Refine** | Stop, then pick this dictation's refinement level |
+| `F4` | **Chat** | Talk about what's on screen and the text you selected — say *"write it"* to turn it into a text |
+| `F6` | **Talk** | Talk it through with the AI, then get the text it was all about — select text first to rework it, or press `T` mid-conversation to send a selection |
+
+Two uses come first: **dictation** and the **companion**. The `F4` and `F6` conversations are
+older, in-between modes: their keys still work, and their settings sit in **Settings → Legacy**.
 
 Keys are **hold-to-talk** by default; tick *Toggle mode* in Settings → Dictation for press-to-start / press-to-stop.
 All of them are remappable in **Settings → Hotkeys**, combos included. If F4, F6… are
@@ -158,7 +161,7 @@ stopping**. So the next sentence can be *"non, plus court, et enlève le dernier
 and the one after that too. That is the difference between an assistant you brief and one
 you work with.
 
-**Speech to speech, two ways** — in Settings → Conversation, or with one of the presets there
+**Speech to speech, two ways** — in Settings → Legacy → Engine, or with a preset (Models & keys → Presets)
 (*Fast*, *Natural*, *Private*):
 
 | Engine | How | Latency | What you get |
@@ -186,13 +189,13 @@ the exchange, stays translucent enough to read what is behind it, and closes wit
 (the pin hotkey brings it back). Live text needs a streaming transcription backend; with a
 batch one your turn simply appears when you finish it.
 
-**Or skip the review entirely.** Settings → Conversation → *Paste the finished text
+**Or skip the review entirely.** Settings → Legacy → *Paste the finished text
 straight away* pastes it where your cursor was the moment the conversation
 ended, with no key to press — the trade being that there is then no redo and
 no going back. Off by default: talk mode otherwise never types anything you
 have not accepted.
 
-**Tell it how to talk to you.** Settings → Conversation has an *Instructions* box for the standing
+**Tell it how to talk to you.** Settings → Companion → Voice defaults has an *Instructions* box for the standing
 things: the language to answer in, the tone, the kind of work you usually discuss. It is
 added to the built-in prompt rather than replacing it, so the conversation still asks one
 question at a time and still knows when to stop.
@@ -202,7 +205,7 @@ stops mid-sentence and listens — your first words are kept as the start of you
 not lost to the interruption. It works out how loudly it can hear itself by listening
 to its own reply, so a headset normally needs no setting. If it ignores you or
 you cannot get a word in on a headset, set *Anti-echo* to **Off (headset)** in
-Settings → Conversation (`echo_guard = "off"`): nothing holds the microphone back any more,
+Settings → Sound → Echo guard (`echo_guard = "off"`): nothing holds the microphone back any more,
 and talking over the reply still stops it. *Headset, no calibration*
 (`"headset"`) only skips the measurement. On speakers with the volume up, keep
 *Speakers* and use `libpipewire-module-echo-cancel` so it does not cut itself off.
@@ -222,12 +225,12 @@ actually want — the unstated assumption, the objection your reader will raise.
 | *"I'm done"*, *"go ahead"*, *"that's it"* (French phrases work too) | said out loud, caught on the transcript before the model is even called | `finish_on_phrase` |
 | the assistant decides | it hands itself over once it could write the text well | `finish_by_model` |
 
-The last two are independent toggles — in **Settings → Conversation**, or under `[talk]` in
+The last two are independent toggles — in **Settings → Legacy**, or under `[talk]` in
 `config.toml`. Turn both off and nothing writes the text until *you* press the key.
 
 **It can look at your screen.** Half of what you're about to dictate is already in
 front of you — the error dialog, the thread you're answering, the page you're describing —
-and you won't say it out loud. Tick *Send a screenshot as context* in **Settings → Conversation** and
+and you won't say it out loud. Tick *Let the assistant see what you are working in (F6)* in **Settings → Legacy** and
 the focused window is captured when the session opens, described once by the vision model, and
 handed to the conversation as context. It runs **in parallel with your first sentence**, so it
 costs no startup delay, and it's one vision call per session — not one per turn. Press `S`
@@ -255,12 +258,18 @@ pip install -e '.[turn]'   # onnxruntime; the model is fetched on first use
 
 **Companion bubble style**: `goutte` (default), `plasma`, `radar`, `reacteur`, `signal` (a dark disc, one pictogram per state), `orbe` (a pearl of light) or `regard` (a character with two eyes) — Settings → Appearance (animated preview), or `bubble_style` under `[companion]` in `config.toml`; applied live. Its **size** is set on the same card, or with the mouse wheel over the bubble. Previews: `docs/bubble-styles/`.
 
-**Active listening** (tray or bubble menu, off at every start): the companion follows what is
-said and answers when it judges a sentence is for it, without its name or the wake word. The
-judgement is local — nothing is sent before it says yes. Set `[companion] listen_model` to a
-small GGUF model run by llama.cpp's `llama-server` (Settings → Companion → Presence →
-Advanced); without one, wording rules judge and miss most requests. It still gets things
-wrong (about 1 sentence in 10 not meant for it wakes it): `tests/bench_listen.py`.
+**The companion's two states**: *Silent* (microphone closed) and *Listening* (it reacts to
+its wake word or to its name said inside a sentence, transcribed on this computer only). A
+click on the bubble toggles silence; Settings → Companion can make it open the conversation
+instead, even in silence. Switching the companion off altogether is a box on the same page.
+The bubble menu says why listening is suspended (e.g. another app holds the microphone).
+
+**Guess without the name** (experimental, off by default, Settings → Companion → Presence):
+it answers when it judges a sentence is for it. The judgement is local — nothing is sent
+before it says yes. Set `[companion] listen_model` to a small GGUF model run by llama.cpp's
+`llama-server` (same page, Advanced); without one, wording rules judge and miss most
+requests. It still gets things wrong (about 1 sentence in 10 not meant for it wakes it):
+`tests/bench_listen.py`.
 
 **Companion wake word** (local, [openwakeword](https://github.com/dscripka/openWakeWord)):
 Settings → Companion has an *Install openwakeword* button. It installs the ONNX engine's
@@ -393,8 +402,8 @@ layer-rule {
 
 ## ⚙️ Configuration
 
-Most things are adjustable from the tray icon (**Settings**: Dictation, Conversation, Companion, Sound,
-Tools, Models & keys, Appearance, Hotkeys, Support). The interface is in English by default and
+Most things are adjustable from the tray icon (**Settings**: Dictation, Companion, Sound, Tools,
+Models & keys, Appearance, Hotkeys, Support, and Legacy for F4 and F6). The interface is in English by default and
 fully available in French: it follows your locale, or pick **Auto / English / Français** in
 **Appearance → Language**. Everything else lives in an optional TOML file:
 
