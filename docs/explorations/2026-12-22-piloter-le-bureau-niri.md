@@ -272,6 +272,7 @@ Le glissement ajoute environ 0,5 s par action, et la recherche 0,25 à 0,75 s su
    fausse réussite annoncée sur le banc.
 5. **Banc de bureau de test.** La session niri isolée de cette exploration, dans `tests/`, avec une dizaine de consignes.
    À faire tôt : il sert aux cartes 1 à 4.
+   **Fait** : `tests/bench_desktop.py`, 11 consignes (mode d'emploi dans `CLAUDE.md`).
 6. **Clic visuel.** Réglage de modèle dédié (gpt-6-luna par défaut). Dépend de 1 à 5.
 7. **Réglages et Electron.** Page dans Outils : applications autorisées, modèle, et l'explication des deux options à
    ajouter aux applications Electron.
