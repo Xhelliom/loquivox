@@ -1115,6 +1115,24 @@ CATALOG = {
         'Laisser la conversation agir dans mes applications',
     'Act on the desktop':
         'Agir sur le bureau',
+    'Ask before acting':
+        "Demander avant d'agir",
+    'Only when in doubt':
+        'Seulement en cas de doute',
+    'Before every action':
+        'Avant chaque action',
+    'Never ask':
+        'Ne jamais demander',
+    'I could not verify that it is done.':
+        "Je n'ai pas pu vérifier que c'est fait.",
+    'I was stopped on the way.':
+        "On m'a arrêté en route.",
+    'click “{what}” in {app}':
+        'cliquer sur « {what} » dans {app}',
+    'type “{what}” in {app}':
+        'écrire « {what} » dans {app}',
+    'press {what} in {app}':
+        'appuyer sur {what} dans {app}',
     'Allowed applications':
         'Applications autorisées',
     'Install the driver':

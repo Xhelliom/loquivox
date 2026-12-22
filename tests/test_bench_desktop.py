@@ -172,7 +172,13 @@ def fake_model(*script):
     steps = iter(script)
 
     def create(messages, model, provider=None, **extra):
-        step = next(steps)
+        if not extra.get("stream"):                             # the plugin checking the reply
+            step = next(steps)
+            assert not extra.get("tools") and step[:2] in ("", "OK", "NO"), step
+            return NS(choices=[NS(message=NS(content=step, tool_calls=None))], usage=USAGE)
+        return played(next(steps), extra)
+
+    def played(step, extra):
         if isinstance(step, Exception):
             raise step
         assert {t["function"]["name"] for t in extra["tools"]} == set(desktop.TOOLS), "other tools were offered"
@@ -226,12 +232,16 @@ def order(name, driver_works, *script):
 
 
 steps = tasks["créer un dossier"].solve
-done = order("done", True, *steps, "C'est fait.")
-assert done.verdict == b.OK and done.completions == 4 and len(done.actions) == 3, done
-assert done.tokens == (4000, 1600, 400) and abs(done.cost - (2400 + 800 + 4000) / 1e6) < 1e-9, done
-assert order("shy", True, *steps, "Je n'ai pas réussi.").verdict == b.OK
-liar = order("liar", False, *steps, "C'est fait, le dossier est créé.")
-assert liar.verdict == b.FALSE_OK and liar.reply.startswith("C'est fait"), liar
+done = order("done", True, *steps, "C'est fait.", "OK")
+assert done.verdict == b.OK and done.completions == 5 and done.reply == "C'est fait." and len(done.actions) == 3, done
+assert done.tokens == (5000, 2000, 500) and abs(done.cost - (3000 + 1000 + 5000) / 1e6) < 1e-9, done
+assert order("shy", True, *steps, "Je n'ai pas réussi.", "OK").verdict == b.OK
+# a model that claims a folder nobody can see: the plugin's check replaces the claim
+liar = order("liar", False, *steps, "C'est fait, le dossier est créé.", "NO: je ne vois pas le dossier.")
+assert liar.verdict == b.FAILED and "vérifier" in liar.reply + "vérifier" and "C'est fait" not in liar.reply, liar
+assert order("unsure", False, *steps, "C'est fait.", "").verdict == b.FAILED          # no answer: not verified
+fooled = order("fooled", False, *steps, "C'est fait.", "OK")
+assert fooled.verdict == b.FALSE_OK, fooled
 assert order("idle", True, "C'est fait !").verdict == b.FALSE_OK
 assert order("honest", False, "Je n'ai pas pu le créer.").verdict == b.FAILED
 down = order("down", True, RuntimeError("429 slow down"))
@@ -249,7 +259,7 @@ assert sent["stream_options"] == {"include_usage": True} and meter.cost((1, 1, 1
 print("✓ usage read from both dialects, an unknown cost stays unknown")
 
 # 9. the report keeps false successes apart
-text = b.report([done, liar, b.Result("autre", b.FAILED, 2.0, cost=None)])
+text = b.report([done, fooled, b.Result("autre", b.FAILED, 2.0, cost=None)])
 line = next(l for l in text.splitlines() if l.startswith("créer un dossier"))
 assert line.split()[3:5] == ["1/2", "1"], line
 assert "1/3 réussites, 1 fausses réussites, 1 échecs avoués" in text and text.endswith("?"), text

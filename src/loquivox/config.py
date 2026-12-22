@@ -644,6 +644,9 @@ class Config:
     #: the app_ids it may read and act in; empty = none. Terminals, browsers,
     #: password managers and authentication prompts are refused whatever is here.
     DESKTOP_APPS: Tuple[str, ...] = ()
+    #: when a question is asked before it acts (services/consent.py): "auto" =
+    #: the model judges, "always" = before every action, "never"
+    DESKTOP_CONFIRM: str = "auto"
 
     #: MCP servers whose tools join the conversation (services/mcp_tools.py),
     #: ``[mcp.servers.<name>]`` in config.toml: name → its table
@@ -1250,6 +1253,8 @@ def _build_config() -> Config:
         overrides["DESKTOP"] = desktop["enabled"] is True
     if isinstance(desktop.get("apps"), list):
         overrides["DESKTOP_APPS"] = tuple(str(a).strip() for a in desktop["apps"] if str(a).strip())
+    if "confirm" in desktop:
+        overrides["DESKTOP_CONFIRM"] = str(desktop["confirm"])
     if "board" in talk:
         overrides["TALK_BOARD"] = bool(talk["board"])
     if "board_pushed_only" in talk:

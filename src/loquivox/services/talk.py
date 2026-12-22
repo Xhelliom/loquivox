@@ -504,6 +504,8 @@ class TalkSession:
             status, content, name = settled
             if status == "no":
                 return _("All right, I am not doing it.")
+            if status == "unseen":      # checked already, and not seen: say just that
+                return content
             if status == "failed":
                 failure = self._failed(name, content)
             else:
@@ -516,15 +518,16 @@ class TalkSession:
             calls: List[Dict[str, str]] = []
             provider, model = AIService.agent_target()
             answer = AIService.complete(_ends_on_user(base + exchange), model=model, provider=provider,
-                                        on_delta=stream,
+                                        on_delta=None if self.desks.pending_check() else stream,
                                         tools=self.desks.chat_tools or None,
                                         tool_calls_out=calls)
             if not calls:
                 if failure:
-                    return failure
+                    return self._checked(failure)
                 # Never an empty turn: the user must hear something.
-                return answer if (answer or "").strip() else NOT_DONE
-            lead = _strip_marker(answer or "")
+                return self._checked(answer) if (answer or "").strip() else NOT_DONE
+            # words written before a call claim nothing that was checked
+            lead = "" if self.desks.pending_check() else _strip_marker(answer or "")
             if lead and say is not None:
                 if say(lead) is False:   # cut in on: stop, nothing of this turn is kept
                     return None
@@ -552,10 +555,15 @@ class TalkSession:
                     last_done = _spoken_name(call["name"])
                 exchange.append({"role": "tool", "tool_call_id": call["id"], "content": content})
         if failure:
-            return failure
-        if last_done:
+            return self._checked(failure)
+        # something unchecked was done: name no success
+        if last_done and not self.desks.pending_check():
             return _("{tool} was done, but I could not finish the rest in time.").format(tool=last_done)
-        return _("I could not finish that in time.")
+        return self._checked(_("I could not finish that in time."))
+
+    def _checked(self, answer: str) -> str:
+        """``answer``, unless it claims something a plugin cannot see was done."""
+        return self.desks.unverified(self.turns, answer) or answer
 
     @staticmethod
     def _failed(name: str, content: str) -> str:
