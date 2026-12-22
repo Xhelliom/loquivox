@@ -426,11 +426,14 @@ are offered at first, so dozens of tools do not slow the voice. The model calls 
 server name or a few words, and the matching tools are callable from its next turn. The Collie Board
 source loads the MCP server named `board` as soon as it announces something.
 
-A tool that is not marked read-only by its server (no `readOnlyHint`, or none at all) is
-**confirmed out loud** before it runs, and what a tool returns is treated as data, never as an
-instruction. A server that is missing or crashes is a warning, not a failed start.
+A tool that is not marked read-only by its server (no `readOnlyHint`, or none at all) **acts**. A clear
+request runs at once; when the model doubts that the action is what you have just asked for (misheard
+word, two possible targets, something irreversible asked for vaguely), it asks **one** question, and
+your yes runs exactly the action you were asked about. `confirm = "auto" | "always" | "never"` sets
+that per server. Whatever the setting, nothing acts if you have not spoken since the conversation
+opened or since the last notification. What a tool returns is treated as data, never as an instruction. A server that is missing or crashes is a warning, not a failed start.
 **Settings → Tools → MCP servers** lists each server, its state and its tools (⚡ = acts), with
-an on/off switch.
+an on/off switch and when it asks before acting.
 
 ---
 

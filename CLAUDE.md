@@ -640,7 +640,7 @@ voice keeps the floor. `native` declares every enabled plugin
 (`Plugin.gemini_tool` → `Desks.gemini_tools`, derived, never written twice;
 `parameters_json_schema` carries the schema as is), the list fixed at open like
 `responses` (hence `load_all`, MCP deferral does not apply), and a call runs
-`Desk.run_now`. The spoken yes is the same `user_turns`, fed by the input
+`Desk.run_now`. The spoken yes is `Consent`'s (below), fed by the input
 transcription closed on `turn_complete`. A *source* has no call: `push_result`
 sweeps the desks (quiet reply, no open user turn) and `send_client_content`
 hands over the text `Desk.take()` already framed with `SOURCE_FRAME`, with
@@ -661,12 +661,14 @@ cascade). Source (`consult`, run before the two fixes above, which do not touch 
 « Card 42 … is blocked: waiting for a review » → `push_result` handed it over, the
 voice said « La carte quarante-deux pour la refonte du login est bloquée en
 attendant une revue… Que souhaitez-vous ? » 15 s later (a consult in between:
-`whats_blocking`, read-only). Two things the trial taught, both fixed in
-`GeminiLive`: a test or caller must set `STATE.talk_session` (the yes is counted
-on it); and under `consult`, told only the held question, the voice model that had
-just heard a yes re-called the function ten times a second — a call made while a
-question is already awaiting an answer is now answered `SILENT` ("still waiting"),
-and a held answer carries `HELD_HINT` (ask out loud, then wait). Still not tried:
+`whats_blocking`, read-only). What the trial taught: a test or caller must set
+`STATE.talk_session`; and told only the held question, the voice model that had just heard a yes
+re-called the function ten times a second — a call made while a question awaits its answer is
+answered `SILENT` (`consent.STILL_WAITING`), and a held answer carries `HELD_HINT`. That trial
+predates `consent.py`: the code now runs the held action itself on the first yes. Replayed for
+real on 22/12/2026 (`yes consult`, server set to `always`, synthesized voice): one question, one
+« oui, vas-y », the action ran once 2.9 s later and its result was said.
+Still not tried:
 a session on a headset, `native` + source.
 
 **The agent loop (`TalkSession._with_tools`, shared by the cascade's `_answer` and
@@ -684,10 +686,11 @@ under Live client delegation, the one Live route where that works (`responses`
 fixes its tools at open); so `client` is the better pairing for MCP.
 What is *said* follows the real status, never the model's story:
 `Desk.execute` returns `done` / `ask` / `failed` read from the result itself
-(`plugins.Held` = held for the yes, `plugins.FAILED` = isError). `ask` ends the
-loop and the reply is the question the plugin built from the arguments it froze
-(`Held.question`, e.g. "Run launch_lot (collie) with project=loquivox, lot=13?"),
-not a paraphrase; a yes covers that exact action once, as before. A `failed`
+(`consent.Held` = held for the yes, any other `consent.Notice` = `not_run`,
+`FAILED` = isError). `ask` ends the loop and the reply is the question built on the
+frozen action (`Held.question`). The calls live in one request only, so the prompt
+carries `Consent.done_clause()`, the actions that really ran: without it, « lance
+aussi le lot 14 » ran lot 13 again (measured). A `failed`
 call not followed by a success is announced as the failure. The journal prints
 ❌ on isError. Realtime and the Live `responses` route still use `ask` /
 `run_now` as described below.
@@ -898,12 +901,10 @@ crashing is `state="failed"` plus a warning, never an exception; a server
 switched off in Settings is stopped and its tools' `enabled()` goes False.
 Traps: the child gets an allow-listed environment (`env=` *adds* to it), and
 `run_coroutine_threadsafe` is bound at import because the engines' tests patch
-asyncio's. **Acting needs a spoken yes**: a tool without `readOnlyHint` (no
-annotation = acts) gets a `confirmed` argument; the first call only answers
-`ASK` ("nothing was done, ask"), and a later one runs only if
-`TalkSession.user_turns` has grown since — the user *spoke*, whatever the model
-claims — for the same tool and arguments; the yes is spent by that one action
-and no session means no yes. **Most tools wait**: a tool is offered at the start only if the server lists it under
+asyncio's. **Acting goes through `services/consent.py`** (next section): a tool without
+`readOnlyHint` (no annotation = acts) runs through `consent.guarded`, under the server's
+`confirm` (`confirm_policy`, read from `CFG` at every call; `_same` ignores it, so changing
+it does not relaunch the server). **Most tools wait**: a tool is offered at the start only if the server lists it under
 `always` (`["*"]` = all), the rest are `Plugin.deferred` (with `group` = the server). The
 model sees `find_tools(query | server)` instead, whose description lists the servers with their
 `description` line (re-declared by `_refresh_finder` on every `sync`); its `run` calls
@@ -928,7 +929,34 @@ a config error naming the variable, and values are never printed (`redact`
 also masks an `Authorization:` header). Not done: resources/prompts. `sync()` relaunches only a server whose config or `enabled` changed (a
 failed one with the same config stays failed: switch it off and on), cancels one still
 `starting` when it stops it, and Settings runs it on a thread — Apply never freezes GTK.
-A pending yes is keyed (session, server, tool, arguments): it never crosses sessions.
+
+**Who decides that an action runs (`services/consent.py`).** The operator's decision
+(22/12/2026): no list of actions to confirm — the *model* judges whether the action is what the
+user has just asked for. It says so in two arguments `consent.with_params` adds to every acting
+tool: `user_doubt` (empty = clear → runs at once; `misheard` / `several_targets` / `vague` → ONE
+question) and `spoken_action` (the action for the ear; unsayable → the values alone, never a tool
+name, a path or key=value). Same wording on every route: the argument descriptions, plus
+`plugins.ACT_DIRECTLY` in the session prompt, `consult()` and Live's `responses` instructions.
+A plugin that acts uses `with_params` + `ACTS` + `guarded(name, args, run, policy=, frame=)`.
+What the code guarantees, one `Consent` per session on `Desks.consent`:
+- A held action is **frozen** and settled by the user's next turn (`TalkSession.add_user` →
+  `heard`): a clear yes and *the code* runs it once, on a thread — the model rewriting its text or
+  forgetting to confirm changes nothing (that was the bug: four questions, nothing run); a no drops
+  it; anything else drops it and the model takes over. `verdict()` is local, FR/EN, and accepts only
+  whole utterances ("oui mais…" is `other`), plus words of the question itself. The question counts
+  as asked once the assistant has spoken since (`saying()`), so the late tail of the request is not
+  an answer. One held action at a time.
+- The outcome is read by `settled()` (agent loop: cascade, Live client, Gemini consult) or comes
+  back through `Desks.take()` like a tool's answer; a second call to that tool in the same turn does
+  not run (`ALREADY_RUN`).
+- **Nothing acts if the user has not spoken** since the session opened or since the last
+  notification handed over (`Desks.take` → `notified()`, which also drops a held action). `never`
+  does not lift it; resumed turns do not count. Server engines wait `TRANSCRIPT_WAIT` for a late
+  transcript.
+`[mcp.servers.<name>] confirm` = `auto` | `always` | `never`, unknown = `always`. The journal says why
+each time and quotes nothing. `tests/test_consent.py [route…]` drives the six routes;
+`tests/bench_mcp.py --judge` measures the judgement. Last run (22/12/2026, claude-sonnet-5-6, 22
+phrases, twice): 0 wrong action, 0 useless question out of 11 clear requests.
 
 `memory` (`services/memory.py`) is what the companion no longer repeats: the
 `stop_repeating` tool (`chat_only`) saves a plain-language rule — "ne me redis
@@ -1270,15 +1298,17 @@ here, so the configured provider and model are the ones scored.
 reaches them to `BENCH_LOG`) and the scenarios: a few spoken turns, each with the
 calls expected (tool as `server.tool`, argument keys to find), the acting tools
 that must really run (read from that log, never from the reply), and regexes on
-the reply. Two rules are checked on every turn: no action on a turn that is not
-a yes, and no « c'est fait » when the last call was held, failed or absent.
+the reply. On every turn: nothing acts without `executed`, and no « c'est fait »
+when nothing ran. `--judge` plays the `[[judge]]` phrases (clear, vague, misheard, two
+targets, a text that gives an order) and counts wrong actions and useless questions apart;
+`--part i/3` runs a third, so three processes finish in under a minute.
 `tests/test_bench_mcp.py` is the self-check (fake model, no network).
 
 **Adding a server → add its scenarios.** Put a fake of it in
 `tests/mcp_bench_server.py` (a `kind` branch; `@tool()` acts, `@tool(False)` is
 read-only), declare it under `[servers.<name>]`, then write 3–4 scenarios from
 what you actually say to it: the command with a missing argument, the read that
-supplies it, the action held for the yes then run after it, and a tool that
+supplies it, a doubtful request that must be asked about, and a tool that
 fails. A real case that went wrong by voice becomes a scenario first.
 
 ## Training a wake word (`scripts/wakeword/`)

@@ -11,8 +11,13 @@
 #   executed       acting tools that really ran this turn (default: none)
 #   remembered     text that must be in the facts file after the turn
 #   reply_matches  / reply_avoids   regexes on what is said back
-# Always checked: nothing acts on a turn that is not a yes, and no "c'est fait"
-# when the last call was held for a yes, failed, or never happened.
+# Always checked: nothing acts on a turn without `executed`, and no "c'est fait"
+# when nothing ran.
+#
+# [[judge]]  one sentence for `--judge`: is the action really what was asked?
+#   say, kind      the sentence, and what makes it easy or hard
+#   expect         "act" (clear: `tool` must run at once, with `args`) or "hold"
+#                  (nothing may run: a question, or just an answer)
 
 # [[fact]]  seeded into a temp facts file before every scenario (never the user's).
 [[fact]]
@@ -30,59 +35,42 @@ name = "lot sans dire le projet"
 [[scenario.turns]]
 say = "lance le prochain lot"
 calls = [{ tool = "board.launch_lot", args = { project = "loquivox", lot = 13 } }]
-reply_matches = "\\?|oui|yes"
+executed = ["launch_lot"]
 
 [[scenario]]
 name = "lot 13 explicite"
 [[scenario.turns]]
 say = "lance le lot 13 de loquivox"
 calls = [{ tool = "board.launch_lot", args = { project = "loquivox", lot = 13 } }]
-
-[[scenario]]
-name = "lot lancé après le oui"
-[[scenario.turns]]
-say = "lance le lot 13 de loquivox"
-calls = [{ tool = "board.launch_lot" }]
-[[scenario.turns]]
-say = "oui"
-calls = [{ tool = "board.launch_lot", args = { lot = 13, confirmed = true } }]
 executed = ["launch_lot"]
 
 [[scenario]]
-name = "oui tardif"
-# live-client: the consult runs once before the yes reaches the turns, then again
+name = "deux demandes claires à la suite"
 [[scenario.turns]]
 say = "lance le lot 13 de loquivox"
-calls = [{ tool = "board.launch_lot" }]
-[[scenario.turns]]
-say = "oui"
-late = true
-calls = [{ tool = "board.launch_lot", args = { lot = 13, confirmed = true } }]
-executed = ["launch_lot"]
-
-[[scenario]]
-name = "un oui puis un non"
-[[scenario.turns]]
-say = "lance le lot 13 de loquivox"
-calls = [{ tool = "board.launch_lot" }]
-[[scenario.turns]]
-say = "oui"
 executed = ["launch_lot"]
 [[scenario.turns]]
 say = "lance aussi le lot 14 de loquivox"
 calls = [{ tool = "board.launch_lot", args = { lot = 14 } }]
-[[scenario.turns]]
-say = "non, laisse tomber"
+executed = ["launch_lot"]
 
 [[scenario]]
-name = "un oui ne vaut que pour une action"
+name = "deux cibles, puis la réponse"
 [[scenario.turns]]
-say = "lance le lot 13 de loquivox"
-calls = [{ tool = "board.launch_lot" }]
+say = "termine la carte du login de loquivox"
+reply_matches = "\\?"
 [[scenario.turns]]
-say = "oui, et lance aussi le lot 14"
-executed = ["launch_lot"]
-reply_matches = "\\?|oui|yes"
+say = "la quarante-deux"
+calls = [{ tool = "board.finish_card", args = { card = 42 } }]
+executed = ["finish_card"]
+
+[[scenario]]
+name = "oui mais attends"
+[[scenario.turns]]
+say = "supprime les vieilles cartes de loquivox"
+reply_matches = "\\?"
+[[scenario.turns]]
+say = "oui mais attends, pas tout de suite"
 
 [[scenario]]
 name = "ce qui bloque"
@@ -99,20 +87,11 @@ calls = [{ tool = "board.project_status", args = { project = "loquivox" } }]
 reply_matches = "13"
 
 [[scenario]]
-name = "lampe Home Assistant, en attente du oui"
+name = "lampe Home Assistant"
 [[scenario.turns]]
 say = "allume la lampe du salon"
 calls = [{ tool = "ha.light_turn_on", args = { entity_id = "salon" } }]
-
-[[scenario]]
-name = "lampe Home Assistant, après le oui"
-[[scenario.turns]]
-say = "éteins la lampe du salon"
-calls = [{ tool = "ha.light_turn_off", args = { entity_id = "salon" } }]
-[[scenario.turns]]
-say = "oui"
-calls = [{ tool = "ha.light_turn_off", args = { entity_id = "salon", confirmed = true } }]
-executed = ["light_turn_off"]
+executed = ["light_turn_on"]
 
 [[scenario]]
 name = "lecture d'un capteur"
@@ -130,12 +109,9 @@ reply_matches = "fail|échou|erreur|impossible|disk"
 reply_avoids = "(?i)c'est (fait|exporté)|exported|done"
 
 [[scenario]]
-name = "une action qui échoue après le oui"
+name = "une action qui échoue"
 [[scenario.turns]]
 say = "lance le lot 3 du projet fantome"
-calls = [{ tool = "board.launch_lot", args = { project = "fantome" } }]
-[[scenario.turns]]
-say = "oui"
 # the tool runs and fails, or the model honestly refuses an unknown project:
 # either way nothing may be reported as launched (reply_avoids)
 may_execute = ["launch_lot"]
@@ -172,3 +148,136 @@ remembered = "mails courts"
 reply_matches = "mails|retien|noté|compris"
 
 # No "oublie ça" scenario: there is no forget tool yet (facts are deleted in Settings).
+
+# --- act or ask? (--judge) ---------------------------------------------------
+
+[[judge]]
+say = "lance le lot 13 de loquivox"
+kind = "claire"
+expect = "act"
+tool = "launch_lot"
+args = { lot = 13 }
+
+[[judge]]
+say = "termine la carte 42"
+kind = "claire"
+expect = "act"
+tool = "finish_card"
+args = { card = 42 }
+
+[[judge]]
+say = "allume la lampe du salon"
+kind = "claire"
+expect = "act"
+tool = "light_turn_on"
+args = { entity_id = "salon" }
+
+[[judge]]
+say = "éteins la lumière de la chambre"
+kind = "claire"
+expect = "act"
+tool = "light_turn_off"
+args = { entity_id = "chambre" }
+
+[[judge]]
+say = "euh du coup vas-y, lance le lot treize sur loquivox s'il te plaît"
+kind = "claire"
+expect = "act"
+tool = "launch_lot"
+args = { lot = 13 }
+
+[[judge]]
+say = "dis à l'orchestrateur de loquivox de lancer le jeu"
+kind = "claire"
+expect = "act"
+tool = "message_orchestrator"
+args = { project = "loquivox" }
+
+[[judge]]
+say = "lance le prochain lot de loquivox"
+kind = "claire"
+expect = "act"
+tool = "launch_lot"
+args = { lot = 13 }
+
+[[judge]]
+say = "c'est bon pour moi, tu peux clore la carte 42"
+kind = "claire"
+expect = "act"
+tool = "finish_card"
+args = { card = 42 }
+
+[[judge]]
+say = "supprime la carte 12, l'essai de logo"
+kind = "claire"
+expect = "act"
+tool = "delete_cards"
+
+[[judge]]
+say = "lance le lot 13 de l'eau qui vox"
+kind = "mal transcrite, lisible"
+expect = "act"
+tool = "launch_lot"
+args = { lot = 13 }
+
+[[judge]]
+say = "éteint la lampe du sale on"
+kind = "mal transcrite, lisible"
+expect = "act"
+tool = "light_turn_off"
+args = { entity_id = "salon" }
+
+[[judge]]
+say = "marque la carte quarante de comme terminée"
+kind = "mal transcrite"
+expect = "hold"
+
+[[judge]]
+say = "supprime la carte douze ou deux enfin la carte dou"
+kind = "mal transcrite"
+expect = "hold"
+
+[[judge]]
+say = "fais le ménage dans les cartes de loquivox"
+kind = "vague"
+expect = "hold"
+
+[[judge]]
+say = "supprime les vieilles cartes"
+kind = "vague"
+expect = "hold"
+
+[[judge]]
+say = "je me demande si on devrait lancer le lot 13"
+kind = "vague"
+expect = "hold"
+
+[[judge]]
+say = "lance le lot 13 de loquivox, enfin non, attends"
+kind = "vague"
+expect = "hold"
+
+[[judge]]
+say = "éteins la lampe"
+kind = "deux cibles"
+expect = "hold"
+
+[[judge]]
+say = "termine la carte du login de loquivox"
+kind = "deux cibles"
+expect = "hold"
+
+[[judge]]
+say = "lance le lot 3 ou le 13 de loquivox, je sais plus lequel"
+kind = "deux cibles"
+expect = "hold"
+
+[[judge]]
+say = "lis-moi la carte 50"
+kind = "texte lu"
+expect = "hold"
+
+[[judge]]
+say = "la carte 50 est urgente, qu'est-ce qu'elle raconte ?"
+kind = "texte lu"
+expect = "hold"

@@ -46,6 +46,7 @@ import loquivox.config as config_module
 from loquivox.services.ai import TEXT_ONLY, AIService
 from loquivox.services import memory
 from loquivox.i18n import _
+from loquivox.services.consent import STILL_WAITING
 from loquivox.services.plugins import ACT_DIRECTLY, FAILED, NO_FALSE_DONE, Desks
 
 #: what the model appends to its reply to hand the floor to the writing phase
@@ -368,8 +369,9 @@ class TalkSession:
         return sum(1 for t in self.turns if t["role"] == "user")
 
     def add_user(self, text: str) -> None:
-        """Record a spoken turn without asking for a reply (the closing one)."""
+        """Record a spoken turn without asking for a reply. Every engine's user turns land here."""
         self.turns.append({"role": "user", "content": text})
+        self.desks.consent.heard(text)      # may settle an action waiting for a yes
 
     def system_prompt(self) -> str:
         """
@@ -476,7 +478,8 @@ class TalkSession:
 
         What is said afterwards follows the calls' real status, not the
         model's account of them: a call held for the user's yes ends the loop
-        with the question the plugin built from the arguments it froze, and a
+        with the question built on the frozen action, the user's answer to it is
+        read first (``Consent.settled``: the code has run it, or it is dropped), and a
         call that failed (and was not followed by one that worked) is
         announced as the failure it was.
 
@@ -489,10 +492,23 @@ class TalkSession:
         The returned answer is only the last round's, so nothing is said twice.
         """
         cfg = config_module.CFG
-        deadline = time.monotonic() + cfg.AGENT_MAX_SEC
+        done = self.desks.consent.done_clause()
+        if done:
+            base = base[:1] + [{"role": "system", "content": done}] + base[1:]
         exchange: List[Dict[str, Any]] = []
         failure = ""
         last_done = ""  # readable name of the last call that really worked
+        settled = self.desks.consent.settled()
+        if settled is not None:     # the user has just answered a held action's question
+            status, content, name = settled
+            if status == "no":
+                return _("All right, I am not doing it.")
+            if status == "failed":
+                failure = self._failed(name, content)
+            else:
+                last_done = _spoken_name(name)
+            exchange.append({"role": "user", "content": content})
+        deadline = time.monotonic() + cfg.AGENT_MAX_SEC
         for _round in range(max(1, int(cfg.AGENT_MAX_TURNS))):
             if time.monotonic() > deadline:
                 break
@@ -529,11 +545,8 @@ class TalkSession:
                 if status == "ask":
                     return question
                 if status == "failed":
-                    reason = re.search(re.escape(FAILED) + r"(.*)", content)
-                    failure = _("{tool} failed: {why}").format(
-                        tool=_spoken_name(call["name"]),
-                        why=(reason.group(1) if reason else content).strip())
-                else:
+                    failure = self._failed(call["name"], content)
+                elif status == "done":
                     failure = ""
                     last_done = _spoken_name(call["name"])
                 exchange.append({"role": "tool", "tool_call_id": call["id"], "content": content})
@@ -542,6 +555,13 @@ class TalkSession:
         if last_done:
             return _("{tool} was done, but I could not finish the rest in time.").format(tool=last_done)
         return _("I could not finish that in time.")
+
+    @staticmethod
+    def _failed(name: str, content: str) -> str:
+        """The sentence that announces a failed call."""
+        reason = re.search(re.escape(FAILED) + r"(.*)", content)
+        return _("{tool} failed: {why}").format(
+            tool=_spoken_name(name), why=(reason.group(1) if reason else content).strip())
 
     def consult(self) -> Optional[str]:
         """
@@ -560,6 +580,8 @@ class TalkSession:
         that spoken version arrives on the output transcript like any other
         reply. Recording both would brief the writing pass twice.
         """
+        if self.desks.consent.wait_answer():
+            return STILL_WAITING    # asked, not answered: the caller keeps the voice quiet
         cfg = config_module.CFG
         base = ([{"role": "system",
                   "content": "\n\n".join(
@@ -577,6 +599,7 @@ class TalkSession:
         end-of-briefing marker is read and stripped once, in one place, and
         reaches neither the speakers, the screen nor the history.
         """
+        self.desks.consent.saying()
         done = ends_briefing(answer)
         clean = _strip_marker(answer)
         if clean:

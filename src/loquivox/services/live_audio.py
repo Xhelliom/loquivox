@@ -297,6 +297,8 @@ class LiveAudio:
             self._last_delta[role] = self._last_activity = time.monotonic()
             if role == "user":
                 self._asked_at = self._last_activity
+            else:
+                self._session.desks.consent.saying()
         ChatManager.stream(role, _strip_marker(text) if role == "assistant" else text)
 
     def _on_user_said(self, text: str) -> None:
