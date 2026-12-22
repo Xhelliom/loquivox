@@ -2009,6 +2009,12 @@ class SettingsDialog:
         cls._bubble_size_handler = cls._bubble_size.connect(
             "value-changed", cls._on_bubble_size_changed)
         cls._field(body, _("Bubble size (px)"), cls._bubble_size, labels)
+        gaze = Gtk.CheckButton(label=_("Cursor comes out of the bubble, which watches it (trial)"))
+        gaze.set_tooltip_text(_("For the cursor of Desktop control: it returns into the bubble, "
+                                "and the bubble looks its way without moving."))
+        gaze.set_active(config_module.CFG.COMPANION_CURSOR_FROM_BUBBLE)
+        gaze.connect("toggled", cls._on_cursor_from_bubble_toggled)
+        body.pack_start(gaze, False, False, 0)
         cls._fit_bubble_preview()
         cls._bubble_status = Gtk.Label()
         cls._bubble_status.set_xalign(0)
@@ -2032,6 +2038,19 @@ class SettingsDialog:
         from loquivox.handlers import companion
         companion.restyle()
         cls._bubble_area.queue_draw()
+
+    @classmethod
+    def _on_cursor_from_bubble_toggled(cls, check: Gtk.CheckButton) -> None:
+        from loquivox.config_io import ConfigWriteError, update_section
+        try:
+            update_section("companion", {"cursor_from_bubble": check.get_active()})
+        except ConfigWriteError as e:
+            cls._bubble_status.set_text(f"❌ {e}")
+            cls._bubble_status.show()
+            return
+        cls._bubble_status.hide()
+        config_module.reload_config()
+        print(f"🫧 Companion cursor from the bubble: {'on' if check.get_active() else 'off'}")
 
     @classmethod
     def _on_bubble_size_changed(cls, spin: Gtk.SpinButton) -> None:

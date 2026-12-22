@@ -442,6 +442,10 @@ CATALOG = {
         "Taille de la bulle (px)",
     "Also on the mouse wheel over the bubble":
         "Aussi à la molette sur la bulle",
+    "Cursor comes out of the bubble, which watches it (trial)":
+        "Le curseur sort de la bulle, qui le suit du regard (essai)",
+    "For the cursor of Desktop control: it returns into the bubble, and the bubble looks its way without moving.":
+        "Pour le curseur du contrôle du bureau : il rentre dans la bulle, et la bulle regarde vers lui sans bouger.",
     "Music and other sounds":
         "Musique et autres sons",
     "A classic Bluetooth headset pauses every player when its microphone opens, and nothing resumes them. Lowering the volume instead only shows on speakers, a wired headset or a Bluetooth LE Audio headset — on a classic one it behaves like resume.":
