@@ -271,7 +271,7 @@ def turn_complete(vad, snapshot: Callable[[], Optional[np.ndarray]],
     detector = ready_detector()
     if detector is None:
         return True
-    if vad.silent_for * 1000 >= cfg.TALK_TURN_MAX_SILENCE_MS:
+    if vad.quiet_for * 1000 >= cfg.TALK_TURN_MAX_SILENCE_MS:
         return True
     probability = detector.probability(snapshot(), sample_rate)
     if probability is None or probability >= cfg.TALK_TURN_THRESHOLD:

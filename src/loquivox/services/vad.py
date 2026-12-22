@@ -71,6 +71,7 @@ class VoiceActivityDetector:
         self._level = self.threshold      # activation level, refined by calibration
         self._speech = 0.0                # seconds of speech seen this turn
         self._last_voice: Optional[float] = None  # elapsed at the last voiced chunk
+        self._spoke_at = 0.0              # same, but rearm() leaves it alone
 
         #: seconds of audio fed so far
         self.elapsed = 0.0
@@ -116,7 +117,7 @@ class VoiceActivityDetector:
 
         if rms >= self._level:
             self._speech += len(audio) / self.sample_rate
-            self._last_voice = self.elapsed
+            self._last_voice = self._spoke_at = self.elapsed
             self.speech_started = True
         elif (self.speech_started
               and self._speech >= self._min_speech
@@ -152,13 +153,18 @@ class VoiceActivityDetector:
         self._calibration = 0.0
         self._noise_samples = []
         self._speech = max(self._speech, max(0.0, seconds))
-        self._last_voice = self.elapsed
+        self._last_voice = self._spoke_at = self.elapsed
         self.speech_started = True
 
     @property
     def speech_seconds(self) -> float:
         """Seconds of speech heard this turn — how sure we are someone spoke."""
         return self._speech
+
+    @property
+    def quiet_for(self) -> float:
+        """Seconds since anyone was heard, re-arms included: what caps a turn."""
+        return self.elapsed - self._spoke_at
 
     @property
     def silent_for(self) -> float:

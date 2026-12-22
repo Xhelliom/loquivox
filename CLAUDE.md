@@ -1029,6 +1029,14 @@ busy (a call), and while dictating or in F4/F6 (`drop_utterance`). The
 follow-up window takes the name without its judge. Nothing is logged but
 « nom entendu ». Off: nothing buffered, nothing transcribed. False wakes:
 `tests/bench_name.py` (synthetic voices, not a real office).
+**Never silent**: every utterance given up leaves one journal line, « énoncé abandonné : <reason> »
+(deaf state, microphone held by another program — named —, nothing recognised, name not heard or
+not confirmed, too short, start cut after `TAIL_MAX`, mic released), never the words
+(`tests/test_name_abandon.py`). `media.mic_busy` counts any program reading the mic: a browser tab
+that keeps it open (seen: Zen holding the Herdwise tab) makes the name deaf. The local
+transcription cuts whisper's window to the utterance (`audio_ctx`, ≥ 512 ≈ 10 s): several times
+faster on a CPU. The pass that confirms a name keeps the whole window: cut too, it added a
+false wake. The turn cap counts `vad.quiet_for`, which `rearm()` leaves alone.
 
 **Active listening** (tray or bubble menu; `STATE.active_listening`, never persisted). The
 name-anywhere path (every utterance, whisper.cpp) plus a verdict: `services/addressee.py`

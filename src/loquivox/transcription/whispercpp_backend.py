@@ -81,10 +81,12 @@ class WhisperCppBackend(TranscriptionBackend):
     _binary_probed: bool = False
     _probe_lock = threading.Lock()
 
-    def __init__(self, model: str, n_threads: int = 4, prompt: str = "") -> None:
+    def __init__(self, model: str, n_threads: int = 4, prompt: str = "",
+                 audio_ctx: int = 0) -> None:
         self._model_name = model
         self._n_threads = n_threads
         self._prompt = prompt
+        self._audio_ctx = audio_ctx   # encoder frames, 0 = whisper's whole 30 s
 
     # -- engine / model discovery --------------------------------------------
 
@@ -166,6 +168,8 @@ class WhisperCppBackend(TranscriptionBackend):
         ]
         if self._prompt:  # vocabulary hint (same role as Groq's `prompt`)
             cmd += ["--prompt", self._prompt]
+        if self._audio_ctx:
+            cmd += ["-ac", str(self._audio_ctx)]
         return cmd
 
     @staticmethod

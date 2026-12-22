@@ -72,6 +72,11 @@ class _NoKeys:
         yield
 
 
+def _busy(holder) -> str:
+    """``media.mic_busy``'s answer as a journal reason."""
+    return f"micro occupé ({holder})" if isinstance(holder, str) else "micro occupé"
+
+
 def _not_thinking() -> bool:
     return False
 
@@ -229,14 +234,31 @@ def heard_name(text: str) -> bool:
 _whisper_lock = threading.Lock()   # one engine run at a time
 
 
+class _Unconfirmed(str):
+    """What the second pass heard when it did not hear the name again."""
+
+
+def _audio_ctx(audio) -> int:
+    """Encoder frames (50 per second) for this utterance. whisper.cpp encodes 30 s whatever
+    the length: cut to the sentence, it is several times faster. Never under ~10 s, where
+    base starts inventing."""
+    return min(1500, max(512, len(audio) // 320 + 128))
+
+
+def _abandon(why: str) -> None:
+    """An utterance given up on: the reason, never the words."""
+    print(f"🫧 Companion: énoncé abandonné : {why}")
+
+
 def _transcribe_locally(audio) -> str:
     """whisper.cpp, whatever the dictation backend: a bystander's words never go to the cloud."""
     try:
         from loquivox.transcription.whispercpp_backend import WhisperCppBackend
         cfg = config_module.CFG
-        def run(hint: str) -> str:
+        def run(hint: str, audio_ctx: int = _audio_ctx(audio)) -> str:
             prompt = f"{cfg.VOCABULARY} {hint}".strip()
-            backend = WhisperCppBackend(model=cfg.WHISPERCPP_MODEL, prompt=prompt)
+            backend = WhisperCppBackend(model=cfg.WHISPERCPP_MODEL, prompt=prompt,
+                                        audio_ctx=audio_ctx)
             return backend.transcribe(audio, 16000, cfg.WHISPER_LANGUAGE) or ""
 
         with _whisper_lock:
@@ -245,9 +267,9 @@ def _transcribe_locally(audio) -> str:
             hint, confirm = _name_prompts()
             text = run(hint)
             if heard_name(text):
-                again = run(confirm)
+                again = run(confirm, 0)   # whole window: the short one adds false wakes
                 if not heard_name(again):
-                    return again
+                    return _Unconfirmed(again)
             return text
     except Exception as e:
         print(f"⚠️  Companion: local transcription unavailable ({e})")
@@ -276,6 +298,7 @@ class Companion:
         self._heard = float("-inf")   # monotonic time of the last word heard in standby
         self._retry = float("-inf")   # no source wake before this
         self._last: tuple = ([], 0.0)  # (turns, monotonic end) of the previous session, to resume
+        self._drop_said = False       # this dictation's dropped sentence is in the journal
         self._ducking = False         # the music is down because someone speaks
         self._user_run = 0            # consecutive mic blocks above the speech bar
         self._user_last = float("-inf")   # monotonic time of the last confirmed user speech
@@ -302,7 +325,7 @@ class Companion:
                 self.set_mode("active")     # asked for by hand: silence is over
         else:
             addressee.stop()
-            self.presence.drop_utterance()
+            self.presence.drop_utterance("écoute coupée")
         self.bubble.restyle()
         from loquivox.ui.tray import TrayManager  # lazy: GTK
         TrayManager.update_menu()
@@ -436,7 +459,11 @@ class Companion:
             self._heard = time.monotonic()
         # what is dictated, or said to F4/F6, may hold the name: it is not a call
         if self._keeps_all() and (STATE.recording or STATE.talk_active):
-            self.presence.drop_utterance()
+            why = "dictée en cours" if STATE.recording else "conversation en cours"
+            if self.presence.drop_utterance("" if self._drop_said else why):
+                self._drop_said = True
+        else:
+            self._drop_said = False
         if not STATE.companion_session:
             self.bubble.set_level(level)
 
@@ -509,6 +536,8 @@ class Companion:
         it opened (wake_word, name, follow_up, key, notification), for the events."""
         if (self._away or not (force or self.presence_on()) or STATE.talk_active or STATE.recording
                 or STATE.companion_session):
+            if cause in ("name", "addressed", "follow_up"):   # a sentence is lost with it
+                _abandon(self._why_deaf() or "compagnon en silence")
             return
         from loquivox.services.talk import TalkSession
         STATE.talk_active = STATE.companion_session = True
@@ -557,8 +586,9 @@ class Companion:
 
     def _follow_up(self, blocks: list) -> None:
         """An utterance heard just after a session: for us? The journal says why, never what."""
-        if self._mic_busy():
-            ok, why = False, "micro occupé"
+        holder = self._mic_busy()
+        if holder:
+            ok, why = False, _busy(holder)
         else:
             text = self._transcribe(np.concatenate(blocks)) or ""
             if self._keeps_all() and heard_name(text):
@@ -577,19 +607,41 @@ class Companion:
         """Permanent listening (``name_anywhere`` or active listening): wake if the name
         is in the sentence or, in active listening, if it is judged addressed to us.
         Nothing is kept or printed of the words otherwise."""
-        if not self._free_to_listen() or self._mic_busy():   # a call: not for us
+        why = self._why_deaf()
+        if not why:
+            holder = self._mic_busy()   # a call: not for us
+            why = _busy(holder) if holder else ""
+        if why:
+            _abandon(why)
             return
-        text = self._transcribe(np.concatenate(blocks)) or ""
-        if not self._free_to_listen():
-            return
-        if heard_name(text):
+        text = self._transcribe(np.concatenate(blocks))
+        text = "" if text is None else text
+        why = self._why_deaf()
+        if why:
+            _abandon(f"{why} pendant la transcription")
+        elif heard_name(text):
             self._wake_by_name(blocks)
         elif STATE.active_listening:
             self._wake_if_addressed(text, blocks)
+        elif isinstance(text, _Unconfirmed):
+            _abandon("nom non confirmé par la seconde passe")
+        else:
+            _abandon("nom non entendu" if text.strip() else "rien reconnu")
+
+    def _why_deaf(self) -> str:
+        """Why a sentence heard in standby is not for us right now, "" when it may be."""
+        if not self._keeps_all():
+            return "écoute coupée"
+        if not self.presence_on():
+            return "compagnon en silence"
+        if STATE.recording:
+            return "dictée en cours"
+        if STATE.talk_active or STATE.companion_session:
+            return "conversation en cours"
+        return ""
 
     def _free_to_listen(self) -> bool:
-        return (self._keeps_all() and self.presence_on()
-                and not (STATE.recording or STATE.talk_active or STATE.companion_session))
+        return not self._why_deaf()
 
     def _last_exchange(self) -> str:
         return " ".join(t["content"] for t in self._last[0][-2:] if isinstance(t["content"], str))
@@ -601,7 +653,9 @@ class Companion:
                          if isinstance(t["content"], str)) if recent else ""
         ok, why = addressee.judge(text, last)
         print(f"👂 Listening: {'oui' if ok else 'non'}, {why}")
-        if ok and self._free_to_listen():
+        if ok and not self._free_to_listen():
+            _abandon(self._why_deaf())
+        elif ok:
             self.presence.keep_tail(blocks)   # nothing to say again
             self.wake(cause="addressed")
 
