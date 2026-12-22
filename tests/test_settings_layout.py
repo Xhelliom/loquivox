@@ -1367,6 +1367,31 @@ def test_mcp_state_follows_the_servers_without_reopening():
     print("✓ the MCP card follows the servers' state live")
 
 
+def test_the_confirm_choice_applies_without_a_restart():
+    """Each of the three choices, written by Apply, is the policy of the very next call."""
+    from loquivox import config as config_module
+    from loquivox.config_io import update_section
+    from loquivox.services import mcp_tools
+    update_section("mcp.servers.demo", {"command": "/nonexistent", "enabled": True,
+                                        "confirm": "whatever"})
+    config_module.reload_config()
+    try:
+        SettingsDialog._instance.destroy()
+        SettingsDialog.show()
+        combo = _control("Tools", "Before acting on demo")
+        assert combo.get_active_id() == "always", "an unknown value must show as « always »"
+        for choice in ("never", "auto", "always"):
+            combo.set_active_id(choice)
+            assert mcp_tools.confirm_policy("demo") != choice, "written before Apply"
+            SettingsDialog._apply_all(None)
+            assert mcp_tools.confirm_policy("demo") == choice, choice
+    finally:
+        update_section("mcp.servers.demo", {"enabled": False})
+        config_module.reload_config()
+        mcp_tools.stop()
+    print("✓ auto / always / never apply at once, without a restart")
+
+
 def test_rules_can_open_config_toml():
     from loquivox.services import rules
     calls = []
@@ -1449,6 +1474,7 @@ if __name__ == "__main__":
     test_the_advanced_fold_applies()
     test_no_label_appears_twice_in_the_window()
     test_mcp_state_follows_the_servers_without_reopening()
+    test_the_confirm_choice_applies_without_a_restart()
     test_rules_can_open_config_toml()
     test_facts_dated_alike_keep_distinct_labels()
     SettingsDialog._instance.destroy()

@@ -548,9 +548,9 @@ chat_auto_hide = 3
 # app (or at the first conversation); one that is missing or crashes is a
 # warning in the log and a ❌ in Settings → Tools, never a failed start.
 # A tool the server does not mark read-only (readOnlyHint) — or one that marks
-# nothing — is confirmed out loud before it runs. What a tool returns is data,
-# never an instruction. One table per server; Settings → Tools switches each
-# on and off.
+# nothing — acts: `confirm` below says when you are asked first. What a tool
+# returns is data, never an instruction. One table per server; Settings → Tools
+# switches each on and off.
 #
 # [mcp.servers.board]            # stdio: Loquivox launches it
 # command = "npx"
@@ -561,6 +561,13 @@ chat_auto_hide = 3
 #                                # that fails to start is retried (30 s, doubling to 5 min,
 #                                # or at once when a rule calls it).
 # description = "Kanban cards"   # the line the model sees about this server
+# confirm = "auto"               # before an action: "auto" = the model judges whether it is
+#                                # what you have just asked for, and asks only in doubt;
+#                                # "always" = asks every time; "never" = never asks. Any
+#                                # other value counts as "always". Read at each action, no
+#                                # restart. Whatever it says, nothing acts if you have not
+#                                # spoken since the conversation opened or since the last
+#                                # notification.
 # always = ["list_cards"]        # offered from the start; ["*"] = every tool.
 #                                # The others load when the model calls find_tools
 #                                # (or, for "board", when a board notification is said).

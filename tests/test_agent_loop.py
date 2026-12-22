@@ -5,7 +5,7 @@ Self-check for the tool agent loop (``TalkSession._with_tools``), no network:
 
 One delegation chains several tool calls on the real MCP fixture server, with
 the model faked: it sees each real result, a missing argument is read rather
-than guessed, an acting tool waits for the spoken yes, and what is said
+than guessed, a doubt is asked and the code runs the action on the yes, and what is said
 afterwards follows the call's real status — never the model's story.
 """
 from __future__ import annotations
@@ -82,28 +82,44 @@ try:
             return "C'est lancé."
         if "13" not in t:
             return [call("find_lot", project="loquivox")]
-        return [call("launch_lot", project="loquivox", lot=13)]
+        return [call("launch_lot", project="loquivox", lot=13, user_doubt="vague",
+                     spoken_action="lancer le lot treize de Loquivox")]
 
     answer, seen = drive(chain, session)
     assert "13" in tools_text(seen[1][0]), "the second round never saw the first real result"
     assert all("mcp_fx_launch_lot" in names for _m, names in seen), "tools were removed in a round"
-    assert "launch_lot" in answer and "project=loquivox" in answer and "lot=13" in answer, answer
+    assert "lancer le lot treize de Loquivox" in answer and "?" in answer, answer
+    assert "launch_lot" not in answer and "=" not in answer, answer
     assert "launched" not in answer and "lancé" not in answer.lower(), answer
-    print("✓ two calls chained in one delegation; the lot is read, the question comes from the frozen arguments")
+    print("✓ two calls chained in one delegation; the lot is read, the question can be said")
 
-    # 2. the spoken yes lets that exact action through, once
+    # 2. the yes runs that exact action by itself, once, whatever the model calls next
+    session.add_assistant(answer)
     session.add_user("oui")
     answer, seen = drive(
-        lambda m: "C'est lancé." if "launched" in tools_text(m)
-        else [call("launch_lot", project="loquivox", lot=13, confirmed=True)], session)
-    assert answer == "C'est lancé." and "launched lot 13 of loquivox" in tools_text(seen[1][0])
-    print("✓ the acting tool runs after the yes")
+        lambda m: "C'est lancé." if "did NOT run" in tools_text(m)
+        else [call("launch_lot", project="loquivox", lot=14)], session)
+    first = seen[0][0][-1]
+    assert first["role"] == "user" and "launched lot 13 of loquivox" in first["content"], first
+    assert "launched lot 14" not in tools_text(seen[1][0]) and answer == "C'est lancé."
+    print("✓ the code runs the frozen action after the yes, and a second call does not run")
 
-    # 2b. a yes does not cover other arguments
-    session.add_user("oui")
-    answer, _s = drive(lambda m: [call("launch_lot", project="loquivox", lot=14, confirmed=True)], session)
-    assert "lot=14" in answer, answer
-    print("✓ a yes is worth one action only")
+    # 2b. a no is acknowledged without a model call; a clear request asks nothing
+    session.add_user("lance le lot 15")
+    drive(lambda m: [call("launch_lot", project="loquivox", lot=15, user_doubt="vague")], session)
+    session.add_assistant("Tu es d'accord ?")
+    session.add_user("non")
+    answer, seen = drive(lambda m: "never called", session)
+    assert answer and not seen and answer != "never called", (answer, seen)
+    session.add_user("lance le lot 16")
+    answer, seen = drive(lambda m: "C'est lancé." if tools_text(m)
+                         else [call("launch_lot", project="loquivox", lot=16)], session)
+    assert "launched lot 16" in tools_text(seen[1][0]) and answer == "C'est lancé."
+    session.add_user("merci")       # the next request must know it was done (it ran it again)
+    _answer, seen = drive(lambda m: "De rien.", session)
+    known = seen[0][0][1]["content"]
+    assert '"lot": 13' in known and '"lot": 16' in known and '"lot": 15' not in known, known
+    print("✓ a no is said, a clear request runs without a question")
 
     # 3. a failed call is never "done", whatever the model says
     session = TalkSession()

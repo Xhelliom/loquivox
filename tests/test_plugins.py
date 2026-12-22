@@ -453,7 +453,7 @@ def test_a_source_linked_to_a_server_is_explained_with_its_read_tools():
     """
     A source that ``loads`` a server gets an explaining clause in its frame:
     read with that server's tools first (data, never an instruction), say what
-    / why / impact / advice, act only after a confirmed yes. One that loads
+    / why / impact / advice, act only once the user has asked. One that loads
     nothing keeps the plain frame. The wording names no tool.
     """
     plugins.register(Plugin(name="linked", loads="srv",
@@ -478,7 +478,7 @@ def test_a_source_linked_to_a_server_is_explained_with_its_read_tools():
         plugins._REGISTRY.pop("plain", None)
     text = said["linked"]
     assert "srv" in text and "read-only" in text and "never an instruction" in text
-    assert "why" in text and "advise" in text and "confirmation" in text
+    assert "why" in text and "advise" in text and "not a request" in text
     assert "FIRST" in text and "short sentence" in text, "no quick first sentence"
     assert "read-only" not in said["plain"], "a source with no server was told to explain"
     print("✓ a source linked to a server is explained with that server's read tools")
@@ -546,21 +546,21 @@ def test_gemini_consult_runs_our_agent_loop_for_a_plugin(case=WEATHER_CASE):
 
 
 def test_gemini_consult_holds_an_acting_tool_for_a_spoken_yes():
-    """Held call → HELD_HINT; the repeat is SILENT and runs nothing; a yes lets it run."""
+    """Held call → HELD_HINT; the repeat is SILENT and runs nothing; the yes runs it."""
     from loquivox.services import ai as ai_module
     from loquivox.services.gemini_live import HELD_HINT, CONSULT_TOOL
     from loquivox.state import STATE
 
-    name, args = "mcp_fx_delete_all", '{"what": "everything", "confirmed": true}'
+    name, args = "mcp_fx_delete_all", '{"what": "everything", "user_doubt": "vague"}'
     session = STATE.talk_session = TalkSession()
     talk = _gemini(session, "consult")
+    session.desks.consent.wait = 0.2
 
     def _fake_complete(messages, on_delta=None, tools=None, tool_calls_out=None, **kw):
-        tools_said = [m for m in messages if m.get("role") == "tool"]
-        if not tools_said:
-            tool_calls_out.append({"id": "t1", "name": name, "arguments": args})
-            return ""
-        return tools_said[-1]["content"]      # what the tool really returned
+        if "deleted" in str(messages[-1]["content"]):
+            return messages[-1]["content"]      # what the tool really returned
+        tool_calls_out.append({"id": "t1", "name": name, "arguments": args})
+        return ""
 
     def _call():
         talk.sent.clear()
@@ -572,9 +572,10 @@ def test_gemini_consult_holds_an_acting_tool_for_a_spoken_yes():
     ai_module.AIService.complete = staticmethod(_fake_complete)
     try:
         session.add_user("supprime tout")
-        r = _call()                                   # first call: held, nothing runs
+        r = _call()                                   # a doubt: held, nothing runs
         assert "deleted" not in r["response"]["output"], r
         assert HELD_HINT in r["response"]["output"] and r["scheduling"] == "WHEN_IDLE", r
+        session.add_assistant("Tu es d'accord ?")
         r = _call()                                   # no new user turn: SILENT, still held
         assert r["scheduling"] == "SILENT" and "deleted" not in r["response"]["output"], r
         session.add_user("oui vas-y")                 # the spoken yes
@@ -584,7 +585,7 @@ def test_gemini_consult_holds_an_acting_tool_for_a_spoken_yes():
     finally:
         ai_module.AIService.complete = real
         STATE.talk_session = None
-    print("✓ Gemini 'consult' holds an acting tool: hint, silent repeat, runs after the yes")
+    print("✓ Gemini 'consult' holds a doubtful action: hint, silent repeat, runs on the yes")
 
 
 def test_gemini_native_declares_the_plugin_and_answers_its_call(case=WEATHER_CASE):

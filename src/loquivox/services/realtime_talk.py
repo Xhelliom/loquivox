@@ -37,6 +37,7 @@ import loquivox.config as config_module
 from loquivox.i18n import _
 from loquivox.services import media
 from loquivox.services.audio import resolve_input_device
+from loquivox.services.consent import TRANSCRIPT_WAIT
 from loquivox.services.talk import (FINISH_MARKER, _strip_marker, echo_note,
                                     user_said_done)
 from loquivox.services.vad import EchoGate
@@ -62,6 +63,7 @@ class RealtimeTalk:
                  instructions: str = "") -> None:
         cfg = config_module.CFG
         self._session = session
+        session.desks.consent.wait = TRANSCRIPT_WAIT
         self._model = model or cfg.TALK_REALTIME_MODEL
         self._voice = voice or cfg.TALK_REALTIME_VOICE
         self._instructions = instructions or session.system_prompt()
@@ -503,6 +505,8 @@ class RealtimeTalk:
             return
         from loquivox.managers.chat import ChatManager
 
+        if role == "assistant":
+            self._session.desks.consent.saying()
         text = self._live[role] = self._live.get(role, "") + delta
         ChatManager.stream(role, _strip_marker(text) if role == "assistant" else text)
 

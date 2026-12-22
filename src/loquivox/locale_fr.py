@@ -88,10 +88,20 @@ CATALOG = {
         "👁️ Je regarde…",
     "MCP servers":
         "Serveurs MCP",
-    "Servers declared under [mcp.servers.&lt;name&gt;] in config.toml give the conversation their tools. A tool that is not marked read-only is confirmed out loud before it runs. Needs the `mcp` extra. Under Live with OpenAI's backend, the backend's tools are fixed when the session opens: every tool is declared, `always` sorting does not apply there.":
-        "Les serveurs déclarés sous [mcp.servers.&lt;nom&gt;] dans config.toml donnent leurs outils à la conversation. Un outil qui n'est pas en lecture seule est confirmé à voix haute avant de s'exécuter. Nécessite l'extra `mcp`. Avec Live et le backend d'OpenAI, les outils du backend sont figés à l'ouverture de la session : tous les outils sont déclarés, le tri `always` ne s'y applique pas.",
-    "⚡ = acts: confirmed out loud before it runs":
-        "⚡ = agit : confirmé à voix haute avant de s'exécuter",
+    "Servers declared under [mcp.servers.&lt;name&gt;] in config.toml give the conversation their tools. A tool that is not marked read-only acts: each server says below when a question is asked before it runs. Needs the `mcp` extra. Under Live with OpenAI's backend, the backend's tools are fixed when the session opens: every tool is declared, `always` sorting does not apply there.":
+        "Les serveurs déclarés sous [mcp.servers.&lt;nom&gt;] dans config.toml donnent leurs outils à la conversation. Un outil qui n'est pas en lecture seule agit : chaque serveur dit ci-dessous quand une question est posée avant qu'il s'exécute. Nécessite l'extra `mcp`. Avec Live et le backend d'OpenAI, les outils du backend sont figés à l'ouverture de la session : tous les outils sont déclarés, le tri `always` ne s'y applique pas.",
+    "⚡ = acts on the outside world":
+        "⚡ = agit sur le monde extérieur",
+    "Before acting on {server}":
+        "Avant d'agir sur {server}",
+    "Asks only when in doubt":
+        "Demande seulement en cas de doute",
+    "Asks before every action":
+        "Demande avant chaque action",
+    "Never asks":
+        "Ne demande jamais",
+    "In doubt: the model judges whether the action is what you have just asked for. Whatever the choice, nothing acts if you have not spoken since the conversation opened or since the last notification.":
+        "En cas de doute : le modèle juge si l'action est bien ce que tu viens de demander. Quel que soit le choix, rien n'agit si tu n'as pas parlé depuis l'ouverture de la conversation ou depuis la dernière notification.",
     "up":
         "actif",
     "starting":
@@ -925,9 +935,12 @@ CATALOG = {
     "{tool} failed: {why}": "{tool} a échoué : {why}",
     "{tool} was done, but I could not finish the rest in time.": "{tool} a été fait, mais je n'ai pas pu terminer la suite à temps.",
     "I could not finish that in time.": "Je n'ai pas pu terminer à temps.",
-    "Run {tool} ({server}) with {args}? Say yes to go ahead.":
-        "Lancer {tool} ({server}) avec {args} ? Dis oui pour que j'y aille.",
-    "no arguments": "aucun argument",
+    "I am about to {action}. Do you agree?": "Je vais {action}. Tu es d'accord ?",
+    "act on {where} with: {what}": "agir sur {where} avec : {what}",
+    "act with: {what}": "agir avec : {what}",
+    "act on {where}": "agir sur {where}",
+    "do what you asked": "faire ce que tu as demandé",
+    "All right, I am not doing it.": "D'accord, je ne le fais pas.",
     "Like the conversation": "Comme la conversation",
     "The companion always talks through the Live engine. Each setting below follows the Conversation tab until you give it a value of its own.":
         "Le compagnon parle toujours par le moteur Live. Chaque réglage ci-dessous suit l'onglet Conversation tant que vous ne lui donnez pas de valeur propre.",
