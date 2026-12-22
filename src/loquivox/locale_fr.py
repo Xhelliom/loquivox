@@ -1107,10 +1107,6 @@ CATALOG = {
         'Écrire « {what} » dans {app}',
     'Press {what} in {app}':
         'Appuyer sur {what} dans {app}',
-    'Desktop control':
-        'Pilotage du bureau',
-    'In chat mode, the companion reads, clicks and types in the applications listed here, and nowhere else. Terminals, browsers, password managers and authentication prompts are always refused. Any key, any mouse movement or « stop » halts it. Needs niri.':
-        "En mode discussion, le compagnon lit, clique et tape dans les applications listées ici, et nulle part ailleurs. Les terminaux, les navigateurs, les gestionnaires de mots de passe et les demandes d'authentification sont toujours refusés. Toute touche, tout mouvement de souris ou « stop » l'arrête. Demande niri.",
     'Let the conversation act in my applications':
         'Laisser la conversation agir dans mes applications',
     'Act on the desktop':
@@ -1133,20 +1129,62 @@ CATALOG = {
         'écrire « {what} » dans {app}',
     'press {what} in {app}':
         'appuyer sur {what} dans {app}',
-    'Allowed applications':
-        'Applications autorisées',
+    'Desktop':
+        'Bureau',
+    'In chat mode, the companion reads, clicks and types in the applications ticked below, and nowhere else. Any key, any mouse movement or « stop » halts it. Needs niri.':
+        "En mode discussion, le compagnon lit, clique et tape dans les applications cochées ci-dessous, et nulle part ailleurs. Toute touche, tout mouvement de souris ou « stop » l'arrête. Demande niri.",
+    '⚠️ This session is not niri: it stays off here.':
+        "⚠️ Cette session n'est pas niri : il reste éteint ici.",
     'Install the driver':
         'Installer le pilote',
-    'Cua Driver {version} is installed.':
-        'Cua Driver {version} est installé.',
+    'Cua Driver':
+        'Cua Driver',
+    'Or, in a terminal: {command}':
+        'Ou, dans un terminal : {command}',
+    '✓ Cua Driver {version} is installed.':
+        '✓ Cua Driver {version} est installé.',
     'Cua Driver {version} is not installed: the button downloads it from GitHub and checks it. Nothing is installed system-wide.':
         "Cua Driver {version} n'est pas installé : le bouton le télécharge depuis GitHub et le vérifie. Rien n'est installé pour tout le système.",
+    '⚠️ The file found is not Cua Driver {version}: it is never started. Install it again.':
+        "⚠️ Le fichier trouvé n'est pas Cua Driver {version} : il n'est jamais lancé. Réinstallez-le.",
     'Downloading…':
         'Téléchargement…',
-    'Driver':
-        'Pilote',
-    'Always refused: {apps}':
-        'Toujours refusées : {apps}',
+    'Show a pointer where it is about to act':
+        'Montrer un curseur là où il va agir',
+    'Pointer':
+        'Curseur',
+    'Allowed applications':
+        'Applications autorisées',
+    'Nothing is ticked until you tick it. Terminals, web browsers, password managers, authentication prompts and Loquivox itself are always refused. An application missing from the list: open it, then refresh.':
+        "Rien n'est coché tant que vous ne le cochez pas. Les terminaux, les navigateurs web, les gestionnaires de mots de passe, les demandes d'authentification et Loquivox lui-même sont toujours refusés. Une application absente de la liste : ouvrez-la, puis actualisez.",
+    'Search an application':
+        'Chercher une application',
+    'Refresh':
+        'Actualiser',
+    'Allowed':
+        'Autorisées',
+    'Suggested':
+        'Proposées',
+    'Open now':
+        'Ouvertes en ce moment',
+    'Installed':
+        'Installées',
+    'Always refused':
+        'Toujours refusées',
+    'Loquivox itself':
+        'Loquivox lui-même',
+    'password manager':
+        'gestionnaire de mots de passe',
+    'terminal':
+        'terminal',
+    'web browser':
+        'navigateur web',
+    'authentication prompt':
+        "demande d'authentification",
+    'Electron applications (Obsidian, Discord…) can only be read when started with both the variable ACCESSIBILITY_ENABLED=1 and the option --force-renderer-accessibility. Tried on Obsidian:':
+        "Les applications Electron (Obsidian, Discord…) ne sont lisibles que lancées avec à la fois la variable ACCESSIBILITY_ENABLED=1 et l'option --force-renderer-accessibility. Essayé sur Obsidian :",
+    'It does not click from a picture of the screen yet: that will come with the next version of niri. A control it cannot read, it cannot click.':
+        "Il ne clique pas encore d'après une image de l'écran : cela viendra avec la prochaine version de niri. Un contrôle qu'il ne peut pas lire, il ne peut pas le cliquer.",
     'my voice':
         'ma voix',
     'Cannot open the conversation: {why}.':

@@ -647,6 +647,8 @@ class Config:
     #: when a question is asked before it acts (services/consent.py): "auto" =
     #: the model judges, "always" = before every action, "never"
     DESKTOP_CONFIRM: str = "auto"
+    #: show the companion's pointer (and the action's text) where it is about to act
+    DESKTOP_CURSOR: bool = True
 
     #: MCP servers whose tools join the conversation (services/mcp_tools.py),
     #: ``[mcp.servers.<name>]`` in config.toml: name → its table
@@ -1255,6 +1257,8 @@ def _build_config() -> Config:
         overrides["DESKTOP_APPS"] = tuple(str(a).strip() for a in desktop["apps"] if str(a).strip())
     if "confirm" in desktop:
         overrides["DESKTOP_CONFIRM"] = str(desktop["confirm"])
+    if "cursor" in desktop:
+        overrides["DESKTOP_CURSOR"] = desktop["cursor"] is not False
     if "board" in talk:
         overrides["TALK_BOARD"] = bool(talk["board"])
     if "board_pushed_only" in talk:

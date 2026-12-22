@@ -1072,7 +1072,11 @@ Realtime never drive the companion's bubble, so they have no such state.
 ### Desktop control (`services/desktop.py`)
 
 The plugin that acts in other applications: `[desktop] enabled` (off) and `apps`
-(app_id allow list, empty). niri only. Six `chat_only` tools (`desktop_windows`,
+(app_id allow list, empty), `confirm`, `cursor` (off: nothing drawn, no capture
+to find the window). niri only. Its card is Settings → Tools → Desktop
+(`_settings`, `tab="tools/desktop"`): applications are ticked from
+`app_choices` (open windows + the menu's applications, refused ones shown
+greyed), never typed. Six `chat_only` tools (`desktop_windows`,
 `focus`, `read`, `click`, `type`, `keys`), **no click from a picture and no
 picture sent anywhere**. The engine is Cua Driver, pinned
 (`services/desktop_driver.py`: version + two checksums, the binary re-checked
@@ -1080,7 +1084,8 @@ before every launch; `--install` or the Settings button is the only way in),
 `mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
 It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 
-- **Refused whatever the list says**: password managers, terminals, browsers,
+- **Refused whatever the list says**: Loquivox itself (its Settings hold the
+  list), password managers, terminals, browsers,
   authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
   holding a `password text` control, any `Exclusive` layer (a shell prompt).
   The focused window is checked again just before every send. No Super chord:
@@ -1506,7 +1511,7 @@ through the same `redact()`.
   count come first, **Dictation** (Transcription · Refinement) and **Companion**
   (General · Voice & thinking · Voice defaults · Presence · Notifications ·
   Memory), then what they share: **Sound** (Microphone & music · Echo guard ·
-  Spoken voice), **Tools** (Search · Writing & screen · MCP servers · Rules),
+  Spoken voice), **Tools** (Search · Writing & screen · Desktop · MCP servers · Rules),
   **Models & keys** (Models by role · Keys · Presets), **Appearance**,
   **Hotkeys** and **Support** (no sub-pages). **Legacy** (Engine · Flow) is
   last: only what F4 and F6 read (engine, Realtime, depth, free keyboard,

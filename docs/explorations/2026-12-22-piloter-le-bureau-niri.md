@@ -282,6 +282,7 @@ Le glissement ajoute environ 0,5 s par action, et la recherche 0,25 à 0,75 s su
 6. **Clic visuel.** Réglage de modèle dédié (gpt-6-luna par défaut). Dépend de 1 à 5.
 7. **Réglages et Electron.** Page dans Outils : applications autorisées, modèle, et l'explication des deux options à
    ajouter aux applications Electron.
+   **Fait**, sans le réglage de modèle (pas de clic visuel à régler) : Réglages › Outils › Bureau.
 8. **Au prochain niri publié :** refaire le tableau du § 1, passer au mode `bounded` et à la capture par fenêtre.
 
 ## Décisions à prendre par l'opérateur
