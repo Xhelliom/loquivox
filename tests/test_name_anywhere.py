@@ -34,7 +34,7 @@ def _cfg(**kw):
 
 
 def test_the_option_is_off_by_default_and_read_from_toml():
-    assert config_module.Config().COMPANION_NAME_ANYWHERE is False
+    assert config_module.Config().COMPANION_NAME_ANYWHERE is True
     path = Path(_hermetic.HOME) / ".config" / "loquivox" / "config.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("[companion]\nname_anywhere = true\n")

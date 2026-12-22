@@ -22,6 +22,7 @@ from loquivox.state import STATE  # noqa: E402
 
 
 class _Presence:
+    wake_error = ""
     def __init__(self, log): self.log, self.listening = log, True
     def release(self): self.log.append("release"); self.listening = False
     def resume(self): self.log.append("resume"); self.listening = True
@@ -35,6 +36,7 @@ class _Bubble:
     def set_state(self, s): self.log.append(f"bubble:{s}")
     def set_level(self, x): self.levels = getattr(self, "levels", []) + [x]
     def pulse(self): self.pulsed = True
+    def say(self, text): self.log.append(f"say:{text}")
 
 
 def _make(*, session=None):

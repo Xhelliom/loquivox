@@ -30,6 +30,7 @@ class _Presence:
 class _Bubble:
     def __init__(self, log): self.log = log
     def set_state(self, s): self.log.append(f"bubble:{s}")
+    def say(self, text): self.log.append(f"say:{text}")
 
 
 def _make(saved=None):
@@ -123,7 +124,8 @@ def test_no_session_opens_while_away():
     c.set_away("lock", True)
     log.clear()
     c.wake(force=True, cause="key")           # F8 on a locked screen
-    assert log == [] and not STATE.companion_session
+    assert not STATE.companion_session
+    assert len(log) == 1 and log[0].startswith("say:") and "locked" in log[0], log   # only said
 
 
 def test_logind_reads_edges_not_levels():
@@ -249,7 +251,7 @@ def test_a_deaf_wake_mic_is_reopened_in_listening_mode():
 def test_the_menu_lists_every_mode_and_checks_the_current_one():
     from gi.repository import Gtk
     from loquivox.ui import companion_bubble as cb
-    assert [m for m, _l in comp.MODES][:3] == ["off", "silent", "active"]
+    assert [m for m, _l in comp.MODES] == ["silent", "active"]
     STATE.presence_mode = "silent"
     bubble = cb.CompanionBubble.__new__(cb.CompanionBubble)
     bubble._modes = [(label, lambda: None) for _m, label in comp.MODES]

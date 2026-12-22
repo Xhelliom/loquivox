@@ -1016,7 +1016,15 @@ autorisé", nothing reopens, nothing is sent). Bench: `tests/bench_follow_up.py`
 decision, reason only, never the text. Outside the window nothing is buffered.
 `release()` closes the window. Tests: `tests/test_presence.py`.
 
-**Name anywhere** (`[companion] name_anywhere`, off). `Presence.keep_all()` /
+**Two states shown** (`companion.MODES`: Silent, Listening; `PRESENCE_MODES` adds `off`,
+a box in Settings → Companion → General, not in any menu). `[companion] click_mode` =
+`silent` (default) / `active` / `talk` (opens a session, silence included; during one a
+click always ends it). An opening refused to a manual gesture (`cause="key"`) is said
+beside the bubble (`CompanionBubble.say`); why listening is suspended is a `note` line of
+the bubble menu (`Companion.suspended`). Wake models of `~/.local/share/loquivox/wake`
+are offered by name (`wake_choices` / `wake_label`). `tests/test_two_states.py`.
+
+**Name anywhere** (`[companion] name_anywhere`, on by default). `Presence.keep_all()` /
 `on_utterance`: every utterance (VAD + Smart Turn, capped at `TAIL_MAX`) goes to
 `Companion._name_heard`, transcribed locally with `_name_prompts()` as
 `initial_prompt` (a bare word made whisper drop a name said first), and
@@ -1038,14 +1046,15 @@ transcription cuts whisper's window to the utterance (`audio_ctx`, ≥ 512 ≈ 1
 faster on a CPU. The pass that confirms a name keeps the whole window: cut too, it added a
 false wake. The turn cap counts `vad.quiet_for`, which `rearm()` leaves alone.
 
-**Active listening** (tray or bubble menu; `STATE.active_listening`, never persisted). The
+**Active listening** (experimental option `[companion] active_listening`, off; Settings →
+Companion → Presence, no menu entry; `STATE.active_listening`; it never ends a silence). The
 name-anywhere path (every utterance, whisper.cpp) plus a verdict: `services/addressee.py`
 judges, **on this machine only**, whether the sentence is for the companion; yes →
 `wake(cause="addressed")` with the audio as `take_tail`. It also replaces the cloud judge of
 the follow-up window: nothing leaves before a local yes. Judge = `[companion] listen_model`
 (GGUF, `llama-server` on 127.0.0.1, up only while the mode is on, `setpriv --pdeathsig`),
 else wording rules. Suspended like the name (call, dictation, F4/F6, session, silence);
-switching it on ends a silence. Shown by a red dot on the bubble and a tray icon. Journal:
+shown by a red dot on the bubble and a tray icon. Journal:
 verdict and reason, never the words. **Rates** (`python tests/bench_listen.py --model …`,
 blind set of `tests/listen_cases.py`, 80 phrases; false wakes / missed): Qwen2.5-7B Q4
 10 % / 35 % (~40 ms on an RTX PRO 2000), rules 8 % / 60 %, both ANDed 0 % / 65 %;
@@ -1458,7 +1467,7 @@ through the same `redact()`.
   the agent's rules. Vision has no provider of its own (it reads on the chat's).
   Tools › Search keeps only its switch.
   **Everything that sets the companion is on the Companion tab** (the silence key
-  aside, which is cited): *General* (wake word, click; its bubble *theme and size* are
+  aside, which is cited): *General* (on/off, wake word, names, click; its bubble *theme and size* are
   chosen in **Appearance**, where the page only points), *Voice & thinking*
   (its own Live voice, delegation, backend model, web search and instructions,
   `[companion] live_provider` / `gemini_model` / `gemini_voice` (the last two

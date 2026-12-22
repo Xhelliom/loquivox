@@ -34,8 +34,6 @@ CATALOG = {
         "Fort",
     "Custom":
         "Personnalisé",
-    "Switched off":
-        "Éteint",
     "Listening":
         "À l'écoute",
     "Silent":
@@ -1134,14 +1132,48 @@ CATALOG = {
         'Signature des mails',
     'Write on request':
         'Rédiger sur demande',
-    'Active listening':
-        'Écoute active',
-    'Start active listening':
-        'Activer l’écoute active',
-    'Stop active listening':
-        'Arrêter l’écoute active',
     'Listening judge model':
         'Modèle juge de l’écoute',
-    'A small GGUF model run by llama-server, on this machine, that judges in active listening whether a sentence is for the companion. Empty = wording rules. Used from the next time the mode is switched on.':
-        'Un petit modèle GGUF exécuté par llama-server, sur cette machine, qui juge en écoute active si une phrase est pour le compagnon. Vide = règles sur la formulation. Pris en compte à la prochaine activation du mode.',
+    'my voice':
+        'ma voix',
+    'Cannot open the conversation: {why}.':
+        'Impossible d’ouvrir la conversation : {why}.',
+    'the screen is locked':
+        'l’écran est verrouillé',
+    'the computer is idle':
+        'l’ordinateur est inactif',
+    'a dictation is in progress':
+        'une dictée est en cours',
+    'a conversation is already in progress':
+        'une conversation est déjà en cours',
+    'the microphone could not be opened':
+        'le micro n’a pas pu être ouvert',
+    'Switched off: turn it back on in Settings → Companion':
+        'Éteint : à rallumer dans Réglages → Compagnon',
+    'Wake word off: {why}':
+        'Mot de réveil coupé : {why}',
+    'Name not listened for: microphone used by {app}':
+        'Nom non écouté : micro utilisé par {app}',
+    'Listening suspended: {why}':
+        'Écoute suspendue : {why}',
+    'Say “{word}”, or its name: {names}':
+        'Dites « {word} », ou son nom : {names}',
+    'Talk to the companion':
+        'Parler au compagnon',
+    'Companion switched on':
+        'Compagnon allumé',
+    'On':
+        'Allumé',
+    'Unchecked: microphone closed, no wake word, no notification. To keep quiet for a while, use silence instead (click or F7).':
+        'Décoché : micro fermé, pas de mot de réveil, aucune notification. Pour qu’il se taise un moment, préférez le silence (clic ou F7).',
+    'During a conversation, a click always ends it.':
+        'Pendant une conversation, le clic la termine toujours.',
+    'Guess when I am talking to it without saying its name':
+        'Deviner quand je lui parle sans dire son nom',
+    'Experimental':
+        'Expérimental',
+    'It gets this wrong often: in tests about 1 sentence in 10 not meant for it woke it, and 1 request in 3 or more was missed. A judge on this computer decides; nothing is sent before it says yes. A red dot shows on the bubble while it is on.':
+        'Il se trompe souvent : aux essais, environ 1 phrase sur 10 qui ne lui était pas destinée l’a réveillé, et 1 demande sur 3 ou davantage a été manquée. Un juge sur cet ordinateur décide ; rien n’est envoyé avant qu’il dise oui. Un point rouge reste sur la bulle tant que l’option est allumée.',
+    'A small GGUF model run by llama-server, on this machine, that judges whether a sentence without its name is for the companion (experimental option). Empty = wording rules.':
+        'Un petit modèle GGUF exécuté par llama-server, sur cette machine, qui juge si une phrase sans son nom est pour le compagnon (option expérimentale). Vide = règles sur la formulation.',
 }

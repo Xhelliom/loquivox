@@ -620,9 +620,9 @@ class SettingsDialog:
             _("Seconds of silence, both ways, that end a conversation"))
         cls._field(body, _("Conversation ends after (s)"), cls._adv_comp_idle, labels)
         cls._adv_listen_model = entry(cfg.COMPANION_LISTEN_MODEL, _(
-            "A small GGUF model run by llama-server, on this machine, that judges in active "
-            "listening whether a sentence is for the companion. Empty = wording rules. "
-            "Used from the next time the mode is switched on."))
+            "A small GGUF model run by llama-server, on this machine, that judges whether a "
+            "sentence without its name is for the companion (experimental option). Empty = "
+            "wording rules."))
         cls._field(body, _("Listening judge model"), cls._adv_listen_model, labels)
         cls._adv_comp_stop = entry(
             ", ".join(cfg.COMPANION_STOP_PHRASES),
@@ -680,6 +680,8 @@ class SettingsDialog:
             cls._advanced_status.set_markup(f"<small>❌ {e}</small>")
             return
         config_module.reload_config()
+        from loquivox.handlers import companion   # the judge model may be new
+        companion.set_listening(config_module.CFG.COMPANION_ACTIVE_LISTENING)
         cls._advanced_status.set_markup(
             _("<small>✓ Advanced settings saved — used from the next session.</small>"))
 
@@ -687,7 +689,8 @@ class SettingsDialog:
     # Companion tab: the always-present bubble
     # -----------------------------------------------------------------
     _CLICK_MODES = (("silent", N_("Silence the companion")),
-                    ("active", N_("Wake the companion")))
+                    ("active", N_("Wake the companion")),
+                    ("talk", N_("Talk to the companion")))
 
     @classmethod
     def _build_companion_section(cls, general, voice, presence) -> None:
@@ -699,10 +702,18 @@ class SettingsDialog:
             _("A small bubble that listens for its wake word on this machine and "
             "opens the cloud conversation only when spoken to."))
 
+        cls._comp_on = Gtk.CheckButton(label=_("Companion switched on"))
+        cls._comp_on_was = STATE.presence_mode != "off"
+        cls._comp_on.set_active(cls._comp_on_was)
+        cls._comp_on.set_tooltip_text(
+            _("Unchecked: microphone closed, no wake word, no notification. To keep quiet "
+              "for a while, use silence instead (click or F7)."))
+        cls._field(body, _("On"), cls._comp_on, labels)
+
         cls._comp_wake = Gtk.ComboBoxText()
-        from loquivox.handlers.companion import wake_choices
+        from loquivox.handlers.companion import wake_choices, wake_label
         for w in wake_choices(cfg.COMPANION_WAKE_WORD):
-            cls._comp_wake.append(w, w)
+            cls._comp_wake.append(w, wake_label(w))
         cls._comp_wake.set_active_id(cfg.COMPANION_WAKE_WORD)
         cls._comp_install = Gtk.Button(label=_("Install openwakeword"))
         cls._comp_install.connect("clicked", cls._on_install_wake)
@@ -734,6 +745,7 @@ class SettingsDialog:
         for cid, label in cls._CLICK_MODES:
             cls._comp_click.append(cid, _(label))
         cls._comp_click.set_active_id(cfg.COMPANION_CLICK_MODE)
+        cls._comp_click.set_tooltip_text(_("During a conversation, a click always ends it."))
         cls._field(body, _("Click on the bubble"), cls._comp_click, labels)
 
         cls._comp_resume = Gtk.SpinButton.new_with_range(0, 120, 1)
@@ -910,6 +922,15 @@ class SettingsDialog:
               "and the follow-up window never reopens a conversation."))
         cls._field(body, _("Follow-up judge"), cls._comp_follow_judge, labels)
 
+        cls._comp_guess = Gtk.CheckButton(
+            label=_("Guess when I am talking to it without saying its name"))
+        cls._comp_guess.set_active(bool(cfg.COMPANION_ACTIVE_LISTENING))
+        cls._field(body, _("Experimental"), cls._comp_guess, labels)
+        cls._note(body, _("It gets this wrong often: in tests about 1 sentence in 10 not meant "
+                          "for it woke it, and 1 request in 3 or more was missed. A judge on "
+                          "this computer decides; nothing is sent before it says yes. A red dot "
+                          "shows on the bubble while it is on."))
+
         cls._note(body, _("The silence key is set in the <b>Hotkeys</b> tab "
                         "(<i>Companion</i>, F7 by default); it applies right away."))
 
@@ -1077,7 +1098,8 @@ class SettingsDialog:
     def _set_custom_wake(cls, path: str) -> None:
         """Put a .onnx path in the wake-word combo; Apply writes it and loads it."""
         if path not in [row[1] for row in cls._comp_wake.get_model()]:
-            cls._comp_wake.append(path, path)
+            from loquivox.handlers.companion import wake_label
+            cls._comp_wake.append(path, wake_label(path))
         cls._comp_wake.set_active_id(path)
 
     @classmethod
@@ -1118,6 +1140,7 @@ class SettingsDialog:
                 "name_anywhere": cls._comp_name.get_active(),
                 "names": [n.strip() for n in cls._comp_names.get_text().split(",") if n.strip()],
                 "click_mode": cls._comp_click.get_active_id(),
+                "active_listening": cls._comp_guess.get_active(),
                 "silence_on_lock": cls._comp_lock.get_active(),
                 "silence_idle_min": int(cls._comp_idle.get_value()),
                 "source_silence": cls._comp_source_silence.get_value(),
@@ -1138,6 +1161,11 @@ class SettingsDialog:
             return
         config_module.reload_config()
         from loquivox.handlers import companion
+        on = cls._comp_on.get_active()
+        if on != cls._comp_on_was:   # touched here: else F7 or the lock keeps its say
+            cls._comp_on_was = on
+            companion.set_on(on)
+        companion.set_listening(config_module.CFG.COMPANION_ACTIVE_LISTENING)
         if config_module.CFG.COMPANION_NAME_ANYWHERE:   # its end-of-sentence model
             from loquivox.services import turn_detector
             turn_detector.prewarm_async()
