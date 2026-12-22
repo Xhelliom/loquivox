@@ -75,7 +75,7 @@ class Follow:
         return self.seen[-1][1]
 
 
-def measure(s, hands: List[b.Hands], follow: Follow, name: str, halt: Callable[[], None]) -> dict:
+def measure(s, follow: Follow, name: str, halt: Callable[[], None], board=None, engine="") -> dict:
     """Type a long text, halt once it flows, and see what still arrives."""
     from loquivox.services import desktop, interrupt
     interrupt.user_turn("écris")                     # a new request
@@ -85,24 +85,43 @@ def measure(s, hands: List[b.Hands], follow: Follow, name: str, halt: Callable[[
         raise ns.SessionError(f"the editor did not empty: {follow.size}")
     text = ("le renard brun saute par dessus le chien. " * 47)[:1990]
     result: List[str] = []
-    typing = threading.Thread(target=lambda: result.append(
-        desktop.perform("desktop_type", {"app": b.EDITOR, "text": text})))
-    typing.start()
-    if not ns.wait_for(lambda: 20 < follow.size < len(text), 30, 0.002):
-        raise ns.SessionError(f"typing was never caught in flight: {follow.size} characters, {result}")
-    before = follow.size
-    began = time.monotonic()
-    halt()
-    typing.join(10)
-    returned = (time.monotonic() - began) * 1000
+
+    def call() -> str:
+        return desktop.perform("desktop_type", {"app": b.EDITOR, "text": text})
+
+    def caught() -> int:
+        if not ns.wait_for(lambda: 20 < follow.size < len(text), 30, 0.002):
+            raise ns.SessionError(f"typing was never caught in flight: {follow.size} characters, {result}")
+        return follow.size
+
+    if engine:          # from inside a real talk loop, which ends on the Escape it gets
+        with b.conversation(board, call, engine) as talk:
+            talk["go"].set()
+            result = talk["results"]
+            before = caught()
+            began = time.monotonic()
+            halt()
+        returned = (time.monotonic() - began) * 1000
+        heard = talk["dropped"] is True             # the loop got its Escape too
+    else:
+        typing = threading.Thread(target=lambda: result.append(call()))
+        typing.start()
+        before = caught()
+        began = time.monotonic()
+        halt()
+        typing.join(10)
+        returned = (time.monotonic() - began) * 1000
     time.sleep(1.5)
     after = [t for t, _n in follow.seen if t > began]
     last = (max(after) - began) * 1000 if after else 0.0
     row = {"means": name, "last_character_ms": round(last, 1), "call_returned_ms": round(returned, 1),
            "typed": follow.size, "typed_at_halt": before, "of": len(text),
            "ok": last < LIMIT_MS and follow.size < len(text) and result[0].startswith("ÉCHEC")}
-    refused = desktop.perform("desktop_keys", {"app": b.EDITOR, "keys": ["ctrl", "a"]})
-    row["ok"] = row["ok"] and "STOPPED" in refused   # and nothing more until the user asks again
+    if engine:          # its conversation is over: the next call would belong to another
+        row["ok"] = row["ok"] and heard
+    else:
+        refused = desktop.perform("desktop_keys", {"app": b.EDITOR, "keys": ["ctrl", "a"]})
+        row["ok"] = row["ok"] and "STOPPED" in refused   # nothing more until the user asks again
     print(f"{'✓' if row['ok'] else '✗'} {name:28} last character {last:6.1f} ms after the halt, "
           f"{follow.size}/{len(text)} typed")
     return row
@@ -137,21 +156,11 @@ def scenario(s, out: Path, hands: List[b.Hands], quit_loop: Callable[[], None], 
     from evdev import ecodes
 
     from loquivox.handlers.companion import Companion
-    from loquivox.handlers.keyboard import GrabbedKeys
     from loquivox.handlers.mode import ModeHandler
     from loquivox.services import desktop, interrupt
     try:
         follow = Follow(s)
         desktop.make_cursor, real = lambda: None, desktop.make_cursor   # the halt first, bare
-
-        def grabbed() -> None:       # the talk session holds the keyboard: its own reader hears it
-            device = b.Hands()
-            keys = GrabbedKeys.__new__(GrabbedKeys)
-            keys._devices, keys._grabbable, keys._grabbed = [device], [], False
-            keys._selector = __import__("selectors").DefaultSelector()
-            keys._selector.register(device, 1)
-            device.push(ecodes.EV_KEY, ecodes.KEY_ESC)
-            keys.poll({}, 0.05)
 
         means = [
             ("Échap", lambda: hands[-1].push(ecodes.EV_KEY, ecodes.KEY_ESC)),
@@ -160,9 +169,14 @@ def scenario(s, out: Path, hands: List[b.Hands], quit_loop: Callable[[], None], 
             ("« stop » heard", lambda: interrupt.partial("stop")),
             ("click on the bubble", lambda: Companion.click(NS(set_mode=lambda m: None))),
             ("button of the talk bubble", lambda: ModeHandler.talk_click("finish")),
-            ("key on a grabbed keyboard", grabbed),
         ]
-        report["halts"] = [measure(s, hands, follow, *m) for m in means]
+        report["halts"] = [measure(s, follow, *m) for m in means]
+        # a keyboard with the kernel's grab, and the real loops reading it
+        board, bare = b.Keyboard(), desktop.input_devices
+        desktop.input_devices = lambda: [board.open()]
+        for name, engine in (("Échap, cascade talk loop", "cascade"), ("Échap, grabbed server loop", "server")):
+            report["halts"].append(measure(s, follow, name, lambda: board.press(ecodes.KEY_ESC), board, engine))
+        desktop.input_devices = bare
 
         # after all those kills: no key left down, a new request types straight
         interrupt.user_turn("écris")

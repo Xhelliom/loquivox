@@ -29,6 +29,7 @@ import argparse
 import contextlib
 import json
 import os
+import threading
 import re
 import shutil
 import sys
@@ -187,6 +188,125 @@ class Hands:
     def close(self) -> None:
         os.close(self._read)
         os.close(self._write)
+
+
+class Keyboard:
+    """
+    One keyboard with the kernel's grab: every open handle hears a key, unless
+    one of them holds ``EVIOCGRAB`` — then it alone does.
+    """
+
+    def __init__(self) -> None:
+        self.open_handles: list = []
+        self.holder: Any = None
+
+    def open(self) -> "Hands":
+        board = self
+
+        class Handle(Hands):
+            def grab(self) -> None:
+                board.holder = self
+
+            def ungrab(self) -> None:
+                board.holder = None
+
+            def active_keys(self) -> list:
+                return []
+
+            def close(self) -> None:
+                if self in board.open_handles:
+                    board.open_handles.remove(self)
+                    super().close()
+
+        self.open_handles.append(Handle())
+        return self.open_handles[-1]
+
+    def press(self, code: int) -> None:
+        for handle in [self.holder] if self.holder else list(self.open_handles):
+            handle.push(1, code)        # EV_KEY, down
+
+
+@contextlib.contextmanager
+def conversation(board: Keyboard, call: Any, engine: str = "cascade"):
+    """
+    A real talk loop with a real ``GrabbedKeys`` on ``board``, on its own thread;
+    ``call`` is the tool. Cascade: Space ends the turn and ``call`` runs on the
+    conversation thread, where ``TalkSession.reply`` runs tools. ``server``: the
+    Live/Realtime loop, ``call`` on the engine's own thread once ``go`` is set.
+    Nobody here calls ``poll``. Yields ``{"go", "results", "dropped"}``.
+    """
+    from unittest import mock
+
+    from loquivox.handlers.keyboard import GrabbedKeys, KeyboardHandler
+    from loquivox.handlers.mode import ModeHandler
+    from loquivox.managers.chat import ChatManager
+    from loquivox.managers.overlay import OverlayManager
+    from loquivox.services.audio import AudioService
+    from loquivox.services.talk import TalkSession
+    from loquivox.state import STATE
+
+    out: Dict[str, Any] = {"go": threading.Event(), "results": [], "dropped": None}
+
+    class Engine:                       # a server engine: its tools run on its thread
+        error, done, asked = None, False, False
+
+        def __init__(self, session: Any) -> None:
+            pass
+
+        def push_result(self) -> None:
+            if out["go"].is_set() and not self.asked:
+                self.asked = True
+                threading.Thread(target=lambda: out["results"].append(call()), daemon=True).start()
+
+        def start(self) -> None: pass
+        def tick(self) -> None: pass
+        def close(self) -> None: pass
+        def push_context(self) -> bool: return False
+        def finished_speaking(self) -> bool: return True
+
+    def reply(text: str, **_k: Any) -> None:
+        out["results"].append(call())
+
+    def run() -> None:
+        session = TalkSession(write=False)
+        session.reply = reply
+        STATE.talk_session = session
+        with GrabbedKeys() as keys:
+            if engine == "server":
+                STATE.talk_engine = "realtime"
+                out["dropped"] = ModeHandler._talk_converse_server(session, keys, Engine, "Test")
+            else:
+                out["dropped"] = ModeHandler._talk_conversation(session, keys)
+        session.desks.close()
+
+    quiet = [(ChatManager, "add_message"), (ChatManager, "stream"), (OverlayManager, "show"),
+             (OverlayManager, "set_status"), (OverlayManager, "set_hints"),
+             (OverlayManager, "set_transcribing"), (ModeHandler, "_show_talk_overlay"),
+             (ModeHandler, "_talk_look"), (AudioService, "start_recording")]
+    with contextlib.ExitStack() as patches:
+        for owner, name in quiet:
+            patches.enter_context(mock.patch.object(owner, name, lambda *a, **k: None))
+        for owner, name, value in (
+                (AudioService, "stop_recording", lambda: None),
+                (ModeHandler, "_talk_transcribe", lambda audio: "écris"),
+                (KeyboardHandler, "_find_keyboards", lambda: [board.open()]),
+                (KeyboardHandler, "_is_pointer", lambda dev: False)):
+            patches.enter_context(mock.patch.object(owner, name, value))
+        STATE.current_mode = "ai"
+        while not STATE.talk_click.empty():     # a click left from before is not ours
+            STATE.talk_click.get_nowait()
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        try:
+            assert ns.wait_for(lambda: board.holder, 10, 0.005), "the loop never took the keyboard"
+            if engine != "server":
+                board.press(57)         # KEY_SPACE: the turn is over
+                assert ns.wait_for(lambda: not board.holder, 10, 0.005), "the turn did not end"
+            yield out
+        finally:
+            thread.join(20)
+            STATE.talk_session = None
+        assert not thread.is_alive(), "the conversation did not end"
 
 
 def configure(s: Any, allowed: Tuple[str, ...]) -> None:

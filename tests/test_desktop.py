@@ -271,6 +271,59 @@ def says_something_else():                 # a live microphone: « euh » must n
 
 halted(lambda: interrupt.stop("key"), "a key, after other words that did not cut", says_something_else)
 
+# -- the same, from inside a real conversation: who reads the keyboard while a tool types -----
+def typing():
+    return desktop.perform("desktop_type", {"app": EDITOR, "text": "a" * 400})
+
+
+def in_flight():
+    deadline = time.monotonic() + 10
+    while len(TYPED.read_text()) < 10:
+        assert time.monotonic() < deadline
+        time.sleep(0.002)
+
+
+board = b.Keyboard()
+desktop.input_devices = lambda: [board.open()]
+for engine in ("cascade", "server"):
+    fresh()
+    TYPED.write_text("")
+    with b.conversation(board, typing, engine) as talk:
+        talk["go"].set()
+        in_flight()
+        # the cascade types on the conversation thread, the keyboard free; a
+        # server engine keeps it grabbed, and its loop is what hears the key
+        assert (board.holder is None) == (engine == "cascade")
+        proc = desktop.PILOT.task.driver.proc
+        began = time.monotonic()
+        board.press(ecodes.KEY_ESC)
+        proc.wait(2)
+        took = time.monotonic() - began
+    assert took < 0.1 and len(TYPED.read_text()) < 400 and "STOPPED" in talk["results"][0], (engine, took, talk)
+    assert talk["dropped"] is True, "Escape did not reach the loop"
+    print(f"✓ halt by Escape in a {engine} conversation: {took * 1000:.0f} ms, and the loop got Escape")
+
+# the control: a keyboard held by a thread that is busy with the tool is heard by nobody else
+from loquivox.handlers.keyboard import GrabbedKeys, KeyboardHandler  # noqa: E402
+
+fresh()
+TYPED.write_text("")
+real = KeyboardHandler._find_keyboards, KeyboardHandler._is_pointer
+KeyboardHandler._find_keyboards = staticmethod(lambda: [board.open()])
+KeyboardHandler._is_pointer = staticmethod(lambda dev: False)
+with GrabbedKeys() as keys, keys.exclusive():
+    held = threading.Thread(target=typing)
+    held.start()
+    in_flight()
+    board.press(ecodes.KEY_ESC)
+    time.sleep(0.2)
+    assert desktop.PILOT.task.driver.alive and not desktop.PILOT.task.stopped
+    interrupt.stop("key")
+    held.join(5)
+KeyboardHandler._find_keyboards, KeyboardHandler._is_pointer = map(staticmethod, real)
+desktop.input_devices = lambda: hands.append(b.Hands()) or [hands[-1]]
+print("✓ the fake keyboard does grab: held during a call, the plugin would hear nothing")
+
 fresh()
 desktop.input_devices = lambda: []
 quiet(desktop.shutdown)

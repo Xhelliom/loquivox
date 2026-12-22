@@ -1084,6 +1084,11 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   while tools run. No readable input device = it does not act. A halt cancels
   the MCP request and kills the driver, and latches until the next user turn; a
   turn that is not a halt never cuts a call in progress (live microphones).
+  Who reads a key while a tool runs: in the cascade the tool is on the
+  conversation thread, **outside** `keys.exclusive()`, so the `Watcher` does; in
+  the server engines the tool is on the engine's thread and the grabbing loop
+  keeps polling. Never run a tool inside a grab: nobody would hear the key
+  (`tests/test_desktop.py` pins both, and the control case).
 - **12 actions / 60 s** per user turn; the driver, watcher and ear end with it.
 - **Cursor**: `window_origin` takes niri's `tile_pos_in_workspace_view`, else
   (tiled on niri 26.04) finds the focus ring in a local `grim` capture
