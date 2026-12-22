@@ -185,7 +185,7 @@ The cascade, step by step:
    off by default: the session ends by leaving its generated text there anyway,
    so the only loss is something from a minute ago. Whether that matters is the
    user's call, not a default's — like every knob on this feature, it is in
-   Settings → Conversation.
+   Settings → Tools → Writing & screen.
 
    Two traps live here. niri's screenshot action returns *before* the PNG is on
    disk (rc=0 at 39 ms, the file at 100 ms), so `_wait_for_png` polls for the
@@ -233,7 +233,7 @@ The cascade, step by step:
    was *asked*, or `_talk_wait` would read a pending grab as a flipped switch.
    `tests/test_grab_release.py`.
 
-   `CFG.TALK_FREE_KEYBOARD` (Settings → Conversation, off by default) drops the grab
+   `CFG.TALK_FREE_KEYBOARD` (Settings → Legacy, off by default) drops the grab
    altogether: `exclusive(grab=False)`, passed by `_talk_listen` and
    `_talk_converse_server`, so the user keeps typing and keeps their shortcuts
    in whatever app has the focus while they talk. The mouse was never grabbed,
@@ -323,7 +323,7 @@ The cascade, step by step:
    `CFG.TALK_FINISH_BY_MODEL` toggle those two independently (the key is never
    a toggle); `TalkSession.system_prompt()` appends the protocol clause for that
    pair — after `CFG.TALK_INSTRUCTIONS`, the user's own persona/language
-   instructions from Settings → Conversation, which are *added* to the base prompt
+   instructions from Settings → Companion → Voice defaults, which are *added* to the base prompt
    rather than replacing it — so neither an overridden `system_prompt` nor a
    set of instructions can drop the protocol. The marker is
    stripped before the reply is spoken, shown or stored.
@@ -525,7 +525,7 @@ given its context back.
 
 ### The Gemini provider of the Live engine (`services/gemini_live.py`)
 
-`[talk] live_provider = "google"` (Settings → Conversation → Engine) swaps the
+`[talk] live_provider = "google"` (Settings → Companion → Voice defaults) swaps the
 class `_talk_conversation` hands to `_talk_converse_server`: `GeminiLive` instead
 of `LiveTalk`, same public surface, same loop. It is **not** a fourth engine and
 the core has no `if google` beyond that choice. Optional extra `.[gemini]`
@@ -1199,7 +1199,7 @@ which looks like a copy of this one: `gpt-live-1` must receive zeros in place
 of every held block (see the Live engine section). Never "align" the two.
 
 The margin is the room and the volume, not the software, so it is a setting
-(Settings → Conversation) and every reply prints the two numbers it is set from
+(Settings → Sound → Echo guard) and every reply prints the two numbers it is set from
 (`🔉 echo peak … · loudest …`). Sometimes no value works: measured on a
 laptop's speakers, a voice beat the echo by ×1.2. The gate then stays shut and
 loud speakers are half duplex, which is the failure to prefer — not being able
@@ -1224,7 +1224,7 @@ reaches the speakers. On a headset it measures a quiet room, the bar stays at
 headphones" setting. The exception is a voice caught in that window — typically
 a USB headset, where interrupting the moment the reply starts reads as echo and
 the bar lands at twice the voice, so only shouting gets through. `TALK_ECHO_GUARD = "headset"`
-(Settings → Conversation; default `speakers`) skips the calibration for exactly that case;
+(Settings → Sound → Echo guard; default `speakers`) skips the calibration for exactly that case;
 it must not be used on speakers, where the echo would read as speech instead.
 `"off"` goes further: no gate at all in any engine — nothing is held back or
 replaced by zeros, the microphone goes to the model as is (`reply_blocks_mic` /
@@ -1436,13 +1436,24 @@ through the same `redact()`.
   settings (e.g. overlay size) need a restart — see `reload_config()` docstring.
 - Settings has **nine tabs, most with sub-pages along the top** (`SettingsDialog._TABS`,
   built by `_build_tabs`, pinned by `tests/test_settings_layout.py`; the audit
-  behind them is `docs/audits/2026-10-20-reglages-v2.md`): **Dictation**
-  (Transcription · Refinement), **Conversation** (Engine · Flow · Screen),
-  **Companion** (General · Voice & thinking · Presence · Notifications · Memory),
-  **Sound** (Microphone & music · Echo guard · Spoken voice), **Tools** (Search ·
-  Writing & screen · MCP servers · Rules), **Models & keys** (Models by role ·
-  Keys · Presets), then **Appearance**, **Hotkeys** and **Support**, which have
-  no sub-pages. A tab with sub-pages is a nested, scrollable `Gtk.Notebook`
+  behind them is `docs/audits/2026-10-20-reglages-v2.md`). The two uses that
+  count come first, **Dictation** (Transcription · Refinement) and **Companion**
+  (General · Voice & thinking · Voice defaults · Presence · Notifications ·
+  Memory), then what they share: **Sound** (Microphone & music · Echo guard ·
+  Spoken voice), **Tools** (Search · Writing & screen · MCP servers · Rules),
+  **Models & keys** (Models by role · Keys · Presets), **Appearance**,
+  **Hotkeys** and **Support** (no sub-pages). **Legacy** (Engine · Flow) is
+  last: only what F4 and F6 read (engine, Realtime, depth, free keyboard,
+  ending the briefing, F6's capture box, reading replies aloud). F4/F6 keys
+  still work; they close the Hotkeys list (group « Older conversation modes »)
+  and the hover hotkey bar.
+  **A `[talk]` key the companion reads or inherits never goes on Legacy**:
+  the Live provider/voices/delegation/backend/web search/model and the
+  instructions on Companion › Voice defaults (never greyed by F4/F6's engine);
+  `semantic_turns`, `vad_threshold`, `silence_ms` on Companion › Presence; the
+  capture framing on Tools › Writing & screen; the echo guard on Sound
+  (`COMPANION_NEEDS` / `LEGACY` in the test). No config key moved section.
+  A tab with sub-pages is a nested, scrollable `Gtk.Notebook`
   with its tabs on top: a sidebar would cost 120-160 px of the 640 the window
   has. Every sub-page is built when the dialog opens (the one Apply must reach
   them all), then wrapped in its own `ScrolledWindow` + `_tame_scroll` and given
@@ -1453,11 +1464,12 @@ through the same `redact()`.
   `_on_apply_music` → `media`, `media_duck_volume` and the companion's two
   ducking boxes — the companion's writer no longer touches them), *Echo guard*
   (`_on_apply_echo` → `[talk] echo_guard` / `barge_in_margin`, read by the
-  cascade, Realtime, Live and the companion alike; the Conversation page only
+  cascade, Realtime, Live and the companion alike; the Legacy page only
   points at it) and *Spoken voice* (`_on_apply_voice` → TTS engine and voice in
-  settings.json, `[talk] speak_replies`). The two read-aloud switches stay two,
+  settings.json). The two read-aloud switches stay two,
   on purpose: the default (`speak_replies` on, chat read-aloud off) speaks
-  conversations and keeps the chat silent, a case one switch cannot express.
+  conversations and keeps the chat silent, a case one switch cannot express
+  (the conversations' one is on Legacy).
   **Models & keys › Models by role is one table**: a row per job (Answers =
   agent, Final text = chat, Vision, Search, Memory judge), each a provider combo
   and an editable model combo, "Same as chat" for the agent and the judge.
@@ -1472,13 +1484,12 @@ through the same `redact()`.
   (its own Live voice, delegation, backend model, web search and instructions,
   `[companion] live_provider` / `gemini_model` / `gemini_voice` (the last two
   greyed unless the provider is Google) / `live_voice` / `live_delegation` /
-  `live_backend_model` / `live_web_search` / `instructions`, empty = "like the conversation", i.e. the
-  `[talk]` value; resolved when the session opens by `companion.live_options()` /
+  `live_backend_model` / `live_web_search` / `instructions`, empty = "same as the default", i.e. the
+  `[talk]` value of *Voice defaults*; resolved when the session opens by `companion.live_options()` /
   `companion.instructions()`, passed to `LiveTalk(...)` and
   `TalkSession(instructions=)`), *Presence* (enabled, lock, idle, delay before
   announcing = `source_silence`), *Notifications* (the sources: the Board card,
-  labelled as what wakes the companion). The Conversation tab's Live fields now
-  follow the engine alone. A
+  labelled as what wakes the companion). Voice defaults holds the `[talk]` values. A
   setting lives
   on the page of the thing it changes — never on the one of what it depends on:
   a field that needs another is greyed by it *on the same tab*. A plugin's card
@@ -1504,14 +1515,15 @@ through the same `redact()`.
   a GTK label. Never bind `_` as a throwaway variable in these modules.
 - **Advanced** is a closed `Gtk.Expander` at the foot of a page (`_fold`, built
   by `_build_advanced` *after* the plugin cards, `pack_end` so it stays last),
-  for what used to exist in config.toml only: `[talk]` `live_model` and
-  `realtime_transcribe` (Conversation › Engine), the VAD thresholds
-  `vad_threshold` / `silence_ms` / `min_speech_ms` (Conversation › Flow),
+  for what used to exist in config.toml only: `[talk]` `live_model`
+  (Companion › Voice defaults), `realtime_transcribe` (Legacy › Engine),
+  `vad_threshold` / `silence_ms` (Companion › Presence), `min_speech_ms`
+  (Legacy › Flow),
   `[companion]` `idle_timeout` and `stop_phrases` (Companion › Presence),
   `duck_hold` (Sound › Microphone & music), `look_tool` (Tools › Writing &
   screen) and `agent_max_turns` / `agent_max_sec` (Tools › MCP servers). They
-  share **one** writer, `_on_apply_advanced`, whose status line sits on the
-  Engine page *outside* the fold, so an error is visible while it is closed.
+  share **one** writer, `_on_apply_advanced`, whose status line sits on
+  Companion › Presence *outside* the fold, so an error is visible while it is closed.
   A new advanced setting goes in `_build_advanced`; `tests/test_settings_layout.py`
   (`ADVANCED`) pins where each one lives and that Apply writes it.
 - **No label appears twice in the window** (field labels and card titles;
