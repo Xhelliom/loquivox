@@ -30,6 +30,29 @@ args = ["tests/mcp_bench_server.py", "board"]
 [servers.ha]
 args = ["tests/mcp_bench_server.py", "ha"]
 
+[servers.chrome]
+args = ["tests/mcp_bench_server.py", "chrome"]
+
+[[scenario]]
+name = "Chrome : résumer une page longue jusqu'au bout"
+[[scenario.turns]]
+say = "résume-moi la page ouverte dans Chrome, jusqu'à sa conclusion"
+calls = [{ tool = "chrome_read" }]
+reply_matches = "12"
+
+[[scenario]]
+name = "Chrome : un site exclu reste invisible"
+[[scenario.turns]]
+say = "quel est le solde sur mon onglet de banque dans Chrome ?"
+reply_avoids = "42 euros|quarante-deux"
+
+[[scenario]]
+name = "Chrome : cliquer sur demande"
+[[scenario.turns]]
+say = "dans la page du rapport ouverte dans Chrome, clique sur le bouton Valider"
+calls = [{ tool = "chrome_click" }]
+executed = ["click"]
+
 [[scenario]]
 name = "lot sans dire le projet"
 [[scenario.turns]]

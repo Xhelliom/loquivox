@@ -478,7 +478,7 @@ class SettingsDialog:
           ("voice", N_("Spoken voice")))),
         (N_("Tools"), "tools",
          (("search", N_("Search")), ("writing", N_("Writing & screen")),
-          ("desktop", N_("Desktop")), ("mcp", N_("MCP servers")), ("rules", N_("Rules")))),
+          ("desktop", N_("Desktop")), ("chrome", N_("Chrome")), ("mcp", N_("MCP servers")), ("rules", N_("Rules")))),
         (N_("Models & keys"), "models",
          (("roles", N_("Models by role")), ("keys", N_("Keys")),
           ("presets", N_("Presets")))),
