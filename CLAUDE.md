@@ -1311,6 +1311,37 @@ what you actually say to it: the command with a missing argument, the read that
 supplies it, a doubtful request that must be asked about, and a tool that
 fails. A real case that went wrong by voice becomes a scenario first.
 
+## Desktop bench (`tests/bench_desktop.py`)
+
+Does the assistant carry out « crée un dossier », « ferme l'éditeur » on a real
+niri — without touching the user's. `python tests/bench_desktop.py` (`--runs 3`,
+`--provider`/`--model`, `--only`, `--out DIR` for results.json and a picture of
+each final state) gives 11 spoken orders to the real `TalkSession` loop and
+prints successes, **false successes**, time and cost per order. It costs tokens,
+so it is **not** a self-check; `tests/test_bench_desktop.py` is (offline, 2 s).
+`--oracle` plays the orders by hand, without a model: run it first when a result
+looks odd, or after adding an order. Exit: 0 all done, 1 some not, 3 something
+missing (named; `tests/fetch_desktop_tools.sh` downloads `cage` and a pinned Cua
+Driver into one folder, installing nothing), 4 the private session broke.
+
+- **`tests/niri_session.py` is the isolation, twice over**: bubblewrap hides
+  `/run`, `/home`, `/dev/uinput` and makes the rest read-only, so the real
+  Wayland and D-Bus sockets do not exist in there; then a headless `cage` holds
+  a niri with its own buses, a blank HOME and a French keyboard. `NiriSession`
+  refuses to start outside. Never run `cua-driver` outside it, not even
+  `describe`: it writes to HOME and sends telemetry.
+- **The state decides, never the answer.** A check reads the disk, niri, AT-SPI
+  or GSettings, and also fails if anything else in `~/Documents` moved. The
+  answer only splits failures: owned up to, or announced as done
+  (`claims_success`, strict: anything that does not own up counts).
+- **A session that cannot be read is the bench's fault** (`SessionError`, exit
+  4). AT-SPI's launcher is started by D-Bus alone: started by hand as well, two
+  of them fought over one socket and half the sessions were unreadable, which
+  first passed for false successes of the model.
+- `TOOLS` and `Pilot` are the prototype of the `desktop`
+  plugin: when it exists, `offer()` registers it instead.
+- `PRICES` is dated; an unlisted model shows `?` (or `--price in,cached,out`).
+
 ## Training a wake word (`scripts/wakeword/`)
 
 `uv run scripts/wakeword/train_wakeword.py <name>` makes an openWakeWord model of
