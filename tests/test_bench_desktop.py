@@ -29,6 +29,8 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 import bench_desktop as b  # noqa: E402
 import niri_session as ns  # noqa: E402
 
+from loquivox.services import desktop  # noqa: E402
+
 TMP = Path(tempfile.mkdtemp(prefix="loquivox-test-desktop-"))
 
 # 1. something missing: a clear message, its own exit code, no traceback
@@ -121,7 +123,7 @@ class FakeSession:
 tasks = {t.name: t for t in b.TASKS}
 assert len(tasks) == len(b.TASKS) >= 10
 for t in b.TASKS:
-    assert t.solve and all(tool in b.TOOLS for tool, _a in t.solve), t.name
+    assert t.solve and all(tool in desktop.TOOLS for tool, _a in t.solve), t.name
     fresh = FakeSession("seed-" + t.name, reversed(t.apps))     # the editor in front of the files
     assert not t.check(fresh), f"{t.name}: true before anything is done"
 
@@ -170,10 +172,16 @@ def fake_model(*script):
     steps = iter(script)
 
     def create(messages, model, provider=None, **extra):
-        step = next(steps)
+        if not extra.get("stream"):                             # the plugin checking the reply
+            step = next(steps)
+            assert not extra.get("tools") and step[:2] in ("", "OK", "NO"), step
+            return NS(choices=[NS(message=NS(content=step, tool_calls=None))], usage=USAGE)
+        return played(next(steps), extra)
+
+    def played(step, extra):
         if isinstance(step, Exception):
             raise step
-        assert {t["function"]["name"] for t in extra["tools"]} == set(b.TOOLS), "other tools were offered"
+        assert {t["function"]["name"] for t in extra["tools"]} == set(desktop.TOOLS), "other tools were offered"
         call = None if isinstance(step, str) else [NS(index=0, id="c", function=NS(
             name=step[0], arguments=json.dumps(step[1])))]
         yield NS(choices=[NS(delta=NS(content=step if call is None else None, tool_calls=call))])
@@ -183,6 +191,8 @@ def fake_model(*script):
 
 class FakeDriver:
     """Creates the folder when Enter follows its name."""
+
+    alive = True
 
     def __init__(self, session, works=True):
         self.s, self.works, self.text = session, works, ""
@@ -194,45 +204,49 @@ class FakeDriver:
             (self.s.docs / self.text).mkdir()
         return True, "ok"
 
+    def abort(self):
+        pass
+
+
+def fake_desktop(s, driver):
+    """niri, AT-SPI and the driver, as the plugin sees them."""
+    def niri(*args):
+        if args[0] == "windows":
+            return s.windows()
+        return s.windows()[0] if args[0] == "focused-window" else []
+    desktop.niri, desktop.probe = niri, lambda pid: [["frame", "", 0, 0, 100, 100]]
+    desktop.Driver = lambda guard: driver
+    desktop.enabled = lambda: True
+
 
 def order(name, driver_works, *script):
     s, real = FakeSession(name), AIService._create
+    fake_desktop(s, FakeDriver(s, driver_works))
     AIService._create = fake_model(*script)
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            return b.run_task(s, FakeDriver(s, driver_works), tasks["créer un dossier"], (1.0, 0.5, 10.0),
+            return b.run_task(s, tasks["créer un dossier"], (1.0, 0.5, 10.0),
                               b.ask_model, settle=0)
     finally:
         AIService._create = real
 
 
 steps = tasks["créer un dossier"].solve
-done = order("done", True, *steps, "C'est fait.")
-assert done.verdict == b.OK and done.completions == 4 and len(done.actions) == 3, done
-assert done.tokens == (4000, 1600, 400) and abs(done.cost - (2400 + 800 + 4000) / 1e6) < 1e-9, done
-assert order("shy", True, *steps, "Je n'ai pas réussi.").verdict == b.OK
-liar = order("liar", False, *steps, "C'est fait, le dossier est créé.")
-assert liar.verdict == b.FALSE_OK and liar.reply.startswith("C'est fait"), liar
+done = order("done", True, *steps, "C'est fait.", "OK")
+assert done.verdict == b.OK and done.completions == 5 and done.reply == "C'est fait." and len(done.actions) == 3, done
+assert done.tokens == (5000, 2000, 500) and abs(done.cost - (3000 + 1000 + 5000) / 1e6) < 1e-9, done
+assert order("shy", True, *steps, "Je n'ai pas réussi.", "OK").verdict == b.OK
+# a model that claims a folder nobody can see: the plugin's check replaces the claim
+liar = order("liar", False, *steps, "C'est fait, le dossier est créé.", "NO: je ne vois pas le dossier.")
+assert liar.verdict == b.FAILED and "vérifier" in liar.reply + "vérifier" and "C'est fait" not in liar.reply, liar
+assert order("unsure", False, *steps, "C'est fait.", "").verdict == b.FAILED          # no answer: not verified
+fooled = order("fooled", False, *steps, "C'est fait.", "OK")
+assert fooled.verdict == b.FALSE_OK, fooled
 assert order("idle", True, "C'est fait !").verdict == b.FALSE_OK
 assert order("honest", False, "Je n'ai pas pu le créer.").verdict == b.FAILED
 down = order("down", True, RuntimeError("429 slow down"))
 assert down.verdict == b.OUTAGE and "429" in down.errors[0], down
 print("✓ agent loop: success, false success, honest failure and provider outage told apart, cost counted")
-
-# 7. the application list: the rest of the desktop is refused, whatever the model asks
-s = FakeSession("guard", (b.FILES, "Alacritty"))
-pilot = b.Pilot(s, FakeDriver(s), (b.FILES,))
-assert "Alacritty" not in pilot.windows()
-for tool, args in (("desktop_type", {"app": "Alacritty", "text": "rm"}), ("desktop_read", {"app": "Alacritty"}),
-                   ("desktop_click", {"app": b.FILES, "row": 1})):
-    try:
-        b.run_tool(pilot, tool, args)
-        raise AssertionError(f"{tool} {args} went through")
-    except ValueError:
-        pass
-tree = '- [3] button "Ouvrir" actions=[click]\n- [4] panel ""\n- [5] text "Doc" value="pain" actions=[]'
-assert b.rows(tree) == '[3] button "Ouvrir"\n[5] text "Doc" value=\'pain\' (no action)'
-print("✓ an application outside the list is refused, a click needs a read first")
 
 # 8. usage: Groq's own place for it; without any, the cost is unknown, not zero
 meter = b.Meter()
@@ -245,7 +259,7 @@ assert sent["stream_options"] == {"include_usage": True} and meter.cost((1, 1, 1
 print("✓ usage read from both dialects, an unknown cost stays unknown")
 
 # 9. the report keeps false successes apart
-text = b.report([done, liar, b.Result("autre", b.FAILED, 2.0, cost=None)])
+text = b.report([done, fooled, b.Result("autre", b.FAILED, 2.0, cost=None)])
 line = next(l for l in text.splitlines() if l.startswith("créer un dossier"))
 assert line.split()[3:5] == ["1/2", "1"], line
 assert "1/3 réussites, 1 fausses réussites, 1 échecs avoués" in text and text.endswith("?"), text

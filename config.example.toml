@@ -645,6 +645,27 @@ chat_auto_hide = 3
 # # use turn_on with explicit rgb_color / brightness instead.
 
 # ---------------------------------------------------------------------------
+# Desktop control (off by default, niri only) — all of it is set in
+# Settings → Tools → Desktop, where applications are ticked from a list: a chat (F4, companion) reads,
+# clicks and types in the applications listed here, and nowhere else.
+# Terminals, browsers, password managers and authentication prompts are always
+# refused. Any key, any mouse movement, « stop » or a click on the bubble halts
+# it. At most 12 actions and 60 s per request. Install the pinned driver first:
+# Settings → Tools → Desktop, or
+#   python -m loquivox.services.desktop_driver --install
+# An app_id is what `niri msg windows` prints as "App ID".
+# Electron applications (Obsidian, Discord…) are only readable when started with
+# BOTH: ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility
+# No click from a picture yet: it will come with the next version of niri.
+# ---------------------------------------------------------------------------
+# [desktop]
+# enabled = true
+# apps = ["org.gnome.TextEditor", "org.gnome.Nautilus"]
+# confirm = "auto"      # auto: what you ask for runs at once, one question when
+#                       # in doubt · always: before every action · never
+# cursor = true         # show a pointer of its own where it is about to act
+
+# ---------------------------------------------------------------------------
 # What the companion no longer repeats — not in this file.
 # Said out loud ("ne me redis plus ça") or added in Settings → Companion, the
 # rules live in ~/.config/loquivox/memory.toml (one [[rules]] table each:

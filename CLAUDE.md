@@ -1069,10 +1069,79 @@ nothing at work the wait is bounded (`REPLY_WAIT`, 8 s). The cascade and
 Realtime never drive the companion's bubble, so they have no such state.
 `tests/test_companion_thinking.py`.
 
-### The companion's cursor (`ui/companion_cursor.py`)
+### Desktop control (`services/desktop.py`)
 
-Shows where the companion is about to act; **nothing calls it yet** (the desktop
-plugin will). It clicks nothing and looks for nothing: `act(position, gesture,
+The plugin that acts in other applications: `[desktop] enabled` (off) and `apps`
+(app_id allow list, empty), `confirm`, `cursor` (off: nothing drawn, no capture
+to find the window). niri only. Its card is Settings → Tools → Desktop
+(`_settings`, `tab="tools/desktop"`): applications are ticked from
+`app_choices` (open windows + the menu's applications, refused ones shown
+greyed), never typed. Six `chat_only` tools (`desktop_windows`,
+`focus`, `read`, `click`, `type`, `keys`), **no click from a picture and no
+picture sent anywhere**. The engine is Cua Driver, pinned
+(`services/desktop_driver.py`: version + two checksums, the binary re-checked
+before every launch; `--install` or the Settings button is the only way in),
+`mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
+It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
+
+- **Refused whatever the list says**: Loquivox itself (its Settings hold the
+  list), password managers, terminals, browsers,
+  authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
+  holding a `password text` control, any `Exclusive` layer (a shell prompt).
+  The focused window is checked again just before every send. No Super chord:
+  niri's own shortcuts would leave the list.
+- **Halt** = `services/interrupt.py`, a generic bus that names no plugin: the
+  bubble, the grabbed keyboard (`GrabbedKeys.poll`), `TalkSession.add_user` and
+  both live transcripts report there. The plugin adds its own read-only evdev
+  `Watcher` (Cua types over Wayland, so anything in `/dev/input` is the user)
+  and, in the cascade only, an `Ear` (local whisper.cpp) since the mic is closed
+  while tools run. No readable input device = it does not act. A halt cancels
+  the MCP request and kills the driver, and latches until the next user turn; a
+  turn that is not a halt never cuts a call in progress (live microphones).
+  Who reads a key while a tool runs: in the cascade the tool is on the
+  conversation thread, **outside** `keys.exclusive()`, so the `Watcher` does; in
+  the server engines the tool is on the engine's thread and the grabbing loop
+  keeps polling. Never run a tool inside a grab: nobody would hear the key
+  (`tests/test_desktop.py` pins both, and the control case).
+- **12 actions / 60 s** per user turn; the driver, watcher and ear end with it.
+- **Cursor**: `window_origin` takes niri's `tile_pos_in_workspace_view`, else
+  (tiled on niri 26.04) finds the focus ring in a local `grim` capture
+  (`find_ring`, after `cursor.erase()`); two candidates = none. Control rects
+  come from our own AT-SPI probe (the driver omits them there); GTK4 is off by
+  6-14 px, so a control under 20 px gets the text only.
+- **Asking** (operator, 22/12/2026: no list of words or actions, the model
+  judges): acting tools go through `consent.guarded` under `[desktop] confirm`
+  (`auto`/`always`/`never`). What was asked for runs at once, even irreversible;
+  `user_doubt=not_asked` is an irreversible step met on the way. The question
+  names the real control (`_describe`); the held call is frozen (`freeze` /
+  `held`: same window content or nothing, the row found again by role + name),
+  and `group="desktop"` makes every acting tool wait with it.
+- **« Done » is what the plugin saw** (`Plugin.checker`): after an action the
+  reply of the agent loop is checked by a separate completion against the window
+  as *the plugin* read it (before / after, AT-SPI); no OK = « je n'ai pas pu
+  vérifier ». Nothing is streamed or said before. A save is often invisible: it
+  is then said unverified.
+- **The yes, when a voice writes the reply** (Live, Gemini, Realtime; the agent
+  not asked meanwhile): `push_result` calls `desks.take(voice=turns)`, and
+  `Consent.take(check)` checks that one action on a thread before handing its
+  outcome over (None until then; the evidence is consumed there). Unseen, the
+  content orders « not verified » (`UNSEEN`) — an instruction to the voice model,
+  not a sentence the code can force. An agent loop arriving meanwhile waits for
+  the same verdict.
+- Not checked: the reply to a tool the voice side calls *directly* (Live
+  `responses`, Gemini `native`, Realtime) — only the « nothing visible changed »
+  note on the result.
+- `desktop_read` adds the window's labels: the driver omits them, and a dialog's
+  question is one.
+
+`tests/test_desktop.py` (offline guard rails and halts),
+`tests/bench_desktop_stop.py` (real driver in a private niri: halt latency while
+typing, frames of the cursor).
+
+## The companion's cursor (`ui/companion_cursor.py`)
+
+Shows where the companion is about to act; only the desktop plugin calls it
+(gesture `label` = a line of text alone, for an unknown place). It clicks nothing and looks for nothing: `act(position, gesture,
 text)` → `Gesture.wait()` = `posed` (click now) / `absent` (no cursor: unknown
 position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
 `stop()` is immediate; `erase()` before a whole-screen capture. Positions are
@@ -1350,7 +1419,9 @@ niri — without touching the user's. `python tests/bench_desktop.py` (`--runs 3
 each final state) gives 11 spoken orders to the real `TalkSession` loop and
 prints successes, **false successes**, time and cost per order. It costs tokens,
 so it is **not** a self-check; `tests/test_bench_desktop.py` is (offline, 2 s).
-`--oracle` plays the orders by hand, without a model: run it first when a result
+`--judge` plays `CASES` instead (act or ask: `tests/bench_desktop_courrier.py`
+is a fake mail client that logs what was really clicked) and counts irreversible
+wrongs and useless questions. `--oracle` plays the orders by hand, without a model: run it first when a result
 looks odd, or after adding an order. Exit: 0 all done, 1 some not, 3 something
 missing (named; `tests/fetch_desktop_tools.sh` downloads `cage` and a pinned Cua
 Driver into one folder, installing nothing), 4 the private session broke.
@@ -1369,8 +1440,8 @@ Driver into one folder, installing nothing), 4 the private session broke.
   4). AT-SPI's launcher is started by D-Bus alone: started by hand as well, two
   of them fought over one socket and half the sessions were unreadable, which
   first passed for false successes of the model.
-- `TOOLS` and `Pilot` are the prototype of the `desktop`
-  plugin: when it exists, `offer()` registers it instead.
+- The tools are the real `desktop` plugin; `configure()` points it at the private
+  session, with no input device and no cursor (`bench_desktop_stop.py` has both).
 - `PRICES` is dated; an unlisted model shows `?` (or `--price in,cached,out`).
 
 ## Training a wake word (`scripts/wakeword/`)
@@ -1440,7 +1511,7 @@ through the same `redact()`.
   count come first, **Dictation** (Transcription · Refinement) and **Companion**
   (General · Voice & thinking · Voice defaults · Presence · Notifications ·
   Memory), then what they share: **Sound** (Microphone & music · Echo guard ·
-  Spoken voice), **Tools** (Search · Writing & screen · MCP servers · Rules),
+  Spoken voice), **Tools** (Search · Writing & screen · Desktop · MCP servers · Rules),
   **Models & keys** (Models by role · Keys · Presets), **Appearance**,
   **Hotkeys** and **Support** (no sub-pages). **Legacy** (Engine · Flow) is
   last: only what F4 and F6 read (engine, Realtime, depth, free keyboard,

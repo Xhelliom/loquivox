@@ -264,18 +264,25 @@ Le glissement ajoute environ 0,5 s par action, et la recherche 0,25 à 0,75 s su
 1. **Plugin `desktop`, arbre seul.** `services/desktop.py`, `chat_only`, éteint par défaut. Lance un `cua-driver` figé
    (`mcp --legacy-mcp`, télémétrie coupée). Outils : lister, lire, cliquer, taper, raccourci. Liste blanche vide.
    *Fini quand :* « nouvel onglet et écris… » marche dans l'éditeur, et une application absente de la liste est refusée.
+   **Fait** : `services/desktop.py`, avec le curseur du § 6.
 2. **Arrêt et reprise en main.** Échap, « stop », clic sur la bulle, souris ou clavier physiques.
    *Fini quand :* une frappe en cours s'arrête en moins de 100 ms, mesuré. **À livrer avec la carte 1, pas après.**
+   **Fait** : `tests/bench_desktop_stop.py` (clavier et souris simulés, à essayer en vrai).
 3. **Confirmation par tâche et second oui.** *Fini quand :* aucun « supprimer » ni « envoyer » ne part sans son oui, même
    si le modèle prétend l'avoir.
+   **Remplacé** par la décision de l'opérateur (22/12) : ni liste de mots ni oui par tâche, le modèle juge
+   (`consent.py`) ; ce qui est demandé part sans question. Le critère « même si le modèle prétend l'avoir » ne
+   tient donc plus : une étape non demandée dépend du jugement du modèle, mesuré par `bench_desktop.py --judge`.
 4. **Vérification avant de dire « fait ».** Relire l'état ; sinon « je n'ai pas pu vérifier ». *Fini quand :* zéro
    fausse réussite annoncée sur le banc.
+   **Fait** dans la boucle d'agent (`Plugin.checker`) : `gpt-oss-120b` passe de 4 fausses réussites sur 22 à 0.
 5. **Banc de bureau de test.** La session niri isolée de cette exploration, dans `tests/`, avec une dizaine de consignes.
    À faire tôt : il sert aux cartes 1 à 4.
    **Fait** : `tests/bench_desktop.py`, 11 consignes (mode d'emploi dans `CLAUDE.md`).
 6. **Clic visuel.** Réglage de modèle dédié (gpt-6-luna par défaut). Dépend de 1 à 5.
 7. **Réglages et Electron.** Page dans Outils : applications autorisées, modèle, et l'explication des deux options à
    ajouter aux applications Electron.
+   **Fait**, sans le réglage de modèle (pas de clic visuel à régler) : Réglages › Outils › Bureau.
 8. **Au prochain niri publié :** refaire le tableau du § 1, passer au mode `bounded` et à la capture par fenêtre.
 
 ## Décisions à prendre par l'opérateur

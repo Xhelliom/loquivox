@@ -270,7 +270,7 @@ class GeminiLive(LiveAudio):
             return False
         if not self._quiet() or "user" in self._live:
             return False
-        found = self._session.desks.take()
+        found = self._session.desks.take(voice=self._session.turns)
         if found is None:
             return False
         plugin, message = found

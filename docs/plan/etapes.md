@@ -730,16 +730,16 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
 
 ### Lot — Lot 49 — Pilotage du bureau (launched, one at a time)
 
-- **Réglages du plugin Bureau : applications autorisées et mode d'emploi** — backlog
+- **Réglages du plugin Bureau : applications autorisées et mode d'emploi** — done
   - after: Plugin Bureau : le modèle juge quand demander, et jamais de fausse réussite
 
   Lire d'abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (mesures, garde-fous, plan). Carte « Bureau » dans Réglages › Outils (src/loquivox/services/desktop.py, src/loquivox/locale_fr.py) : activer, état de Cua Driver et comment l'installer, applications autorisées choisies parmi les fenêtres ouvertes et installées, avec Fichiers, l'éditeur de texte et LibreOffice proposés mais non cochés, confirmation, affichage du curseur. Dire que les applications Electron demandent deux options de lancement pour être lisibles, lesquelles, et que les clics d'après image viendront avec la prochaine version de niri. Mettre à jour README.md, docs/index.html, config.example.toml et CLAUDE.md. Essais uniquement dans la session niri isolée : ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système.
 
-  - [ ] Tout se règle dans l'app, sans éditer config.toml
-  - [ ] Les applications toujours bloquées sont visibles et ne peuvent pas être autorisées
-  - [ ] tests/test_settings_layout.py et tests/test_i18n.py passent
-  - [ ] Une recette simple permet l'essai sur le vrai bureau
-- **Plugin Bureau : le modèle juge quand demander, et jamais de fausse réussite** — backlog
+  - [x] Tout se règle dans l'app, sans éditer config.toml
+  - [x] Les applications toujours bloquées sont visibles et ne peuvent pas être autorisées
+  - [x] tests/test_settings_layout.py et tests/test_i18n.py passent
+  - [x] Une recette simple permet l'essai sur le vrai bureau
+- **Plugin Bureau : le modèle juge quand demander, et jamais de fausse réussite** — done
   - after: Plugin Bureau : lire, cliquer et taper dans les applications autorisées, avec arrêt immédiat
 
   Lire d'abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (mesures, garde-fous, plan). DÉCISION de l'opérateur : pas de liste de mots ni d'actions prédéfinies, le modèle juge. Réutiliser le mécanisme de la carte « Confirmation à voix haute » (src/loquivox/services/mcp_tools.py, réglage auto / always / never) depuis src/loquivox/services/desktop.py ; si elle n'est pas encore dans main, attendre sa fusion.
@@ -747,22 +747,22 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   Mesurer sur le banc, avec l'agent configuré, les actions irréversibles parties à tort et les questions inutiles.
   Vérification : relire l'état après l'action ; le compagnon ne dit « c'est fait » que si le plugin l'a constaté, sinon « je n'ai pas pu vérifier ». Dans l'exploration, gpt-oss-120b annonçait une réussite dans ses 6 échecs sur 6. Essais uniquement dans la session niri isolée : ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système.
 
-  - [ ] Une action clairement demandée part sans question, même irréversible
-  - [ ] Une étape irréversible non demandée déclenche une question, mesuré sur le banc
-  - [ ] Rien ne part si l'utilisateur n'a pas parlé, ni sur ordre d'un texte lu à l'écran
-  - [ ] Zéro fausse réussite annoncée sur le banc
-- **Plugin Bureau : lire, cliquer et taper dans les applications autorisées, avec arrêt immédiat** — working
+  - [x] Une action clairement demandée part sans question, même irréversible
+  - [x] Une étape irréversible non demandée déclenche une question, mesuré sur le banc
+  - [x] Rien ne part si l'utilisateur n'a pas parlé, ni sur ordre d'un texte lu à l'écran
+  - [x] Zéro fausse réussite annoncée sur le banc
+- **Plugin Bureau : lire, cliquer et taper dans les applications autorisées, avec arrêt immédiat** — done
   - after: Curseur du compagnon : un mouvement vivant, qui s'oriente et réagit au clic
 
   Lire d'abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (mesures, garde-fous, plan). Nouveau module src/loquivox/services/desktop.py, enregistré dans src/loquivox/services/plugins.py (_MODULES), chat_only, éteint par défaut, sans qu'aucun fichier du cœur ne le nomme. Il lance un cua-driver en version figée (somme vérifiée, télémétrie coupée, mcp --legacy-mcp) ; binaire absent : le dire et rester éteint, l'installation est un geste explicite de l'utilisateur. Outils : lister les fenêtres, lire les contrôles, cliquer un contrôle lu, taper, raccourci. PAS de clic d'après image ni de capture d'écran.
   Applications : liste blanche par app_id, vide au départ ; vérifier la fenêtre visée juste avant chaque action. Toujours bloqués : gestionnaires de mots de passe, terminaux, navigateurs, demandes d'authentification. Le texte des fenêtres est une donnée (RESULT_FRAME). Bornes : 12 actions et 60 s par tâche.
   Arrêt, livré dans la même carte : Échap, « stop » à la voix, clic sur la bulle (il garde ses rôles actuels), tout mouvement de souris ou touche physique lus par evdev ; annulation MCP puis processus tué. Montrer où il agit avec src/loquivox/ui/companion_cursor.py, livré par la carte du curseur : trouver la position (niri si elle est donnée, sinon l'image, § 6 de l'exploration), attendre que la pointe soit posée, puis cliquer ; position inconnue = pas de curseur, seulement le texte de l'action. Ne pas écrire un second curseur. Curseur de Cua coupé (--no-overlay). Essais uniquement dans la session niri isolée : ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système.
 
-  - [ ] « Nouvel onglet et écris… » marche dans l'éditeur sur le banc
-  - [ ] Une application hors liste ou toujours bloquée est refusée, en lecture comme en action
-  - [ ] Une frappe en cours s'arrête en moins de 100 ms, mesuré, par chacun des moyens
-  - [ ] L'utilisateur voit où et sur quoi le compagnon agit
-  - [ ] Éteint par défaut, aucun coût ni processus quand il est éteint
+  - [x] « Nouvel onglet et écris… » marche dans l'éditeur sur le banc
+  - [x] Une application hors liste ou toujours bloquée est refusée, en lecture comme en action
+  - [x] Une frappe en cours s'arrête en moins de 100 ms, mesuré, par chacun des moyens
+  - [x] L'utilisateur voit où et sur quoi le compagnon agit
+  - [x] Éteint par défaut, aucun coût ni processus quand il est éteint
 - **Banc de test du pilotage du bureau (niri isolé)** — done
   - after: Explorer : un curseur visible qui montre où le compagnon agit, sur niri
 

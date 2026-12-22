@@ -455,6 +455,41 @@ blue while the companion speaks, and goes back afterwards) are in `config.exampl
 `loquivox --rules-catalog` lists the events and each server's tools; `loquivox --rules-check`
 validates your rules (exit code 1 if one is wrong). Settings → Tools → Rules shows each rule's last result.
 
+### Desktop control (act in your applications, niri only)
+
+Off by default. In chat mode (F4, companion), "open a new tab and write…": the
+companion reads a window's controls, clicks them, types and presses shortcuts.
+It never clicks from a picture and sends none anywhere.
+
+Everything is set in **Settings → Tools → Desktop**, without editing a file:
+
+1. **Install the driver** (a pinned, checksum-verified
+   [Cua Driver](https://github.com/trycua/cua), telemetry off). The card says whether it is there.
+2. Turn it on, tick the applications it may use, then **Apply**. The list is made of the open
+   windows and the installed applications; Files, the text editor and LibreOffice are proposed
+   first, none ticked. Terminals, browsers, password managers, authentication prompts and
+   Loquivox itself are shown greyed: they cannot be allowed.
+3. Choose when it asks before acting, and whether it shows its pointer.
+
+Electron applications (Obsidian, Discord…) can only be read when started with **both**
+`ACCESSIBILITY_ENABLED=1` and `--force-renderer-accessibility` (tried on Obsidian):
+`ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility`. Clicking from a picture of the
+screen is not there yet: it will come with the next version of niri.
+
+Any key, any mouse movement, "stop" or a click on the bubble halts it at once.
+At most 12 actions and 60 s per request. A pointer of its own shows where it is
+about to act (it can be switched off).
+
+What you ask for runs at once, even a deletion. It asks **one** question when it
+meets a step that cannot be undone and that you did not ask for, or when the
+target is unclear (`[desktop] confirm` = `auto`, `always` or `never`). That
+judgement is the model's, so it can be wrong: allow applications accordingly.
+It says "done" only when it can see it on the screen, otherwise that it could not
+verify. An action you agreed to is checked the same way on every voice engine
+(there the voice model words the reply, on the verdict it is given). Not checked:
+actions the OpenAI Realtime, Live "responses" or Gemini "native" models call
+directly, without a question.
+
 ## 🐛 Reporting a bug
 
 Loquivox keeps a log at `~/.local/state/loquivox/loquivox.log` (everything it would

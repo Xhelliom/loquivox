@@ -25,6 +25,7 @@ import numpy as np
 
 import loquivox.config as config_module
 from loquivox.state import STATE
+from loquivox.services import interrupt
 from loquivox.services.talk import _strip_marker, echo_note, user_said_done, user_said_stop
 from loquivox.services.vad import EchoGate
 
@@ -299,6 +300,8 @@ class LiveAudio:
                 self._asked_at = self._last_activity
             else:
                 self._session.desks.consent.saying()
+        if role == "user":
+            interrupt.partial(text)         # « stop » does not wait for the end of the turn
         ChatManager.stream(role, _strip_marker(text) if role == "assistant" else text)
 
     def _on_user_said(self, text: str) -> None:

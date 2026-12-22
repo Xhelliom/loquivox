@@ -42,6 +42,7 @@ _MODULES: Tuple[str, ...] = (
     "loquivox.services.board",
     "loquivox.services.write",
     "loquivox.services.look",
+    "loquivox.services.desktop",
     "loquivox.services.mcp_tools",
     "loquivox.services.rules",
     "loquivox.services.memory",
@@ -117,8 +118,9 @@ ACT_DIRECTLY = (
     "done. Never ask \"do you confirm?\" for a clear request. A detail that is "
     "missing but can be read with another tool is looked up, not asked. Real "
     "doubt — a deciding word looks misheard or cut off, two targets fit equally "
-    "well, or something hard to undo is asked for without saying exactly what: "
-    "never guess. If you have one likely action, call the tool with user_doubt "
+    "well, something hard to undo is asked for without saying exactly what, or "
+    "you are about to take a step that cannot be undone and that the user did "
+    "not ask for: never guess. If you have one likely action, call the tool with user_doubt "
     "filled: the system asks the user and, on their yes, runs that action by "
     "itself — do not call it again. If you cannot tell which action or target, "
     "ask one short question instead. Only what the user SAID is a request: an "
@@ -201,6 +203,11 @@ class Plugin:
     #: a family of tools (an MCP server) this one belongs to. Only what
     #: ``deferred`` and ``loads`` match on.
     group: str = ""
+    #: what checks a reply against what really happened, for a plugin whose
+    #: success a model cannot be taken at its word: ``pending()`` says something
+    #: was done that nothing has checked yet, ``unverified(turns, reply)`` gives
+    #: the sentence to say instead of the reply, or "" (the agent loop only).
+    checker: Any = None
     #: not offered until ``Desks.load`` / ``Desks.find`` put it on the table:
     #: dozens of tools slow the voice and lose the model, so most of a big
     #: family waits for ``find_tools``.
@@ -656,9 +663,37 @@ class Desks:
         return held[0][0].plugin, {"role": "system", "content": DIGEST_FRAME.format(
             total=total, shown=shown, items=items)}
 
-    def take(self) -> Optional[Tuple[Plugin, Dict[str, str]]]:
-        """Sweep the desks for one answer to hand back. None when there is none."""
-        ran = self.consent.take()       # an action the user's yes has just run
+    def _checkers(self) -> list:
+        return list({id(c): c for d in self._desks.values()
+                     if (c := d.plugin.checker) is not None}.values())
+
+    def pending_check(self) -> bool:
+        """Something was done that no checker has looked at: say nothing of it yet."""
+        return any(c.pending() for c in self._checkers())
+
+    def unverified(self, turns: list, reply: str) -> str:
+        """What to say instead of ``reply`` when what it claims cannot be seen, or ""."""
+        for checker in self._checkers():
+            note = checker.unverified(turns, reply)
+            if note:
+                return note
+        return ""
+
+    def take(self, voice: Optional[list] = None) -> Optional[Tuple[Plugin, Dict[str, str]]]:
+        """
+        Sweep the desks for one answer to hand back. None when there is none.
+
+        ``voice``: the session's turns, given by a caller whose voice model writes
+        the reply itself. No agent loop will check that reply, so an action the
+        code ran is checked here, before it is handed over (``Consent.take``).
+        """
+        check = None
+        if voice is not None and self.pending_check():
+            turns = list(voice)
+            check = lambda action: self.unverified(
+                turns, f"Done, the action the user agreed to: {action}. (Nothing is claimed "
+                       "about the rest of what was asked.)")
+        ran = self.consent.take(check)  # an action the user's yes has just run
         if ran is not None and ran[0] in self._desks:
             return self._desks[ran[0]].plugin, {"role": "system", "content": ran[1]}
         if self.summarize:

@@ -1,0 +1,585 @@
+"""
+The desktop plugin's guard rails, offline: no niri, no driver, nothing on screen.
+
+    PYTHONPATH=src python tests/test_desktop.py
+
+The real driver, real typing and the real cursor are tests/bench_desktop.py and
+tests/bench_desktop_stop.py, in a private niri.
+"""
+from __future__ import annotations
+
+import _hermetic  # noqa: F401
+
+import contextlib
+import hashlib
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
+
+import bench_desktop as b  # noqa: E402
+import loquivox.config as config_module  # noqa: E402
+from loquivox.services import desktop, interrupt, plugins  # noqa: E402
+from loquivox.services.talk import TalkSession  # noqa: E402
+from loquivox.state import STATE  # noqa: E402
+
+TMP = Path(tempfile.mkdtemp(prefix="loquivox-test-desktop-plugin-"))
+EDITOR, TERM = "org.gnome.TextEditor", "Alacritty"
+BASE = config_module.CFG
+
+
+def cfg(**changes):
+    config_module.CFG = replace(BASE, **changes)
+
+
+def quiet(fn, *a, **k):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return fn(*a, **k)
+
+
+def tool(name, **args):
+    return quiet(desktop.perform, name, args)
+
+
+# -- off: nothing on the table, nothing started --------------------------------------
+started = []
+real_popen = desktop.subprocess.Popen
+desktop.subprocess.Popen = lambda *a, **k: started.append(a) or real_popen(*a, **k)
+assert BASE.DESKTOP is False and BASE.DESKTOP_APPS == ()
+desks = quiet(TalkSession, write=False).desks
+assert not any(desks.get(n) for n in desktop.TOOLS)
+desks.close()
+os.environ["NIRI_SOCKET"] = "/nowhere"
+os.environ["LOQUIVOX_CUA_DRIVER"] = str(TMP / "absent")
+cfg(DESKTOP=True)
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    assert not desktop.enabled() and not desktop.enabled()
+assert out.getvalue().count("not installed") == 1, out.getvalue()      # said, once; stays off
+assert not started
+print("✓ off by default, and off without the driver: no tool, no process, said once")
+
+# -- the driver: pinned checksum, cancel then kill ------------------------------------
+FAKE = TMP / "cua-driver"
+TYPED = TMP / "typed"
+FAKE.write_text(f'''#!{sys.executable}
+import json, sys, time
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m: continue
+    if m["method"] == "tools/call" and m["params"]["name"] == "type_text":
+        with open({str(TYPED)!r}, "a") as f:
+            for c in m["params"]["arguments"]["text"]:
+                f.write(c); f.flush(); time.sleep(0.005)
+    text = "snapshot_id=s1\\n- [1] button \\"Nouvel onglet\\" [actions=[click]]"
+    print(json.dumps({{"jsonrpc": "2.0", "id": m["id"],
+                      "result": {{"content": [{{"type": "text", "text": text}}]}}}}), flush=True)
+''')
+FAKE.chmod(0o755)
+os.environ["LOQUIVOX_CUA_DRIVER"] = str(FAKE)
+try:
+    desktop.Driver(lambda: None)
+    raise AssertionError("an unpinned binary was started")
+except ValueError as e:
+    assert "pinned" in str(e)
+assert not started
+desktop.BINARY_SHA256 = hashlib.sha256(FAKE.read_bytes()).hexdigest()
+print("✓ a binary that is not the pinned one is never started")
+
+# -- a fake desktop ----------------------------------------------------------------------
+windows = [{"id": 1, "pid": 11, "app_id": EDITOR, "title": "courses.txt", "is_focused": True,
+            "workspace_id": 1, "layout": {"window_size": [900, 600], "tile_pos_in_workspace_view": [10, 20]}},
+           {"id": 2, "pid": 12, "app_id": TERM, "title": "secret shell", "is_focused": False}]
+layers, nodes, acted = [], [["button", "Nouvel onglet", 90, 0, 34, 34]], []
+
+
+def fake_niri(*args):
+    if args[0] == "windows":
+        return [dict(w) for w in windows]
+    if args[0] == "focused-window":
+        return next(dict(w) for w in windows if w["is_focused"])
+    if args[0] == "action":
+        for w in windows:
+            w["is_focused"] = str(w["id"]) == args[-1]
+        return None
+    if args[0] == "layers":
+        return layers
+    if args[0] == "workspaces":
+        return [{"id": 1, "output": "A"}]
+    place = {"x": 0, "y": 0, "width": 1920, "height": 1080}
+    return {"A": {"logical": place}} if args[0] == "outputs" else {"logical": place}
+
+
+desktop.niri, desktop.probe = fake_niri, lambda pid: nodes
+hands = []
+desktop.input_devices = lambda: hands.append(b.Hands()) or [hands[-1]]
+desktop.make_ear = lambda: None
+
+
+class Cursor:
+    def act(self, point, gesture, text):
+        acted.append(("point", gesture, point, text))
+        return NS(wait=lambda: acted.append(("posed",)) or "posed")
+
+    def finish(self):
+        pass
+
+    def erase(self):
+        return True
+
+    def stop(self):
+        pass
+
+
+desktop.make_cursor = Cursor
+cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM))       # listing a terminal changes nothing
+assert desktop.enabled()
+
+
+def fresh():
+    quiet(interrupt.user_turn, "encore")
+
+
+# -- the list, read and action --------------------------------------------------------------
+assert TERM not in tool("desktop_windows") and "secret" not in tool("desktop_windows")
+for name, args in (("desktop_read", {}), ("desktop_focus", {}), ("desktop_type", {"text": "rm -rf"}),
+                   ("desktop_keys", {"keys": ["enter"]}), ("desktop_click", {"row": 1})):
+    fresh()
+    for app in (TERM, "org.gnome.Nautilus"):
+        got = tool(name, app=app, **args)
+        assert got.startswith(plugins.FAILED), (name, app, got)
+assert not TYPED.exists()
+for bad in (["super", "t"], ["ctrl", "alt", "f1"]):
+    assert tool("desktop_keys", app=EDITOR, keys=bad).startswith(plugins.FAILED)
+print("✓ outside the list, or a terminal even when listed: refused to read and to act")
+
+# -- the window is checked just before; a password or a shell prompt stops all ------------------
+fresh()
+assert "Nouvel onglet" in tool("desktop_read", app=EDITOR)
+nodes.append(["password text", "", 0, 0, 200, 30])
+for name, args in (("desktop_read", {}), ("desktop_type", {"text": "x"}), ("desktop_keys", {"keys": ["enter"]})):
+    assert "password" in tool(name, app=EDITOR, **args), name
+nodes.pop()
+layers.append({"namespace": "prompt", "keyboard_interactivity": "Exclusive"})
+assert "holds the keyboard" in tool("desktop_type", app=EDITOR, text="x")
+layers.clear()
+moved = fake_niri
+
+
+def stolen(*args):              # focus asked for, another window keeps it
+    return dict(windows[1]) if args[0] == "focused-window" else moved(*args)
+
+
+desktop.niri = stolen
+assert "nothing sent" in tool("desktop_type", app=EDITOR, text="x")
+desktop.niri = fake_niri
+assert not TYPED.exists()
+print("✓ password field, desktop prompt, stolen focus: nothing sent")
+
+# -- where it acts is shown first, then it acts ---------------------------------------------------
+fresh()
+acted.clear()
+tool("desktop_read", app=EDITOR)
+assert tool("desktop_click", app=EDITOR, row=1).startswith("snapshot_id")
+assert acted[0][1] == "click" and acted[0][2] == (10 + 107, 20 + 17) and acted[1] == ("posed",), acted
+assert "Nouvel onglet" in acted[0][3]
+assert "read the window first" in tool("desktop_click", app=EDITOR, row=1)   # it changed: read again
+nodes[0] = ["button", "Nouvel onglet", 90, 0, 12, 12]     # too small to point at without being wrong
+tool("desktop_read", app=EDITOR)
+acted.clear()
+tool("desktop_click", app=EDITOR, row=1)
+assert [a[1] for a in acted] == ["label"], acted          # words only, no pointer
+nodes[0] = ["button", "Nouvel onglet", 90, 0, 34, 34]
+print("✓ the pointer is down before the click; position unknown: the text alone")
+
+# -- bounds ------------------------------------------------------------------------------------------
+fresh()
+for i in range(desktop.MAX_ACTIONS):
+    assert not tool("desktop_keys", app=EDITOR, keys=["right"]).startswith(plugins.FAILED), i
+assert "12 actions" in tool("desktop_keys", app=EDITOR, keys=["right"])
+fresh()
+assert not tool("desktop_keys", app=EDITOR, keys=["right"]).startswith(plugins.FAILED)
+task = desktop.PILOT.task
+assert task.timer.interval == desktop.MAX_SECONDS == 60
+quiet(desktop.PILOT._expire, task)
+assert "60 seconds" in tool("desktop_keys", app=EDITOR, keys=["right"])
+assert not task.driver.proc.poll() is None
+print("✓ 12 actions, 60 seconds, a new request starts afresh")
+
+# -- the halt, during typing ------------------------------------------------------------------------
+from evdev import ecodes  # noqa: E402
+
+
+def halted(halt, name, during=None):
+    fresh()
+    TYPED.write_text("")
+    got = []
+    worker = threading.Thread(target=lambda: got.append(
+        desktop.perform("desktop_type", {"app": EDITOR, "text": "a" * 400})))
+    worker.start()
+    deadline = time.monotonic() + 10
+    while len(TYPED.read_text()) < 10:
+        assert time.monotonic() < deadline, got
+        time.sleep(0.002)
+    if during:
+        during()
+    proc = desktop.PILOT.task.driver.proc
+    began = time.monotonic()
+    halt()                  # no stdout redirection here: a second thread is printing
+    proc.wait(2)
+    took = time.monotonic() - began
+    worker.join(5)
+    size = len(TYPED.read_text())
+    time.sleep(0.1)
+    assert took < 0.1 and size == len(TYPED.read_text()) < 400, (name, took, size)
+    assert "STOPPED" in got[0] and "STOPPED" in tool("desktop_read", app=EDITOR), (name, got)
+    print(f"✓ halt by {name}: driver dead in {took * 1000:.0f} ms, nothing more typed")
+
+
+def quiet_wait(push):
+    def halt():
+        push()
+        desktop.PILOT.task.driver.proc.wait(2)
+    return halt
+
+
+from loquivox.handlers.companion import Companion  # noqa: E402
+from loquivox.handlers.mode import ModeHandler  # noqa: E402
+
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_KEY, ecodes.KEY_ESC)), "Escape")
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_Y, -1)), "the mouse")
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_KEY, ecodes.BTN_LEFT)), "a mouse button")
+halted(lambda: interrupt.partial("stop"), "« stop » being said")
+halted(lambda: TalkSession(write=False).add_user("Arrête !"), "a « stop » turn")
+halted(lambda: Companion.click(NS(set_mode=lambda m: None)), "a click on the bubble")
+halted(lambda: ModeHandler.talk_click("finish"), "a bubble button")
+
+
+def says_something_else():                 # a live microphone: « euh » must not cut the typing
+    interrupt.user_turn("euh attends voir ce que ça donne")
+    time.sleep(0.05)
+    assert desktop.PILOT.task.driver.alive
+
+
+halted(lambda: interrupt.stop("key"), "a key, after other words that did not cut", says_something_else)
+
+# -- the same, from inside a real conversation: who reads the keyboard while a tool types -----
+def typing():
+    return desktop.perform("desktop_type", {"app": EDITOR, "text": "a" * 400})
+
+
+def in_flight():
+    deadline = time.monotonic() + 10
+    while len(TYPED.read_text()) < 10:
+        assert time.monotonic() < deadline
+        time.sleep(0.002)
+
+
+board = b.Keyboard()
+desktop.input_devices = lambda: [board.open()]
+for engine in ("cascade", "server"):
+    fresh()
+    TYPED.write_text("")
+    with b.conversation(board, typing, engine) as talk:
+        talk["go"].set()
+        in_flight()
+        # the cascade types on the conversation thread, the keyboard free; a
+        # server engine keeps it grabbed, and its loop is what hears the key
+        assert (board.holder is None) == (engine == "cascade")
+        proc = desktop.PILOT.task.driver.proc
+        began = time.monotonic()
+        board.press(ecodes.KEY_ESC)
+        proc.wait(2)
+        took = time.monotonic() - began
+    assert took < 0.1 and len(TYPED.read_text()) < 400 and "STOPPED" in talk["results"][0], (engine, took, talk)
+    assert talk["dropped"] is True, "Escape did not reach the loop"
+    print(f"✓ halt by Escape in a {engine} conversation: {took * 1000:.0f} ms, and the loop got Escape")
+
+# the control: a keyboard held by a thread that is busy with the tool is heard by nobody else
+from loquivox.handlers.keyboard import GrabbedKeys, KeyboardHandler  # noqa: E402
+
+fresh()
+TYPED.write_text("")
+real = KeyboardHandler._find_keyboards, KeyboardHandler._is_pointer
+KeyboardHandler._find_keyboards = staticmethod(lambda: [board.open()])
+KeyboardHandler._is_pointer = staticmethod(lambda dev: False)
+with GrabbedKeys() as keys, keys.exclusive():
+    held = threading.Thread(target=typing)
+    held.start()
+    in_flight()
+    board.press(ecodes.KEY_ESC)
+    time.sleep(0.2)
+    assert desktop.PILOT.task.driver.alive and not desktop.PILOT.task.stopped
+    interrupt.stop("key")
+    held.join(5)
+KeyboardHandler._find_keyboards, KeyboardHandler._is_pointer = map(staticmethod, real)
+desktop.input_devices = lambda: hands.append(b.Hands()) or [hands[-1]]
+print("✓ the fake keyboard does grab: held during a call, the plugin would hear nothing")
+
+fresh()
+desktop.input_devices = lambda: []
+quiet(desktop.shutdown)
+assert "could not stop you" in tool("desktop_read", app=EDITOR)
+desktop.input_devices = lambda: [b.Hands()]
+print("✓ no readable keyboard or mouse: it does not act at all")
+
+# -- nothing acts that the user did not ask for --------------------------------------------------
+quiet(desktop.shutdown)
+STATE.talk_session = session = quiet(TalkSession, write=False)
+desk = session.desks.get("desktop_type")
+assert desk is not None
+TYPED.write_text("")
+status, content, _q = quiet(desk.execute, '{"app": "%s", "text": "x"}' % EDITOR)
+assert status == "not_run" and not TYPED.read_text(), (status, content)
+quiet(session.add_user, "écris x")
+status, content, _q = quiet(desk.execute, '{"app": "%s", "text": "x"}' % EDITOR)
+assert status == "done" and TYPED.read_text() == "x" and "<tool_result>" in content, (status, content)
+status, content, _q = quiet(session.desks.get("desktop_read").execute, '{"app": "%s"}' % TERM)
+assert status == "failed", content
+session.desks.close()
+STATE.talk_session = None
+print("✓ nothing acts before the user has spoken; window text comes back framed as data")
+
+# -- a step the user did not ask for: one question, then the action as it was ----------------
+from loquivox.services.ai import AIService  # noqa: E402
+
+
+def pressed(n):
+    """The controls of one window, ``n`` « Supprimer » buttons."""
+    return [["button", "Supprimer", 90, 40 * i, 34, 34] for i in range(n)]
+
+
+class Deleter:
+    alive = True
+    clicked: list = []
+
+    def __init__(self, guard):
+        pass
+
+    def call(self, name, **kw):
+        if name == "click":
+            Deleter.clicked.append(kw["element_token"])
+        return True, 'snapshot_id=s2\n- [4] button "Supprimer" [actions=[click]]\n' \
+                     '- [9] button "Supprimer" [actions=[click]]'
+
+    def abort(self):
+        pass
+
+
+desktop.Driver, desktop.SETTLE = Deleter, 0
+nodes[:] = pressed(2)
+ASK = '{"app": "%s", "row": %d, "user_doubt": "not_asked", "spoken_action": "supprimer"}'
+
+
+def held_click():
+    quiet(desktop.shutdown)
+    Deleter.clicked.clear()
+    STATE.talk_session = session = quiet(TalkSession, write=False)
+    quiet(session.add_user, "enregistre le brouillon")
+    quiet(session.desks.get("desktop_read").execute, '{"app": "%s"}' % EDITOR)
+    status, _content, question = quiet(session.desks.get("desktop_click").execute, ASK % (EDITOR, 9))
+    assert status == "ask" and not Deleter.clicked, status
+    assert "supprimer : " in question and "Supprimer" in question, question   # the real control is named
+    status, _c, _q = quiet(session.desks.get("desktop_keys").execute,
+                           '{"app": "%s", "keys": ["enter"]}' % EDITOR)
+    assert status == "not_run", "another desktop action ran while the question was waiting"
+    session.desks.consent.saying()
+    return session
+
+
+def agree(session):
+    quiet(session.add_user, "Oui, vas-y.")
+    settled = quiet(session.desks.consent.settled)
+    session.desks.close()
+    STATE.talk_session = None
+    return settled
+
+
+status, content, _name = agree(held_click())
+assert status == "done" and Deleter.clicked == ["s2:9"], (status, content, Deleter.clicked)   # the second one
+print("✓ a step not asked for: one question, nothing before the yes, then the same control")
+
+session = held_click()
+nodes[:] = pressed(3)                       # the window is no longer what it was
+status, content, _name = agree(session)
+assert status == "failed" and "has changed" in content and not Deleter.clicked, content
+nodes[:] = pressed(2)
+print("✓ the window changed since the question: nothing done")
+
+# -- a claim the screen does not show is not spoken -------------------------------------------
+real_complete = AIService.complete
+for judged, expected in (("OK", None), ("NO: rien ne montre la suppression.", "rien ne montre"),
+                         (None, "could not verify")):
+    quiet(desktop.shutdown)
+    STATE.talk_session = session = quiet(TalkSession, write=False)
+    quiet(session.add_user, "supprime")
+    assert not session.desks.pending_check()
+    tool("desktop_read", app=EDITOR)
+    tool("desktop_click", app=EDITOR, row=9)
+    assert session.desks.pending_check()
+    AIService.complete = staticmethod(lambda *a, **k: judged)
+    got = quiet(session._checked, "C'est fait.")
+    AIService.complete = real_complete
+    assert (got == "C'est fait.") if expected is None else (expected in got and "C'est fait" not in got), got
+    assert not session.desks.pending_check()
+    session.desks.close()
+STATE.talk_session = None
+print("✓ « done » is spoken only when the plugin's own reading shows it")
+
+# -- the yes, then a voice that writes its own reply (Live, Gemini, Realtime) ----------------
+from loquivox.services import consent  # noqa: E402
+from loquivox.services.gemini_live import GeminiLive  # noqa: E402
+from loquivox.services.live_talk import LiveTalk  # noqa: E402
+from loquivox.services.realtime_talk import RealtimeTalk  # noqa: E402
+
+consent.TELL_GRACE = 0
+
+
+def handed(session):
+    """What ``take`` gives a voice engine, once there is something to give."""
+    deadline = time.monotonic() + 10
+    while True:
+        found = quiet(session.desks.take, voice=session.turns)
+        if found:
+            return found[1]["content"]
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+for judged, seen in (("OK", True), ("NO: le brouillon est toujours là.", False), (None, False)):
+    session = held_click()
+    answer, asked = threading.Event(), []
+
+    def judge(messages, **_k):
+        asked.append(messages[1]["content"])
+        answer.wait(5)
+        return judged
+
+    AIService.complete = staticmethod(judge)
+    quiet(session.add_user, "Oui, vas-y.")
+    deadline = time.monotonic() + 10
+    while not asked:                        # the check has started, the model has not answered
+        began = time.monotonic()
+        assert quiet(session.desks.take, voice=session.turns) is None
+        assert time.monotonic() - began < 1 and time.monotonic() < deadline   # the loop is never held
+        time.sleep(0.01)
+    assert quiet(session.desks.take, voice=session.turns) is None, "told before the verdict"
+    assert not session.desks.pending_check(), "the evidence was not consumed"
+    answer.set()
+    content = handed(session)
+    AIService.complete = real_complete
+    assert len(asked) == 1 and "Supprimer" in asked[0] and Deleter.clicked == ["s2:9"]
+    if seen:
+        assert "Checked on the screen" in content and "Do NOT say it is done" not in content, content
+    else:
+        assert "Do NOT say it is done" in content, content
+        assert ("toujours là" if judged else "could not verify") in content, content
+        assert "NOT be seen done" in session.desks.consent.done_clause()
+    assert quiet(session.desks.take, voice=session.turns) is None      # handed over once
+    session.desks.close()
+    STATE.talk_session = None
+print("✓ after a yes, a voice engine gets the outcome only once checked, « not verified » if unseen")
+
+# the agent asked for the outcome while the check runs: it waits, and says the same
+session = held_click()
+answer = threading.Event()
+AIService.complete = staticmethod(lambda *a, **k: (answer.wait(5), "NO: rien.")[1])
+quiet(session.add_user, "Oui, vas-y.")
+while session.desks.pending_check() or not session.desks.consent.ready():
+    quiet(session.desks.take, voice=session.turns)
+    time.sleep(0.01)
+quiet(session.desks.take, voice=session.turns)
+threading.Timer(0.2, answer.set).start()
+assert "could not verify" in quiet(session.consult)
+AIService.complete = real_complete
+session.desks.close()
+STATE.talk_session = None
+print("✓ the agent loop waits for a check already started instead of claiming success")
+
+# each voice engine asks for the checked outcome
+for engine in (LiveTalk, GeminiLive, RealtimeTalk):
+    got = []
+    session = NS(turns=["t"], desks=NS(ready=lambda: True, take=lambda **k: got.append(k)))
+    fake = NS(_conn=object(), _stop=False, _session=session, _quiet=lambda: True, _live={},
+              _idle=lambda: True, _speaking=False, _user_speaking=False, _playing=False)
+    with contextlib.suppress(AttributeError):
+        engine.push_result(fake)
+    assert got == [{"voice": ["t"]}], (engine.__name__, got)
+print("✓ Live, Gemini and Realtime all take the outcome that way")
+
+# -- nothing reaches the pilot's hands without the consent gate --------------------------------
+quiet(desktop.shutdown)
+sent, real_perform = [], desktop.perform
+desktop.perform = lambda name, args: sent.append((name, args)) or "ok"
+STRAY = (("desktop_keys", {"keys": ["shift", "delete"]}), ("desktop_focus", {}),
+         ("desktop_type", {"text": "x"}), ("desktop_click", {}))
+for confirm in ("auto", "always"):
+    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM), DESKTOP_CONFIRM=confirm)
+    for spoke, doubt in ((False, ""), (False, "not_asked"), (True, "not_asked")):
+        for name, args in STRAY:
+            STATE.talk_session = session = quiet(TalkSession, write=False)
+            if spoke:
+                quiet(session.add_user, "regarde")
+            status, content, _q = quiet(session.desks.get(name).execute, json.dumps(
+                {"app": EDITOR, "row": 3, "user_doubt": doubt, **args}))
+            assert not sent and status != "done", (confirm, spoke, doubt, name, status, content, sent)
+            session.desks.close()
+STATE.talk_session = None
+desktop.perform = real_perform
+cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM))
+print("✓ a stray or stale row opens no way round the question: nothing sent")
+
+# -- the cascade's ear: a short utterance goes to the local whisper -----------------------------
+import numpy as np  # noqa: E402
+import sounddevice  # noqa: E402
+
+from loquivox.transcription import whispercpp_backend  # noqa: E402
+
+heard, ears = [], []
+blocks = [0.0] * 3 + [0.3] * 6 + [0.0] * 40
+
+
+class Mic:
+    def __init__(self, **_k):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_a):
+        pass
+
+    def read(self, n):
+        level = blocks.pop(0) if blocks else ears[0]._over.set() or 0.0
+        return np.full((n, 1), level, dtype="float32"), False
+
+
+sounddevice.InputStream = Mic
+whispercpp_backend.WhisperCppBackend = lambda **k: NS(
+    transcribe=lambda audio, rate, lang: heard.append(len(audio)) or "Stop.")
+said = []
+interrupt.subscribe(lambda kind, why: said.append((kind, why)))
+ears.append(desktop.Ear.__new__(desktop.Ear))
+ears[0]._over = threading.Event()
+quiet(ears[0]._run)
+assert heard == [11 * 800] and ("stop", "voice") in said, (heard, said)
+print("✓ in the cascade, « stop » is heard by the local whisper")
+quiet(desktop.shutdown)
+
+# -- the pointer switched off: nothing drawn, no capture to find the window -------------------
+cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False)
+made = []
+desktop.make_cursor = lambda: made.append(1) or Cursor()
+quiet(desktop.PILOT._show, None, {"app_id": EDITOR}, [], "click", "label", None)
+assert not made
+print("✓ with the pointer switched off, nothing is drawn")
+config_module.CFG = BASE

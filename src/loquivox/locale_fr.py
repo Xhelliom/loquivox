@@ -1099,6 +1099,92 @@ CATALOG = {
         'Rédiger sur demande',
     'Listening judge model':
         'Modèle juge de l’écoute',
+    'Switch to {app}':
+        'Passer sur {app}',
+    'Click “{what}” in {app}':
+        'Cliquer « {what} » dans {app}',
+    'Type “{what}” in {app}':
+        'Écrire « {what} » dans {app}',
+    'Press {what} in {app}':
+        'Appuyer sur {what} dans {app}',
+    'Let the conversation act in my applications':
+        'Laisser la conversation agir dans mes applications',
+    'Act on the desktop':
+        'Agir sur le bureau',
+    'Ask before acting':
+        "Demander avant d'agir",
+    'Only when in doubt':
+        'Seulement en cas de doute',
+    'Before every action':
+        'Avant chaque action',
+    'Never ask':
+        'Ne jamais demander',
+    'I could not verify that it is done.':
+        "Je n'ai pas pu vérifier que c'est fait.",
+    'I was stopped on the way.':
+        "On m'a arrêté en route.",
+    'click “{what}” in {app}':
+        'cliquer sur « {what} » dans {app}',
+    'type “{what}” in {app}':
+        'écrire « {what} » dans {app}',
+    'press {what} in {app}':
+        'appuyer sur {what} dans {app}',
+    'Desktop':
+        'Bureau',
+    'In chat mode, the companion reads, clicks and types in the applications ticked below, and nowhere else. Any key, any mouse movement or « stop » halts it. Needs niri.':
+        "En mode discussion, le compagnon lit, clique et tape dans les applications cochées ci-dessous, et nulle part ailleurs. Toute touche, tout mouvement de souris ou « stop » l'arrête. Demande niri.",
+    '⚠️ This session is not niri: it stays off here.':
+        "⚠️ Cette session n'est pas niri : il reste éteint ici.",
+    'Install the driver':
+        'Installer le pilote',
+    'Cua Driver':
+        'Cua Driver',
+    'Or, in a terminal: {command}':
+        'Ou, dans un terminal : {command}',
+    '✓ Cua Driver {version} is installed.':
+        '✓ Cua Driver {version} est installé.',
+    'Cua Driver {version} is not installed: the button downloads it from GitHub and checks it. Nothing is installed system-wide.':
+        "Cua Driver {version} n'est pas installé : le bouton le télécharge depuis GitHub et le vérifie. Rien n'est installé pour tout le système.",
+    '⚠️ The file found is not Cua Driver {version}: it is never started. Install it again.':
+        "⚠️ Le fichier trouvé n'est pas Cua Driver {version} : il n'est jamais lancé. Réinstallez-le.",
+    'Downloading…':
+        'Téléchargement…',
+    'Show a pointer where it is about to act':
+        'Montrer un curseur là où il va agir',
+    'Pointer':
+        'Curseur',
+    'Allowed applications':
+        'Applications autorisées',
+    'Nothing is ticked until you tick it. Terminals, web browsers, password managers, authentication prompts and Loquivox itself are always refused. An application missing from the list: open it, then refresh.':
+        "Rien n'est coché tant que vous ne le cochez pas. Les terminaux, les navigateurs web, les gestionnaires de mots de passe, les demandes d'authentification et Loquivox lui-même sont toujours refusés. Une application absente de la liste : ouvrez-la, puis actualisez.",
+    'Search an application':
+        'Chercher une application',
+    'Refresh':
+        'Actualiser',
+    'Allowed':
+        'Autorisées',
+    'Suggested':
+        'Proposées',
+    'Open now':
+        'Ouvertes en ce moment',
+    'Installed':
+        'Installées',
+    'Always refused':
+        'Toujours refusées',
+    'Loquivox itself':
+        'Loquivox lui-même',
+    'password manager':
+        'gestionnaire de mots de passe',
+    'terminal':
+        'terminal',
+    'web browser':
+        'navigateur web',
+    'authentication prompt':
+        "demande d'authentification",
+    'Electron applications (Obsidian, Discord…) can only be read when started with both the variable ACCESSIBILITY_ENABLED=1 and the option --force-renderer-accessibility. Tried on Obsidian:':
+        "Les applications Electron (Obsidian, Discord…) ne sont lisibles que lancées avec à la fois la variable ACCESSIBILITY_ENABLED=1 et l'option --force-renderer-accessibility. Essayé sur Obsidian :",
+    'It does not click from a picture of the screen yet: that will come with the next version of niri. A control it cannot read, it cannot click.':
+        "Il ne clique pas encore d'après une image de l'écran : cela viendra avec la prochaine version de niri. Un contrôle qu'il ne peut pas lire, il ne peut pas le cliquer.",
     'my voice':
         'ma voix',
     'Cannot open the conversation: {why}.':
