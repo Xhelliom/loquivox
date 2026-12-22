@@ -244,11 +244,11 @@ for edge, e in (("right", 1), ("left", -1)):
     assert (cb.SIZE + margin if e > 0 else W - margin) == shown, "that much of the window is on screen"
 for drop in range(cb.DROP_MIN, cb.DROP_MAX + 1, cb.DROP_STEP):
     w, unit = cb.window_size(drop), drop / cb.DROP
-    shown = cb.shown_px(orb.reach, w)
+    shown, hit = cb.shown_px(orb.reach, w), cb.shown_px(orb.hit, w)
     for edge, e in (("right", 1), ("left", -1)):
-        reg = cb.input_region(w, drop, 1.0, edge, tab_len=orb.tab_len(unit), shown=shown)
+        reg = cb.input_region(w, drop, 1.0, edge, tab_len=orb.tab_len(unit), shown=shown, hit=hit)
         on_screen = range(0, shown) if e > 0 else range(w - shown, w)
-        strip = range(shown - cb.TAB_HIT, shown) if e > 0 else range(w - shown, w - shown + cb.TAB_HIT)
+        strip = range(shown - hit, shown) if e > 0 else range(w - shown, w - shown + hit)
         surf = stowed("speaking", e, w=w, unit=unit, level=1.0, name="orbe")
         capsule = [(x, y) for x in on_screen for y in range(w) if bgra(surf, x, y)[3] > 230]
         assert capsule and all(reg.contains_point(x, y) for x, y in capsule), (drop, edge)

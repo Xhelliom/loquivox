@@ -68,8 +68,9 @@ SIZE_KEY = "companion_size"      # the drop's diameter, px
 DOCK_KEY = "companion_dock"      # the edge (``EDGES``) when stowed, else absent
 EDGES = ("right", "left", "top", "bottom")     # in a corner, the first of these wins a tie
 DROP_MIN, DROP_MAX, DROP_STEP = 32, 96, 4
-TAB_HIT = 10                     # px of the window left on screen when stowed (the click target)
-TAB_THICK = 5                    # px the visible tab is thick
+TAB_HIT = 10                     # px of the window left on screen when stowed (the click
+                                 # target): at the default size, more when bigger, never less
+TAB_THICK = 5                    # px the visible tab is thick, at the default size
 EDGE_SNAP = 16                   # px from the edge (after projecting the throw) that stows
 HOVER_REVEAL_MS = 500            # hover this long on the tab and it comes out
 DECEL = 0.99                     # scroll deceleration rate used to project a throw
@@ -318,9 +319,10 @@ def rest_margin(edge: str, w: int, extent: int) -> int:
 
 
 def shown_px(reach: float, w: int) -> int:
-    """``TAB_HIT``, or what a style's tab ``reach``es at the default size, scaled to a ``w``
-    px window: the px left on screen when stowed (``Theme.reach``), or clickable (``Theme.hit``)."""
-    return max(TAB_HIT, round(reach * w / SIZE))
+    """``TAB_HIT``, or what a style's tab ``reach``es if more, at the default size, scaled
+    to a ``w`` px window (never under ``TAB_HIT``): the px left on screen when stowed
+    (``Theme.reach``), or clickable (``Theme.hit``)."""
+    return max(TAB_HIT, round(max(reach, TAB_HIT) * w / SIZE))
 
 
 def docked_margin(edge: str, w: int, extent: int, shown: int = TAB_HIT) -> int:
@@ -470,9 +472,9 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
         cr.pop_group_to_source()
         cr.paint_with_alpha(tabbed)
     else:
-        thick = TAB_THICK + 2 * pulse
+        thick = (TAB_THICK + 2 * pulse) * unit
         length = tab_length(unit, pulse)
-        x = (TAB_HIT if side > 0 else w - TAB_HIT) - thick    # centred on the screen edge: the outer half is offscreen
+        x = (shown if side > 0 else w - shown) - thick        # centred on the screen edge: the outer half is offscreen
         y = (w - length) / 2
         rad = thick
         cr.new_sub_path()
