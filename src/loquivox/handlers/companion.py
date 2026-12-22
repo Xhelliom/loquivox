@@ -30,7 +30,7 @@ import numpy as np
 import loquivox.config as config_module
 from loquivox.services.talk import resume_history
 from loquivox.i18n import N_, _
-from loquivox.services import addressee, events, media, memory, plugins, turn_detector
+from loquivox.services import addressee, events, interrupt, media, memory, plugins, turn_detector
 from loquivox.state import STATE, SettingsManager
 
 #: the one table of presence modes: the bubble menu, F7 and the tray read it; a mode
@@ -446,6 +446,7 @@ class Companion:
     def click(self) -> None:
         """One click: to the configured mode, and back if already there."""
         target = config_module.CFG.COMPANION_CLICK_MODE
+        interrupt.stop("click")     # a click halts whatever is being done, then does its own job
         if STATE.companion_session:
             STATE.talk_click.put("finish")
         else:

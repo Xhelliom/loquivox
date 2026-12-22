@@ -1060,10 +1060,47 @@ nothing at work the wait is bounded (`REPLY_WAIT`, 8 s). The cascade and
 Realtime never drive the companion's bubble, so they have no such state.
 `tests/test_companion_thinking.py`.
 
-### The companion's cursor (`ui/companion_cursor.py`)
+### Desktop control (`services/desktop.py`)
 
-Shows where the companion is about to act; **nothing calls it yet** (the desktop
-plugin will). It clicks nothing and looks for nothing: `act(position, gesture,
+The plugin that acts in other applications: `[desktop] enabled` (off) and `apps`
+(app_id allow list, empty). niri only. Six `chat_only` tools (`desktop_windows`,
+`focus`, `read`, `click`, `type`, `keys`), **no click from a picture and no
+picture sent anywhere**. The engine is Cua Driver, pinned
+(`services/desktop_driver.py`: version + two checksums, the binary re-checked
+before every launch; `--install` or the Settings button is the only way in),
+`mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
+It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
+
+- **Refused whatever the list says**: password managers, terminals, browsers,
+  authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
+  holding a `password text` control, any `Exclusive` layer (a shell prompt).
+  The focused window is checked again just before every send. No Super chord:
+  niri's own shortcuts would leave the list.
+- **Halt** = `services/interrupt.py`, a generic bus that names no plugin: the
+  bubble, the grabbed keyboard (`GrabbedKeys.poll`), `TalkSession.add_user` and
+  both live transcripts report there. The plugin adds its own read-only evdev
+  `Watcher` (Cua types over Wayland, so anything in `/dev/input` is the user)
+  and, in the cascade only, an `Ear` (local whisper.cpp) since the mic is closed
+  while tools run. No readable input device = it does not act. A halt cancels
+  the MCP request and kills the driver, and latches until the next user turn; a
+  turn that is not a halt never cuts a call in progress (live microphones).
+- **12 actions / 60 s** per user turn; the driver, watcher and ear end with it.
+- **Cursor**: `window_origin` takes niri's `tile_pos_in_workspace_view`, else
+  (tiled on niri 26.04) finds the focus ring in a local `grim` capture
+  (`find_ring`, after `cursor.erase()`); two candidates = none. Control rects
+  come from our own AT-SPI probe (the driver omits them there); GTK4 is off by
+  6-14 px, so a control under 20 px gets the text only.
+- Acting tools go through `consent.guarded`. The per-task yes and the second yes
+  for what cannot be undone (exploration § 4) are **not** done.
+
+`tests/test_desktop.py` (offline guard rails and halts),
+`tests/bench_desktop_stop.py` (real driver in a private niri: halt latency while
+typing, frames of the cursor).
+
+## The companion's cursor (`ui/companion_cursor.py`)
+
+Shows where the companion is about to act; only the desktop plugin calls it
+(gesture `label` = a line of text alone, for an unknown place). It clicks nothing and looks for nothing: `act(position, gesture,
 text)` → `Gesture.wait()` = `posed` (click now) / `absent` (no cursor: unknown
 position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
 `stop()` is immediate; `erase()` before a whole-screen capture. Positions are
@@ -1360,8 +1397,8 @@ Driver into one folder, installing nothing), 4 the private session broke.
   4). AT-SPI's launcher is started by D-Bus alone: started by hand as well, two
   of them fought over one socket and half the sessions were unreadable, which
   first passed for false successes of the model.
-- `TOOLS` and `Pilot` are the prototype of the `desktop`
-  plugin: when it exists, `offer()` registers it instead.
+- The tools are the real `desktop` plugin; `configure()` points it at the private
+  session, with no input device and no cursor (`bench_desktop_stop.py` has both).
 - `PRICES` is dated; an unlisted model shows `?` (or `--price in,cached,out`).
 
 ## Training a wake word (`scripts/wakeword/`)

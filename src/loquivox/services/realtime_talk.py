@@ -35,7 +35,7 @@ import sounddevice as sd
 
 import loquivox.config as config_module
 from loquivox.i18n import _
-from loquivox.services import media
+from loquivox.services import interrupt, media
 from loquivox.services.audio import resolve_input_device
 from loquivox.services.consent import TRANSCRIPT_WAIT
 from loquivox.services.talk import (FINISH_MARKER, _strip_marker, echo_note,
@@ -508,6 +508,8 @@ class RealtimeTalk:
         if role == "assistant":
             self._session.desks.consent.saying()
         text = self._live[role] = self._live.get(role, "") + delta
+        if role == "user":
+            interrupt.partial(text)         # « stop » does not wait for the end of the turn
         ChatManager.stream(role, _strip_marker(text) if role == "assistant" else text)
 
     def _on_user_said(self, text: str) -> None:

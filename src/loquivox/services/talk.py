@@ -44,7 +44,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import loquivox.config as config_module
 from loquivox.services.ai import TEXT_ONLY, AIService
-from loquivox.services import memory
+from loquivox.services import interrupt, memory
 from loquivox.i18n import _
 from loquivox.services.consent import STILL_WAITING
 from loquivox.services.plugins import ACT_DIRECTLY, FAILED, NO_FALSE_DONE, Desks
@@ -371,6 +371,7 @@ class TalkSession:
     def add_user(self, text: str) -> None:
         """Record a spoken turn without asking for a reply. Every engine's user turns land here."""
         self.turns.append({"role": "user", "content": text})
+        interrupt.user_turn(text)           # « stop » halts, anything else is a new request
         self.desks.consent.heard(text)      # may settle an action waiting for a yes
 
     def system_prompt(self) -> str:

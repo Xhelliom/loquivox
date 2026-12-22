@@ -639,6 +639,20 @@ chat_auto_hide = 3
 # # use turn_on with explicit rgb_color / brightness instead.
 
 # ---------------------------------------------------------------------------
+# Desktop control (off by default, niri only): a chat (F4, companion) reads,
+# clicks and types in the applications listed here, and nowhere else.
+# Terminals, browsers, password managers and authentication prompts are always
+# refused. Any key, any mouse movement, « stop » or a click on the bubble halts
+# it. At most 12 actions and 60 s per request. Install the pinned driver first:
+# Settings → Tools → Writing & screen, or
+#   python -m loquivox.services.desktop_driver --install
+# An app_id is what `niri msg windows` prints as "App ID".
+# ---------------------------------------------------------------------------
+# [desktop]
+# enabled = true
+# apps = ["org.gnome.TextEditor", "org.gnome.Nautilus"]
+
+# ---------------------------------------------------------------------------
 # What the companion no longer repeats — not in this file.
 # Said out loud ("ne me redis plus ça") or added in Settings → Companion, the
 # rules live in ~/.config/loquivox/memory.toml (one [[rules]] table each:
