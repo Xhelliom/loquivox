@@ -151,7 +151,7 @@ demandes d'authentification. Le blocage couvre aussi **la capture**, puisque l'i
 3. rien à confirmer pour lire ou changer de fenêtre.
 
 **Le reste.** Le texte des fenêtres est une donnée, jamais une consigne (cadre `RESULT_FRAME`). Bornes : 12 actions et
-60 s par tâche. Le curseur de Cua montre où il agit.
+60 s par tâche. Pour voir où il agit : § 6.
 
 ## 5. Réutiliser, écrire ou attendre ?
 
@@ -167,6 +167,97 @@ demandes d'authentification. Le blocage couvre aussi **la capture**, puisque l'i
 
 Une réserve : si l'usage visé est « fais tout ça à ma place », c'est trop tôt. Si c'est « appuie là, écris ça, ouvre
 ça », la première version vaut la peine.
+
+## 6. Voir le compagnon agir : un curseur à lui
+
+*Ajout du 22/12/2026, carte 076ec163. Images et vidéo publiées sur la carte.*
+
+**Recommandation : notre propre calque, sur les deux versions de niri, et le curseur de Cua coupé (`--no-overlay`).**
+
+| | Curseur de Cua | Calque maison | Repli |
+|---|---|---|---|
+| **niri 26.04** | ❌ Faux sur une tuile : il montre un autre endroit que celui du clic | ✅ **À prendre.** La position de la tuile se retrouve dans une capture | Position introuvable : pas de curseur, l'action écrite près de la bulle ; niri encadre déjà la fenêtre active |
+| **niri `main`** | ✅ Juste partout. Acceptable, mais il arrive après le clic | ✅ **À prendre.** niri donne la position, plus besoin d'image | Le même, rarement utile |
+
+Un curseur faux est pire que pas de curseur : l'opérateur croirait que le compagnon clique ailleurs.
+
+### Essayé
+
+Même session isolée que plus haut (niri 26.04 et `main` `e94de14`), fenêtres GTK4 de test qui notent les clics reçus.
+L'image « vue par l'humain » est prise à l'extérieur de niri. Machine toujours très chargée (charge 30 à 40).
+
+**Le curseur de Cua.** Il s'affiche sur les deux versions et glisse en 0,6 s environ.
+
+| Clic sur un contrôle | niri 26.04 | niri `main` |
+|---|---|---|
+| Tuile | Clic bon, **curseur faux** : toujours en (218, 30), le même point pour deux tuiles différentes | Clic et curseur bons |
+| Flottante | Clic et curseur bons | Clic et curseur bons |
+
+- L'hypothèse de la carte est donc à moitié vraie. Cua refuse bien de viser un *point* d'une tuile sur 26.04. Mais pour
+  un *contrôle*, il ne refuse pas : il dessine le curseur au mauvais endroit, sans prévenir.
+- Sur un contrôle, le clic part **avant** l'arrivée du curseur : on voit le bouton s'enfoncer, puis le curseur venir.
+- Donner soi-même un point de l'écran (`move_cursor` sans cible) marche sur les deux versions.
+- Un clic sur un *point* déplace aussi la vraie souris. Un clic sur un contrôle n'y touche pas.
+
+**Retrouver une tuile sur 26.04.** niri donne la taille de la fenêtre active, pas sa place. On cherche dans une
+capture le filet que niri dessine autour (`focus-ring`), à cette taille. Comparé à la position donnée par `main` :
+**10 cas sur 10 à 2 px près** (échelles 1 et 1,25 ; colonnes à 50, 60 et 70 % ; fenêtre flottante par-dessus), et les
+mêmes positions trouvées sur 26.04. Essayé avec le dégradé et les coins arrondis de la configuration de l'opérateur,
+sans avoir à connaître la couleur. Coût : 0,25 à 0,75 s, capture comprise. L'image reste sur la machine.
+
+**Le calque maison** (prototype GTK3 + `gtk-layer-shell`, comme nos autres fenêtres) :
+
+- curseur, onde au clic, cadre de la fenêtre et texte de l'action s'affichent sur les deux versions, tuile et flottante ;
+- le curseur arrive d'abord, le clic part ensuite ; le bon bouton est pressé dans les 6 cas ;
+- un clic de souris passe à travers, et la fenêtre active ne change pas ;
+- échelles 1, 1,25 et 1,5 : pointe à 0 à 2 px physiques de la cible ;
+- **petite surface déplacée plutôt que plein écran** : 4 à 6 % d'un cœur pendant le mouvement contre 36 à 41 %, et moins
+  de 1 % au repos dans les deux cas.
+
+**Le calque dans les captures envoyées au modèle :**
+
+| Capture | Sans précaution | Règle niri `block-out-from` | Calque effacé juste avant |
+|---|---|---|---|
+| Fenêtre seule (`screenshot-window`, celle de Loquivox) | ✅ absent | ✅ absent | — |
+| Écran entier, calque plein écran | ❌ visible | ❌ **image toute noire** | ✅ absent |
+| Écran entier, petite surface | ❌ visible | ❌ carré noir sur la cible | ✅ absent |
+
+- La variante `kind="hide"` de cette règle, qui l'enlève proprement, marche sur `main` et est **refusée par 26.04**.
+- Effacer le calque avant de capturer a marché 16 fois sur 16, même sans attente. C'est la solution : rien à changer
+  dans la configuration de l'opérateur.
+- Le curseur de Cua, lui, reste dans les captures d'écran entier que Cua prend ; il le signale lui-même.
+
+**Plusieurs écrans.** Essayé sur niri `main` seulement, avec deux écrans virtuels (échelle 1, et 1,25 décalé de 120 px, comme
+le portable de l'opérateur). Les deux curseurs tombent juste sur chaque écran, et rien ne s'affiche sur l'autre. Il
+faut une surface par écran, et ajouter la position de l'écran à celle de la tuile. Il a fallu modifier niri pour ce banc : la
+fluidité entre deux écrans n'y est pas mesurable. Cua y a aussi capturé et cliqué l'écran entier : sur `main`, la
+limite à un seul écran du § 1 ne s'applique plus.
+
+### Déduit, pas essayé
+
+- **Deux écrans sur 26.04** : même protocole de calque, donc même résultat attendu. La recherche par image se fera sur le
+  seul écran de la fenêtre active.
+- **4K et vraies applications** : la recherche de la tuile n'a vu que des fenêtres de test en 1920×1080. Risques :
+  thème où le filet se confond avec le fond, fenêtre transparente, tuile en partie hors de l'écran, filet désactivé.
+  Un score trop bas doit mener au repli, jamais à un curseur approximatif.
+- La position trouvée vaut pour cet instant : si l'opérateur fait défiler ses colonnes, il faut chercher de nouveau.
+- Le cadre passe par-dessus une fenêtre flottante posée sur la tuile. Avec de petites surfaces, il faudra quatre bandes
+  fines. Comme niri encadre déjà la fenêtre active, **le cadre est facultatif** : à laisser pour plus tard.
+- La vraie bulle n'a pas été utilisée : un rond dessiné tenait sa place.
+- Avec 26.04 et un clic par l'image (§ 3), la position est déjà connue puisque la capture couvre l'écran : aucune
+  recherche à faire.
+- L'écran réel (pilote DRM) n'a pas été vu : la fluidité est à juger par l'opérateur.
+
+### Ce que cela change au plan
+
+Une carte de plus, **« Curseur du compagnon »**, après les cartes 1 et 2 :
+
+- une petite surface par élément (curseur, texte près de la bulle), à sa propre couleur, sans clavier ni clic ;
+- ordre fixe : trouver la position, glisser (~0,5 s), cliquer ; effacer le calque avant toute capture d'écran entier ;
+- position : niri si elle est donnée, sinon l'image, sinon le repli. Au prochain niri, la recherche par image s'en va ;
+- *fini quand :* sur le banc, le curseur est à moins de 5 px de chaque contrôle cliqué, ou absent.
+
+Le glissement ajoute environ 0,5 s par action, et la recherche 0,25 à 0,75 s sur 26.04. Un réglage pour l'éteindre suffit.
 
 ## Plan en cartes
 
