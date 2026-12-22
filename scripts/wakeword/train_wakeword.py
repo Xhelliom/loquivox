@@ -210,7 +210,8 @@ def noise(rng, n: int, babble: np.ndarray) -> np.ndarray:
     return np.fft.irfft(spectrum / (f ** (0.5 if kind == 2 else 1.0)), n).astype(np.float32)
 
 
-def augment(clip: np.ndarray, rng, babble: np.ndarray, snr=(0.0, 30.0), clean: float = 0.1) -> np.ndarray:
+def augment(clip: np.ndarray, rng, babble: np.ndarray, snr=(0.0, 30.0), clean: float = 0.1,
+            level=(0.05, 0.95)) -> np.ndarray:
     """3 s of int16: the phrase ending just before the end, in a made-up room and noise."""
     x = resample_poly(clip, 100, int(rng.integers(80, 126))).astype(np.float32)
     if rng.random() < 0.5:
@@ -228,7 +229,7 @@ def augment(clip: np.ndarray, rng, babble: np.ndarray, snr=(0.0, 30.0), clean: f
         n = noise(rng, SAMPLES, babble)
         power = np.sqrt(np.mean(x ** 2)) / max(1e-6, np.sqrt(np.mean(n ** 2)))
         out += n * power * 10 ** (-rng.uniform(*snr) / 20)
-    out *= rng.uniform(0.05, 0.95) / max(1e-4, float(np.abs(out).max()))
+    out *= rng.uniform(*level) / max(1e-4, float(np.abs(out).max()))
     return (out * 32767).astype(np.int16)
 
 
@@ -358,11 +359,11 @@ def cloud_clips(work: Path, name: str, text: str, spent: dict, notes: set) -> No
 
 def piper_clips(work: Path, name: str, say_as: str, notes: set) -> None:
     root, (train, held) = work / "clips" / wakelib.slug(name), splits()["piper"]
-    rng = random.Random(wakelib.slug(name))
 
     def render(folder: Path, voice: str, i: int, text: str) -> None:
         path = clip_path(folder, voice, i)
         if not path.exists():
+            rng = random.Random(f"{wakelib.slug(name)}:{folder.parent.name}:{path.name}")
             save(path, *piper_say(work, voice, text + rng.choice((".", " !", " ?")), rng))
 
     mute = sorted({v.split(":")[1].split("#")[0] for v in train + held if not can_say(work, v, say_as)})
@@ -377,8 +378,12 @@ def piper_clips(work: Path, name: str, say_as: str, notes: set) -> None:
             render(root / "held" / "piper", voice, i, say_as)
     near = wakelib.confusables(name)
     for part, voices, count in (("train", train, 3000), ("held", held, 300)):
-        for i in range(count):
-            render(root / f"near-{part}" / "piper", rng.choice(voices), i, near[i % len(near)])
+        folder = root / f"near-{part}" / "piper"
+        if dropped := wakelib.purge_duplicates(folder):
+            print(f"   {part}: {dropped} duplicate near-word clips removed", flush=True)
+        for i, voice in wakelib.near_plan(wakelib.slug(name), part, count, voices,
+                                          wakelib.clip_indices(folder)):
+            render(folder, voice, i, near[i % len(near)])
     print("   piper: done", flush=True)
 
 
@@ -425,13 +430,16 @@ def clip_features(work: Path, ext, name: str, kind: str, copies: int, babble: np
     root = work / "clips" / wakelib.slug(name) / kind
     out = work / "features" / f"{wakelib.slug(name)}-{kind}.npy"
     clips = load_clips(root)
-    if not out.exists() or out.stat().st_mtime < max(p.stat().st_mtime for p, _ in clips):
+    # cloud voices are few: each of their clips is worn more
+    wear = [copies * (1 if p.parent.name == "piper" else 3) for p, _ in clips]
+    if (not out.exists() or out.stat().st_mtime < max(p.stat().st_mtime for p, _ in clips)
+            or len(np.load(out, mmap_mode="r")) != sum(wear)):
         rng = np.random.default_rng(0)
         blocks = []
         for start in range(0, len(clips), 500):
-            batch = [augment(x, rng, babble) for p, x in clips[start:start + 500]
-                     # cloud voices are few: each of their clips is worn more
-                     for _ in range(copies * (1 if p.parent.name == "piper" else 3))]
+            batch = [augment(x, rng, babble)
+                     for (_, x), n in zip(clips[start:start + 500], wear[start:start + 500])
+                     for _ in range(n)]
             blocks.append(window_features(ext, np.stack(batch)))
         out.parent.mkdir(exist_ok=True)
         np.save(out, np.concatenate(blocks))
@@ -440,7 +448,7 @@ def clip_features(work: Path, ext, name: str, kind: str, copies: int, babble: np
 
 # ── the model ──────────────────────────────────────────────────────────────
 
-def train(pos, near, french, acav, steps: int, hidden: int = 128):
+def train(pos, near, french, acav, steps: int, hidden: int = 128, voice=None):
     """openWakeWord's own shape: a small dense net over 16 embeddings."""
     import torch
     from torch import nn
@@ -456,6 +464,7 @@ def train(pos, near, french, acav, steps: int, hidden: int = 128):
     near_t = torch.from_numpy(near).to(device)
     french_t = torch.from_numpy(french).to(device)
     offsets = torch.arange(FRAMES, device=device)
+    voice_t = None if voice is None else torch.from_numpy(voice).to(device)
 
     def pick(t, n):
         return t[torch.randint(len(t), (n,), device=device)]
@@ -467,7 +476,8 @@ def train(pos, near, french, acav, steps: int, hidden: int = 128):
             start = int(rng.integers(0, len(acav) - 200_000)) if len(acav) > 200_000 else 0
             slab = torch.from_numpy(np.array(acav[start:start + 200_000])).to(device)
         starts = torch.randint(len(french_t) - FRAMES, (256,), device=device)
-        x = torch.cat([pick(pos_t, 256), pick(near_t, 256), french_t[starts[:, None] + offsets],
+        said = pick(pos_t, 256) if voice_t is None else torch.cat([pick(pos_t, 128), pick(voice_t, 128)])
+        x = torch.cat([said, pick(near_t, 256), french_t[starts[:, None] + offsets],
                        pick(slab, 1024)]).float()
         x = x + 2.0 * torch.randn_like(x)         # the voice is never exactly the one heard
         y = torch.zeros(len(x), device=device)
@@ -492,7 +502,7 @@ def stream_scores(score, frames: np.ndarray) -> np.ndarray:
                            for i in range(0, len(windows), 4096)])
 
 
-def export(net, dev_frames: np.ndarray, path: Path) -> float:
+def export(net, dev_frames: np.ndarray, path: Path, target: float = TARGET_FA_PER_HOUR) -> float:
     """Shift the output so that Loquivox's fixed 0.5 is the threshold calibrated on ``dev_frames``."""
     import torch
     net.requires_grad_(False)          # the exporter folds the weights in as constants
@@ -502,7 +512,7 @@ def export(net, dev_frames: np.ndarray, path: Path) -> float:
             return net(torch.from_numpy(x))[:, 0].numpy()
 
     hours = len(dev_frames) * 0.08 / 3600
-    shift = wakelib.calibrate(stream_scores(score, dev_frames), int(TARGET_FA_PER_HOUR * hours))
+    shift = wakelib.calibrate(stream_scores(score, dev_frames), int(target * hours))
 
     class Calibrated(torch.nn.Module):
         def forward(self, x):
@@ -513,6 +523,22 @@ def export(net, dev_frames: np.ndarray, path: Path) -> float:
                       input_names=["input"], output_names=["score"],
                       dynamic_axes={"input": {0: "n"}, "score": {0: "n"}})
     return float(1 / (1 + np.exp(-shift)))
+
+
+def soften(path: Path, logits: float) -> None:
+    """Give back ``logits`` of the calibration shift of an exported model: it wakes more easily."""
+    import onnx
+    from onnx import numpy_helper
+    model = onnx.load(str(path))
+    sigmoid = next(n for n in model.graph.node if n.op_type == "Sigmoid")
+    sub = next(n for n in model.graph.node if sigmoid.input[0] in n.output)
+    assert sub.op_type == "Sub", sub.op_type        # logit - shift, as export() wrote it
+    constant = next((t for t in model.graph.initializer if t.name == sub.input[1]), None)
+    if constant is None:
+        constant = next(n for n in model.graph.node if sub.input[1] in n.output).attribute[0].t
+    value = numpy_helper.to_array(constant)
+    constant.CopyFrom(numpy_helper.from_array((value - logits).astype(value.dtype), constant.name))
+    onnx.save(model, str(path))
 
 
 # ── measures ───────────────────────────────────────────────────────────────
@@ -589,6 +615,112 @@ def real_takes(out: Path, name: str, folder: Path) -> None:
     print(f"real takes of {wakelib.phrase(name)}: {len(missed)}/{len(scores)} missed {missed}")
 
 
+# ── your own voice ─────────────────────────────────────────────────────────
+# The takes never leave this machine: no call is made on them, and neither they
+# nor the model they give belong in git.
+
+CURVE = (0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
+
+
+def read_take(path: Path) -> np.ndarray:
+    x, rate = sf.read(path, dtype="float32", always_2d=True)
+    return to16k(x[:, 0], rate)
+
+
+def own_takes(folder: Path) -> tuple:
+    """(trained on, held out, dropped): the split is made before anything is augmented."""
+    names = [p.name for p in folder.glob("*.wav")]
+    train_names, held_names = wakelib.split_takes(names)
+    spans = {n: wakelib.speech_span(read_take(folder / n), RATE) for n in names}
+    dropped = sorted(n for n in names if spans[n] is None)
+    cut = {n: read_take(folder / n)[max(0, spans[n][0] - 800):spans[n][1] + 800]
+           for n in train_names if spans[n]}
+    return cut, [folder / n for n in held_names if spans[n]], dropped
+
+
+def voice_features(ext, takes: dict, copies: int, babble: np.ndarray) -> np.ndarray:
+    """Each take worn many ways: speed, room, noise, level."""
+    rng = np.random.default_rng(2)
+    blocks = []
+    for name in sorted(takes):
+        x = takes[name] / max(1e-4, float(np.abs(takes[name]).max())) * 0.9
+        blocks.append(window_features(ext, np.stack(
+            [augment(x, rng, babble, snr=(3.0, 30.0), clean=0.35, level=(0.01, 0.8))
+             for _ in range(copies)])))
+    return np.concatenate(blocks)
+
+
+def compare(work: Path, ext, name: str, models: list, held: list, every: list,
+            babble: np.ndarray) -> dict:
+    """The same held-out takes and the same hours of audio through each model."""
+    import onnxruntime as ort
+    from openwakeword.model import Model
+    streams = {"fr": speech_frames(work, ext, "test"), "en": np.load(work / "validation.npy")}
+    root = work / "clips" / wakelib.slug(name)
+    synth, near = load_clips(root / "held"), load_clips(root / "near-held")
+    results = {}
+    for path in models:
+        model = Model(wakeword_models=[str(path)], inference_framework="onnx")
+        session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+
+        def best(pcm):
+            return heard(model, pcm)[path.stem]
+
+        def score(x):
+            return session.run(None, {"input": x})[0][:, 0]
+
+        def pcm(x):
+            return (x * 32767).astype(np.int16)
+
+        rng = np.random.default_rng(1)
+        r = {"held": {p.name: best(pcm(read_take(p))) for p in held},
+             "all": {p.name: best(pcm(read_take(p))) for p in every}}
+        noisy = [best(augment(read_take(p), rng, babble, snr=(5.0, 15.0), clean=0.0))
+                 for p in held for _ in range(10)]
+        r["noisy"] = [sum(s < wakelib.THRESHOLD for s in noisy), len(noisy)]
+        r["synth"] = [sum(best(utterance(x, rng, babble, False)) < wakelib.THRESHOLD for _, x in synth),
+                      len(synth)]
+        r["near"] = [sum(best(utterance(x, rng, babble, False)) >= wakelib.THRESHOLD for _, x in near),
+                     len(near)]
+        scores = {k: stream_scores(score, f) for k, f in streams.items()}
+        r["hours"] = {k: len(f) * 0.08 / 3600 for k, f in streams.items()}
+        r["curve"] = [{"threshold": t,
+                       "missed": sum(s < t for s in r["held"].values()),
+                       **{f"fa_{k}": wakelib.count_detections(v, t) for k, v in scores.items()}}
+                      for t in CURVE]
+        results[path.stem] = r
+        print(f"📏 {path.stem} done", flush=True)
+    return results
+
+
+def train_voice(args, work: Path, ext, name: str, babble: np.ndarray) -> None:
+    takes, held, dropped = own_takes(args.voice)
+    print(f"   {len(takes)} takes trained on, {len(held)} held out, {len(dropped)} dropped {dropped}",
+          flush=True)
+    french = speech_frames(work, ext, "train")
+    dev = speech_frames(work, ext, "dev")
+    pos = clip_features(work, ext, name, "train", 5, babble)
+    near = clip_features(work, ext, name, "near-train", 3, babble)
+    voice = voice_features(ext, takes, args.voice_copies, babble)
+    print(f"   positives: {len(pos)} synthetic, {len(voice)} from your takes; near words: {len(near)}",
+          flush=True)
+    net = train(pos, near, french, acav_subset(work, args.acav_rows), args.steps, voice=voice)
+    path = args.out / f"{wakelib.slug(name)}_voix.onnx"
+    threshold = export(net, dev, path, args.fa_target)
+    if args.soften:
+        soften(path, args.soften)
+    print(f"✅ {path} (threshold on the dev speech: {threshold:.5f}, moved to 0.5;"
+          f" {args.soften} logit given back)", flush=True)
+    old = args.out / f"{wakelib.slug(name)}.onnx"
+    results = compare(work, ext, name, [p for p in (old, path) if p.exists()], held,
+                      sorted(args.voice.glob("*.wav")), babble)
+    stored = work / f"{wakelib.slug(name)}_voix.json"
+    stored.write_text(json.dumps(results, ensure_ascii=False, indent=1))
+    text = wakelib.voice_report(results, dropped, len(takes), args.soften)
+    stored.with_suffix(".md").write_text(text, encoding="utf-8")
+    print(text)
+
+
 # ── all together ───────────────────────────────────────────────────────────
 
 def costs_of(spent: dict) -> dict:
@@ -618,9 +750,21 @@ def main() -> int:
     ap.add_argument("--steps", type=int, default=12_000)
     ap.add_argument("--report", type=Path, help="write the Markdown report there")
     ap.add_argument("--real", type=Path, help="only measure the model on your own takes (a folder of .wav)")
+    ap.add_argument("--voice", type=Path, help="train with your own takes (a folder of .wav, 10 per style):"
+                    " writes <name>_voix.onnx and compares it with <name>.onnx (one name only)")
+    ap.add_argument("--voice-copies", type=int, default=200, help="augmented windows per take")
+    ap.add_argument("--fa-target", type=float, default=TARGET_FA_PER_HOUR,
+                    help="false wakes per hour the threshold is calibrated to (with --voice)")
+    ap.add_argument("--soften", type=float, default=0.0,
+                    help="logits of that calibration given back to <name>_voix.onnx: read the curve of the report")
     args = ap.parse_args()
     if args.say and len(args.names) > 1:
         ap.error("--say goes with a single name")
+    if args.voice:
+        if len(args.names) > 1:
+            ap.error("--voice goes with a single name")
+        if len(list(args.voice.glob("*.wav"))) < 30:
+            ap.error(f"--voice: fewer than 30 takes in {args.voice}")
     if args.real:
         for name in args.names:
             real_takes(args.out, name, args.real)
@@ -649,6 +793,9 @@ def main() -> int:
     print("3/4 features and training", flush=True)
     ext = extractor()
     babble = mls_audio(work, "train")
+    if args.voice:
+        train_voice(args, work, ext, args.names[0], babble)
+        return 0
     french = speech_frames(work, ext, "train")
     dev = speech_frames(work, ext, "dev")
     acav = acav_subset(work, args.acav_rows)

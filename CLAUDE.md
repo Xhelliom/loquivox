@@ -1287,7 +1287,11 @@ fails. A real case that went wrong by voice becomes a scenario first.
 « Hé <name> » (`[companion] wake_word = <path>`) in its own Python 3.11
 environment, never in the app's venv. French Piper and cloud TTS voices, a quarter
 held out to measure misses; calibrated so Loquivox's fixed 0.5 threshold holds.
-Models stay out of git: their openWakeWord negatives are CC-BY-NC-SA. See its
+Models stay out of git: their openWakeWord negatives are CC-BY-NC-SA. `--voice
+<folder>` also trains on the user's own takes (`enregistre.py`, 10 per style): a
+quarter is set aside before any augmentation, the model is written as
+`<slug>_voix.onnx` beside the one in service, and both are compared on the same
+takes. Takes and that model never leave the machine. See its
 README; `tests/test_wakeword_training.py` covers the pure half (`wakelib.py`) and
 loads any trained model through `Presence`.
 
