@@ -330,16 +330,24 @@ class Companion:
     def _keeps_all() -> bool:
         return config_module.CFG.COMPANION_NAME_ANYWHERE or STATE.active_listening
 
+    _judge_model = ""   # what the running judge was started with
+
     def set_listening(self, on: bool) -> None:
         """The experimental guess (``[companion] active_listening``), on or off. It never
-        ends a silence: only the two states do."""
+        ends a silence: only the two states do. Called again while on, a judge model
+        named since (another writer of the same Apply) restarts the judge."""
+        model = config_module.CFG.COMPANION_LISTEN_MODEL
         if on == STATE.active_listening:
+            if on and model != self._judge_model:
+                self._judge_model = model
+                addressee.start(model)
             return
         STATE.active_listening = on
         print(f"👂 Listening: {'on' if on else 'off'}")
         if on:
             turn_detector.prewarm_async()   # no session may have loaded it yet
-            addressee.start(config_module.CFG.COMPANION_LISTEN_MODEL)
+            self._judge_model = model
+            addressee.start(model)
         else:
             addressee.stop()
             self.presence.drop_utterance("écoute coupée")
@@ -862,7 +870,7 @@ def available() -> bool:
 
 def set_listening(on: bool) -> None:
     """Settings ticked or unticked the experimental guess."""
-    if _companion is not None and on != STATE.active_listening:
+    if _companion is not None and (on or STATE.active_listening):   # off and staying off
         _companion.set_listening(on)
 
 

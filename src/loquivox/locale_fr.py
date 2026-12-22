@@ -1174,6 +1174,6 @@ CATALOG = {
         'Expérimental',
     'It gets this wrong often: in tests about 1 sentence in 10 not meant for it woke it, and 1 request in 3 or more was missed. A judge on this computer decides; nothing is sent before it says yes. A red dot shows on the bubble while it is on.':
         'Il se trompe souvent : aux essais, environ 1 phrase sur 10 qui ne lui était pas destinée l’a réveillé, et 1 demande sur 3 ou davantage a été manquée. Un juge sur cet ordinateur décide ; rien n’est envoyé avant qu’il dise oui. Un point rouge reste sur la bulle tant que l’option est allumée.',
-    'A small GGUF model run by llama-server, on this machine, that judges whether a sentence without its name is for the companion (experimental option). Empty = wording rules. Used from the next time the option is switched on.':
-        'Un petit modèle GGUF exécuté par llama-server, sur cette machine, qui juge si une phrase sans son nom est pour le compagnon (option expérimentale). Vide = règles sur la formulation. Pris en compte à la prochaine activation de l’option.',
+    'A small GGUF model run by llama-server, on this machine, that judges whether a sentence without its name is for the companion (experimental option). Empty = wording rules.':
+        'Un petit modèle GGUF exécuté par llama-server, sur cette machine, qui juge si une phrase sans son nom est pour le compagnon (option expérimentale). Vide = règles sur la formulation.',
 }

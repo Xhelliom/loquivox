@@ -240,12 +240,12 @@ follow_up_sec = 10
 # Off (default): nothing is sent and the follow-up window never reopens a session.
 # (Settings → Companion → Presence.)
 follow_up_judge = false
-# Active listening (tray or bubble menu: "Active listening"; always off at
-# start): a sentence addressed to the companion opens a session without its
-# name. Judged on this machine only, nothing is sent before the yes. This is the
-# local judge: a small GGUF model run by llama-server while the mode is on
-# (e.g. a Qwen 7B Q4, ~5 GB of GPU memory). Empty = simple wording rules,
-# which miss far more. Rates: python tests/bench_listen.py --model <file>.
+# Judge of the experimental option active_listening above (Settings → Companion
+# → Presence; off by default, kept across restarts): it decides whether a
+# sentence without its name is for the companion, on this machine only, nothing
+# being sent before the yes. A small GGUF model run by llama-server while the
+# option is on (e.g. a Qwen 7B Q4, ~5 GB of GPU memory). Empty = simple wording
+# rules, which miss far more. Rates: python tests/bench_listen.py --model <file>.
 listen_model = ""
 # Back from silence (or after a burst), the messages that were held are
 # summarised in ONE session, the most urgent first. Above this many, it says

@@ -622,7 +622,7 @@ class SettingsDialog:
         cls._adv_listen_model = entry(cfg.COMPANION_LISTEN_MODEL, _(
             "A small GGUF model run by llama-server, on this machine, that judges whether a "
             "sentence without its name is for the companion (experimental option). Empty = "
-            "wording rules. Used from the next time the option is switched on."))
+            "wording rules."))
         cls._field(body, _("Listening judge model"), cls._adv_listen_model, labels)
         cls._adv_comp_stop = entry(
             ", ".join(cfg.COMPANION_STOP_PHRASES),
@@ -680,6 +680,8 @@ class SettingsDialog:
             cls._advanced_status.set_markup(f"<small>❌ {e}</small>")
             return
         config_module.reload_config()
+        from loquivox.handlers import companion   # the judge model may be new
+        companion.set_listening(config_module.CFG.COMPANION_ACTIVE_LISTENING)
         cls._advanced_status.set_markup(
             _("<small>✓ Advanced settings saved — used from the next session.</small>"))
 

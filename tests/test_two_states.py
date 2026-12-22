@@ -246,6 +246,47 @@ def test_the_experimental_option_starts_without_ending_the_silence():
         STATE.presence_mode = "active"
 
 
+def test_the_judge_gets_the_model_typed_in_the_same_apply():
+    """The option ticked and the model typed, one Apply: whichever writer runs first."""
+    from loquivox.services import addressee
+    from loquivox.ui.settings_dialog import SettingsDialog
+    real = addressee.start, addressee.stop
+    started: list = []
+    addressee.start = started.append
+    addressee.stop = lambda: None
+    c, _log = _companion()
+    c.presence.drop_utterance = lambda why: None
+    comp._companion = c
+    try:
+        SettingsDialog.show()
+        cls = SettingsDialog
+        writers = (cls._on_apply_companion, cls._on_apply_advanced)
+        for n, order in enumerate((writers, writers[::-1])):
+            _toml("")
+            c.set_listening(False)
+            started.clear()
+            cls._comp_guess.set_active(True)
+            cls._adv_listen_model.set_text(f"/models/judge{n}.gguf")
+            for write in order:
+                write(None)
+            assert STATE.active_listening
+            assert started[-1:] == [f"/models/judge{n}.gguf"], (order, started)
+            for write in order:        # nothing changed: the judge is not restarted
+                count = len(started)
+                write(None)
+                assert len(started) == count, started
+        cls._adv_listen_model.set_text("/models/other.gguf")   # changed while on
+        cls._apply_all(None)
+        assert started[-1] == "/models/other.gguf", started
+    finally:
+        c.set_listening(False)
+        addressee.start, addressee.stop = real
+        comp._companion = None
+        if SettingsDialog._instance:
+            SettingsDialog._instance.destroy()
+        _toml("")
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
