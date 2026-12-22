@@ -41,7 +41,44 @@ wake_word = "/home/<toi>/.local/share/loquivox/wake/he_orion.onnx"
 5. **Mesures** sur les voix mises de côté (ratés) et sur MLS « test » et le jeu de
    validation d'openWakeWord (faux réveils). Rien de tout ça n'est ton bureau.
 
-## Mesurer avec ta voix
+## Avec ta voix
+
+Ta voix reste sur la machine : les prises et le modèle qu'elles donnent restent hors
+de git, aucun appel n'est fait dessus.
+
+**1. Enregistrer** 60 prises, une fois « Hé <nom> » après chaque bip, par blocs de 10 :
+normalement, plus loin du micro, vite, doucement, fort, tête tournée.
+
+```bash
+uv run scripts/wakeword/enregistre.py vega 60
+```
+
+Elles vont dans `~/.local/share/loquivox-wakeword/real/vega/` (16 kHz mono, 2,4 s).
+
+**2. Entraîner** avec elles (au moins 30) :
+
+```bash
+uv run scripts/wakeword/train_wakeword.py Véga --no-cloud \
+    --voice ~/.local/share/loquivox-wakeword/real/vega --soften 0.75
+```
+
+- Un quart des prises est mis de côté **avant** toute augmentation, réparti sur les
+  blocs de 10 dans l'ordre des noms de fichier ; il ne sert jamais à l'entraînement.
+- Les autres sont déclinées (vitesse, écho, bruit, niveau ; `--voice-copies`, 200) et
+  font la moitié des positifs de chaque lot, l'autre moitié restant la synthèse.
+- Le modèle s'écrit à côté, `he_vega_voix.onnx` : `he_vega.onnx` n'est pas touché.
+- Les deux sont comparés sur les mêmes prises mises de côté, avec les faux réveils par
+  heure et la courbe ratés / faux réveils :
+  `~/.local/share/loquivox-wakeword/he_vega_voix.md`.
+- `--fa-target` (0,2) : les faux réveils par heure visés au calage du seuil.
+- Le calage (sur la parole française MLS « dev ») peut être trop strict : si la courbe
+  du rapport laisse de la marge sous 0,5 faux réveil/h, `--soften 0.75` rend au modèle
+  autant de logit (il réveille plus facilement).
+
+Pour l'essayer : Réglages › Compagnon › « Custom model… », puis le fichier
+`he_vega_voix.onnx` (ou `[companion] wake_word` dans `config.toml`).
+
+## Seulement mesurer
 
 Un fichier `.wav` par prise, une fois « Hé <nom> » dans chacun :
 

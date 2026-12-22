@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import random
 import re
 import unicodedata
 
@@ -70,6 +71,74 @@ def split_voices(voices, share: float = 0.25) -> tuple:
     ranked = sorted(voices, key=lambda v: hashlib.sha256(v.encode()).digest())
     n = math.ceil(len(ranked) * share) if len(ranked) > 1 else 0
     return ranked[n:], ranked[:n]
+
+
+def split_takes(names, block: int = 10, share: float = 0.25) -> tuple:
+    """
+    (trained on, held out) of your own takes. The takes come in blocks of
+    ``block`` per speaking style, in name order: each block gives its share,
+    rounded so that the total is the share of all. By hash, so it never moves.
+    """
+    ordered = sorted(names)
+    train, held = [], []
+    for start in range(0, len(ordered), block):
+        chunk = sorted(ordered[start:start + block], key=lambda n: hashlib.sha256(n.encode()).digest())
+        n = math.floor((start + len(chunk)) * share + 0.5) - math.floor(start * share + 0.5)
+        held += chunk[:n]
+        train += chunk[n:]
+    return sorted(train), sorted(held)
+
+
+def _index(path) -> int | None:
+    found = re.search(r"_(\d+)\.wav$", path.name)
+    return int(found[1]) if found else None
+
+
+def clip_indices(folder) -> set:
+    """The clip numbers already rendered in ``folder``, whichever voice said them."""
+    return {i for p in folder.glob("*.wav") if (i := _index(p)) is not None}
+
+
+def purge_duplicates(folder) -> int:
+    """One clip per number: the oldest stays. Returns how many were removed."""
+    seen, removed = set(), 0
+    for path in sorted(folder.glob("*.wav"), key=lambda p: (p.stat().st_mtime_ns, p.name)):
+        i = _index(path)
+        if i in seen:
+            path.unlink()
+            removed += 1
+        elif i is not None:
+            seen.add(i)
+    return removed
+
+
+def near_plan(name: str, part: str, count: int, voices, done: set) -> list:
+    """(number, voice) of the near-word clips still to render. A number's voice never moves."""
+    return [(i, random.Random(f"{name}:{part}:{i}").choice(voices))
+            for i in range(count) if i not in done]
+
+
+def speech_span(x, rate: int) -> tuple | None:
+    """
+    (first sample, end) of the phrase in a take: the longest stretch of sound,
+    low rumbles and clicks aside. None for a take with nothing in it.
+    """
+    hop = rate // 100
+    sharp = np.diff(np.asarray(x, dtype=np.float64), prepend=0.0)     # thumps are low
+    frames = sharp[:len(sharp) // hop * hop].reshape(-1, hop)
+    energy = np.sqrt((frames ** 2).mean(axis=1))
+    floor, top = np.percentile(energy, 10), np.percentile(energy, 98)
+    if top < 2.5 * floor:
+        return None
+    loud = np.flatnonzero(energy > floor + 0.15 * (top - floor))
+    spans = [[int(loud[0]), int(loud[0]) + 1]]
+    for i in loud[1:]:
+        if i - spans[-1][1] <= 15:            # the closure of the « g » is not an end
+            spans[-1][1] = int(i) + 1
+        else:
+            spans.append([int(i), int(i) + 1])
+    start, end = max(spans, key=lambda s: s[1] - s[0])
+    return (start * hop, end * hop) if end - start >= 15 else None
 
 
 def count_detections(scores, threshold: float = THRESHOLD) -> int:
@@ -177,4 +246,50 @@ def report(results: dict, costs: dict, notes: list) -> str:
     lines += [f"| {a} | {b} | {c} |" for a, b, c in SOURCES]
     if not any("elevenlabs" in r["clips"] or "elevenlabs" in r.get("by_family", {}) for r in results.values()):
         lines += ["", "Ces modèles n'ont utilisé aucun audio ElevenLabs."]
+    return "\n".join(lines) + "\n"
+
+
+def voice_report(results: dict, dropped: list, trained: int, softened: float = 0.0) -> str:
+    """Old and new model on the same held-out takes, in Markdown. ``results``: model → measures."""
+    names = list(results)
+    first = results[names[0]]
+    held = len(first["held"])
+    lines = ["# Mot d'éveil avec ta voix — comparaison", "",
+             f"{trained} prises à l'entraînement, **{held} mises de côté** (jamais vues), "
+             f"{len(dropped)} écartées{' : ' + ', '.join(dropped) if dropped else ''}. "
+             f"Seuil de Loquivox : {_fr(THRESHOLD, 1)}.", "",
+             *([f"Le nouveau modèle est rendu plus sensible que son calage ({_fr(softened)} logit, "
+                "`--soften`) : la valeur est choisie sur les faux réveils de ces mêmes corpus.", ""]
+               if softened else []),
+             "| Mesure | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
+
+    def row(label, cell):
+        lines.append(f"| {label} | " + " | ".join(cell(results[n]) for n in names) + " |")
+
+    def missed(scores):
+        n = sum(s < THRESHOLD for s in scores.values())
+        return f"{n}/{len(scores)} ({_fr(100 * n / len(scores), 0)} %)"
+
+    def fa(r, key):
+        count = next(c for c in r["curve"] if c["threshold"] == THRESHOLD)[f"fa_{key}"]
+        return f"{_fr(count / r['hours'][key])}/h ({count} en {_fr(r['hours'][key], 1)} h)"
+
+    row("Ratés, prises mises de côté", lambda r: missed(r["held"]))
+    row("Ratés, les mêmes + bruit et écho ajoutés", lambda r: f"{r['noisy'][0]}/{r['noisy'][1]}")
+    row("Score médian, prises mises de côté", lambda r: _fr(float(np.median(list(r["held"].values())))))
+    row("Faux réveils, français (MLS test)", lambda r: fa(r, "fr"))
+    row("Faux réveils, anglais et musique", lambda r: fa(r, "en"))
+    row("Ratés, voix de synthèse jamais vues", lambda r: f"{r['synth'][0]}/{r['synth'][1]}")
+    row("Réveils sur mots proches", lambda r: f"{r['near'][0]}/{r['near'][1]}")
+    row("Toutes les prises (dont celles d'entraînement)", lambda r: missed(r["all"]))
+    lines += ["", "## Scores des prises mises de côté", "",
+              "| Prise | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
+    for take in first["held"]:
+        row(take, lambda r: _fr(r["held"][take]))
+    lines += ["", "## Courbe ratés / faux réveils par heure (français ; anglais et musique)", "",
+              "| Seuil | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
+    for i, point in enumerate(first["curve"]):
+        row(_fr(point["threshold"]), lambda r: (
+            f"{r['curve'][i]['missed']}/{held} ratés ; {_fr(r['curve'][i]['fa_fr'] / r['hours']['fr'])}"
+            f" ; {_fr(r['curve'][i]['fa_en'] / r['hours']['en'])}"))
     return "\n".join(lines) + "\n"
