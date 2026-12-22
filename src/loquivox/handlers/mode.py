@@ -847,6 +847,7 @@ class ModeHandler:
                     _say(reply.text)   # a cut lead-in returned None above: `cut` is empty here
                 continue
 
+            interrupt.spoke()   # said by now; a halt during the transcription outlasts it
             text = ModeHandler._talk_transcribe(audio)
             if action == "finish":
                 # Whatever was being said when Enter came still counts as brief.

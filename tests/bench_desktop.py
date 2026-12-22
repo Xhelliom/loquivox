@@ -435,6 +435,7 @@ def conversation(board: Keyboard, call: Any, engine: str = "cascade"):
         def finished_speaking(self) -> bool: return True
 
     def reply(text: str, **_k: Any) -> None:
+        STATE.talk_session.add_user(text)       # as the real one does: it lifts the key's halt
         out["results"].append(call())
 
     def run() -> None:

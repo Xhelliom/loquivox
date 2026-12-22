@@ -623,6 +623,9 @@ class Pilot:
 
     def __init__(self) -> None:
         self.task: Optional[Task] = None
+        #: why the user halted, kept with or without a task until a turn they
+        #: said afterwards; ``_said`` is whether they have spoken since
+        self.halted, self._said = "", False
         #: what was attempted and not yet checked: {"session", "before": {app: state},
         #: "did": [line]}. It outlives the task: the user's yes starts a new one.
         self.evidence: Optional[Dict[str, Any]] = None
@@ -631,7 +634,12 @@ class Pilot:
 
     # ------------------------------------------------------------- halt, end
     def on_interrupt(self, kind: str, why: str) -> None:
-        if kind == "turn":
+        if kind == "spoke":
+            self._said = True
+        elif kind == "turn":
+            # the request recorded after the halt, but said before it, keeps it
+            if self._said:
+                self.halted = ""
             # words said while a call runs (a live microphone) are not a reason to cut it
             task = self.task
             if task and (task.stopped or not self._lock.locked()):
@@ -641,6 +649,8 @@ class Pilot:
 
     def stop(self, why: str) -> None:
         with self._gate:
+            if why != "time":
+                self.halted, self._said = why, False
             task = self.task
             if task is None or task.stopped:
                 return
@@ -673,6 +683,9 @@ class Pilot:
     def _begin(self) -> Task:
         from loquivox.state import STATE
         with self._gate:
+            if self.halted:                   # said or pressed before anything was open
+                print(f"✋ Desktop: nothing done, {_WHY.get(self.halted, self.halted)}")
+                raise self._stopped(self.halted)
             session = STATE.talk_session
             if self.task is not None and self.task.session is not session:
                 self.end()
@@ -693,11 +706,14 @@ class Pilot:
         if self.task is task:
             self.stop("time")
 
+    def _stopped(self, why: str) -> Stopped:
+        return Stopped(f"STOPPED: {_WHY.get(why, 'a new request came in')}. Do not call any desktop "
+                       "tool again until the user asks; say in a few words that you stopped, and that "
+                       "it may be half done.")
+
     def _guard(self, task: Task) -> None:
         if task.stopped or self.task is not task:
-            why = _WHY.get(task.stopped, "a new request came in")
-            raise Stopped(f"STOPPED: {why}. Do not call any desktop tool again until the user asks; "
-                          "say in a few words that you stopped, and that it may be half done.")
+            raise self._stopped(task.stopped)
 
     def _driver(self, task: Task) -> Driver:
         if task.driver is None or not task.driver.alive:

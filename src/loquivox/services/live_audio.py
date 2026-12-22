@@ -301,6 +301,7 @@ class LiveAudio:
             else:
                 self._session.desks.consent.saying()
         if role == "user":
+            interrupt.spoke()               # before partial: a « stop » comes after it
             interrupt.partial(text)         # « stop » does not wait for the end of the turn
         ChatManager.stream(role, _strip_marker(text) if role == "assistant" else text)
 
