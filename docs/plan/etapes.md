@@ -779,19 +779,19 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Une recommandation : curseur de Cua, calque maison, ou repli, pour chaque version de niri
   - [x] Ce qui est essayé est séparé de ce qui est déduit
 
-### Lot — Lot 50 — Bulle qui suit le curseur (planned, one at a time)
+### Lot — Lot 50 — Bulle qui suit le curseur (launched, one at a time)
 
-- **Bulle du compagnon : elle suit du regard le curseur qui agit** — backlog
+- **Bulle du compagnon : elle suit du regard le curseur qui agit** — done
   - after: Plugin Bureau : lire, cliquer et taper dans les applications autorisées, avec arrêt immédiat
 
   Le curseur est src/loquivox/ui/companion_cursor.py, appelé par le plugin Bureau.
   Lien avec la bulle (src/loquivox/ui/companion_bubble.py, companion_bubble_styles.py) : l'opérateur hésite à ce que la bulle suive le curseur. La bulle NE se déplace PAS : elle sert à arrêter le compagnon, elle doit rester au même endroit, et elle cacherait la cible. À la place, faire un essai : le curseur sort de la bulle et y revient à la fin, et la bulle regarde vers lui (selon le style, chacun avec ses propres moyens : « regard », celui de l’opérateur, tourne les yeux ; « radar » pointe son balayage ; « orbe », « plasma » et la goutte par défaut s’étirent un peu de ce côté ; « reacteur » éclaire ce côté ; « signal » ne bouge pas, sa sobriété est voulue. Aucun effet ne doit masquer l’état affiché). Le montrer en vidéo, avec et sans, dans une option séparée éteinte : l'opérateur choisit.
   Essais seulement dans la session niri isolée. Publier les vidéos sur la carte.
 
-  - [ ] Deux vidéos comparent avec et sans, au moins pour le style « regard »
-  - [ ] L'option est éteinte par défaut et se règle dans Apparence
-  - [ ] La bulle ne se déplace pas et son état reste lisible dans chaque style
-  - [ ] Aucun coût au repos
+  - [x] Deux vidéos comparent avec et sans, au moins pour le style « regard »
+  - [x] L'option est éteinte par défaut et se règle dans Apparence
+  - [x] La bulle ne se déplace pas et son état reste lisible dans chaque style
+  - [x] Aucun coût au repos
 
 ### Lot — Lot 48 — Plugin Chrome (launched, one at a time)
 

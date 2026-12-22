@@ -30,6 +30,21 @@ def fly(m: cc.Motion, seconds: float = 2.0, frame: float = FRAME):
     return path
 
 
+def test_from_the_bubble() -> None:
+    """The trial: off by default, hidden over the bubble, and the bubble's gaze."""
+    from loquivox.config import Config
+    from loquivox.ui import companion_bubble as cb
+    assert not Config().COMPANION_CURSOR_FROM_BUBBLE
+    r = cb.DROP / 2
+    assert cc.clear_of(0, r) == 0 and cc.clear_of(r + 5, r) == 0, "over the bubble: not drawn"
+    assert cc.clear_of(r + cc.SHOWN_PAST, r) == 1 and 0 < cc.clear_of(r + 18, r) < 1
+    assert cb.gaze_toward((100, 100), (100, 100), r) == (0, 0)
+    x, y = cb.gaze_toward((100, 100), (-500, 100), r)
+    assert abs(x + 1) < 1e-9 and abs(y) < 1e-9, (x, y)
+    assert cb.home() is None, "no bubble: the cursor comes and goes as before"
+    cb.look_at((0, 0))              # and nobody to tell
+
+
 def test_arrival() -> None:
     for goal in ((31, 20), (400, 300), (-1500, 40), (3000, 1800)):
         for frame in (1 / 144, FRAME, 0.05):

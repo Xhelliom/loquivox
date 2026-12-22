@@ -378,4 +378,24 @@ assert kicked, "restyle() must repaint the bubble"
 src = (Path(__file__).parent.parent / "src/loquivox/ui/settings_dialog.py").read_text()
 assert "companion.restyle()" in src.split("def _on_bubble_style_changed")[1].split("def ")[0]
 
+# the gaze toward the companion's cursor: every style but signal shows it, and a stowed
+# tab paints on every edge
+def _gazed(name, gaze, state):
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, cb.SIZE, cb.SIZE)
+    look = cb.Look(rgb=cb.STATES[state], state=state, gaze=gaze)
+    st.draw(name, cairo.Context(surf), look, st.Rig(), 1.0)
+    surf.flush()
+    return bytes(surf.get_data())
+
+
+for name in st.CHOICES:
+    for state in ("idle", "listening", "thinking"):
+        moved = _gazed(name, (-0.7, 0.7), state) != _gazed(name, (0.0, 0.0), state)
+        assert moved == (name != "signal"), (name, state)
+    for edge in cb.EDGES:
+        tab = st.tab_hook(name, st.Rig(), 1.0)
+        if tab:
+            cr = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, cb.SIZE, cb.SIZE))
+            tab(cr, cb.Look(rgb=cb.STATES["idle"], edge=edge, gaze=(1.0, 0.0)), 1.0)
+
 print("✓ companion bubble styles OK")

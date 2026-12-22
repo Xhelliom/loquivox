@@ -1180,6 +1180,13 @@ position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
 niri's global logical coordinates. One small click-through surface moved by its
 margins, no timer at rest; the motion is pure (`Motion` / `aim` / `advance`,
 `tests/test_companion_cursor.py`). Colours are read from the bubble's theme.
+**A trial, off** (`[companion] cursor_from_bubble`, Appearance › Companion bubble):
+the cursor leaves from the bubble and flies back into it, not drawn while it is
+over it (`clear_of`; except a target touching the bubble), and tells it where it
+is (`cb.home` / `cb.look_at`). The bubble never moves: `Look.gaze` turns
+`regard`'s eyes, points `radar`'s sweep, stretches `goutte`/`orbe`/`plasma`,
+lights `reacteur`'s side; `signal` ignores it on purpose. Springs only: nothing
+runs at rest. A halt drops the cursor at once, with no return flight.
 **Never marshal it at `PRIORITY_HIGH`**: an idle above GDK's Wayland source that
 does a round trip (`display.sync`, `GtkLayerShell.is_supported`) deadlocks the
 GTK loop. Demo: `python -m loquivox.ui.companion_cursor --demo`.

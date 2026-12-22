@@ -204,6 +204,11 @@ silence_idle_min = 10
 # or "regard" (a character with two eyes).
 # Applied live from Settings → Appearance.
 bubble_style = "goutte"
+# Trial, off by default: the Desktop control cursor comes out of the bubble and goes
+# back into it, and the bubble (which stays put) looks its way: "regard" turns its
+# eyes, "radar" points its sweep, "goutte"/"orbe"/"plasma" stretch a little,
+# "reacteur" lights that side, "signal" does nothing. Settings → Appearance.
+cursor_from_bubble = false
 # The companion always talks through the Live engine, and has its own settings
 # for it. Each key below is commented out = "like the conversation": the
 # [talk] value of the same name (live_voice, live_delegation, live_backend_model,
