@@ -679,9 +679,21 @@ class Desks:
                 return note
         return ""
 
-    def take(self) -> Optional[Tuple[Plugin, Dict[str, str]]]:
-        """Sweep the desks for one answer to hand back. None when there is none."""
-        ran = self.consent.take()       # an action the user's yes has just run
+    def take(self, voice: Optional[list] = None) -> Optional[Tuple[Plugin, Dict[str, str]]]:
+        """
+        Sweep the desks for one answer to hand back. None when there is none.
+
+        ``voice``: the session's turns, given by a caller whose voice model writes
+        the reply itself. No agent loop will check that reply, so an action the
+        code ran is checked here, before it is handed over (``Consent.take``).
+        """
+        check = None
+        if voice is not None and self.pending_check():
+            turns = list(voice)
+            check = lambda action: self.unverified(
+                turns, f"Done, the action the user agreed to: {action}. (Nothing is claimed "
+                       "about the rest of what was asked.)")
+        ran = self.consent.take(check)  # an action the user's yes has just run
         if ran is not None and ran[0] in self._desks:
             return self._desks[ran[0]].plugin, {"role": "system", "content": ran[1]}
         if self.summarize:

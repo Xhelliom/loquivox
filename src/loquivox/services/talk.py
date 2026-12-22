@@ -504,6 +504,8 @@ class TalkSession:
             status, content, name = settled
             if status == "no":
                 return _("All right, I am not doing it.")
+            if status == "unseen":      # checked already, and not seen: say just that
+                return content
             if status == "failed":
                 failure = self._failed(name, content)
             else:

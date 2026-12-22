@@ -1115,9 +1115,17 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   reply of the agent loop is checked by a separate completion against the window
   as *the plugin* read it (before / after, AT-SPI); no OK = « je n'ai pas pu
   vérifier ». Nothing is streamed or said before. A save is often invisible: it
-  is then said unverified. Realtime, Live `responses` and Gemini `native` have no
-  such check (the voice model writes the reply), only the « nothing visible
-  changed » note on the result.
+  is then said unverified.
+- **The yes, when a voice writes the reply** (Live, Gemini, Realtime; the agent
+  not asked meanwhile): `push_result` calls `desks.take(voice=turns)`, and
+  `Consent.take(check)` checks that one action on a thread before handing its
+  outcome over (None until then; the evidence is consumed there). Unseen, the
+  content orders « not verified » (`UNSEEN`) — an instruction to the voice model,
+  not a sentence the code can force. An agent loop arriving meanwhile waits for
+  the same verdict.
+- Not checked: the reply to a tool the voice side calls *directly* (Live
+  `responses`, Gemini `native`, Realtime) — only the « nothing visible changed »
+  note on the result.
 - `desktop_read` adds the window's labels: the driver omits them, and a dialog's
   question is one.
 

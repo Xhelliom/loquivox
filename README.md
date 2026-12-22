@@ -476,8 +476,10 @@ meets a step that cannot be undone and that you did not ask for, or when the
 target is unclear (`[desktop] confirm` = `auto`, `always` or `never`). That
 judgement is the model's, so it can be wrong: allow applications accordingly.
 It says "done" only when it can see it on the screen, otherwise that it could not
-verify (not under the OpenAI Realtime, Live "responses" or Gemini "native" routes,
-where the voice model writes the reply).
+verify. An action you agreed to is checked the same way on every voice engine
+(there the voice model words the reply, on the verdict it is given). Not checked:
+actions the OpenAI Realtime, Live "responses" or Gemini "native" models call
+directly, without a question.
 
 ## 🐛 Reporting a bug
 

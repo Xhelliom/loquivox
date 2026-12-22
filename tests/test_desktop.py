@@ -434,6 +434,87 @@ for judged, expected in (("OK", None), ("NO: rien ne montre la suppression.", "r
 STATE.talk_session = None
 print("✓ « done » is spoken only when the plugin's own reading shows it")
 
+# -- the yes, then a voice that writes its own reply (Live, Gemini, Realtime) ----------------
+from loquivox.services import consent  # noqa: E402
+from loquivox.services.gemini_live import GeminiLive  # noqa: E402
+from loquivox.services.live_talk import LiveTalk  # noqa: E402
+from loquivox.services.realtime_talk import RealtimeTalk  # noqa: E402
+
+consent.TELL_GRACE = 0
+
+
+def handed(session):
+    """What ``take`` gives a voice engine, once there is something to give."""
+    deadline = time.monotonic() + 10
+    while True:
+        found = quiet(session.desks.take, voice=session.turns)
+        if found:
+            return found[1]["content"]
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+for judged, seen in (("OK", True), ("NO: le brouillon est toujours là.", False), (None, False)):
+    session = held_click()
+    answer, asked = threading.Event(), []
+
+    def judge(messages, **_k):
+        asked.append(messages[1]["content"])
+        answer.wait(5)
+        return judged
+
+    AIService.complete = staticmethod(judge)
+    quiet(session.add_user, "Oui, vas-y.")
+    deadline = time.monotonic() + 10
+    while not asked:                        # the check has started, the model has not answered
+        began = time.monotonic()
+        assert quiet(session.desks.take, voice=session.turns) is None
+        assert time.monotonic() - began < 1 and time.monotonic() < deadline   # the loop is never held
+        time.sleep(0.01)
+    assert quiet(session.desks.take, voice=session.turns) is None, "told before the verdict"
+    assert not session.desks.pending_check(), "the evidence was not consumed"
+    answer.set()
+    content = handed(session)
+    AIService.complete = real_complete
+    assert len(asked) == 1 and "Supprimer" in asked[0] and Deleter.clicked == ["s2:9"]
+    if seen:
+        assert "Checked on the screen" in content and "Do NOT say it is done" not in content, content
+    else:
+        assert "Do NOT say it is done" in content, content
+        assert ("toujours là" if judged else "could not verify") in content, content
+        assert "NOT be seen done" in session.desks.consent.done_clause()
+    assert quiet(session.desks.take, voice=session.turns) is None      # handed over once
+    session.desks.close()
+    STATE.talk_session = None
+print("✓ after a yes, a voice engine gets the outcome only once checked, « not verified » if unseen")
+
+# the agent asked for the outcome while the check runs: it waits, and says the same
+session = held_click()
+answer = threading.Event()
+AIService.complete = staticmethod(lambda *a, **k: (answer.wait(5), "NO: rien.")[1])
+quiet(session.add_user, "Oui, vas-y.")
+while session.desks.pending_check() or not session.desks.consent.ready():
+    quiet(session.desks.take, voice=session.turns)
+    time.sleep(0.01)
+quiet(session.desks.take, voice=session.turns)
+threading.Timer(0.2, answer.set).start()
+assert "could not verify" in quiet(session.consult)
+AIService.complete = real_complete
+session.desks.close()
+STATE.talk_session = None
+print("✓ the agent loop waits for a check already started instead of claiming success")
+
+# each voice engine asks for the checked outcome
+for engine in (LiveTalk, GeminiLive, RealtimeTalk):
+    got = []
+    session = NS(turns=["t"], desks=NS(ready=lambda: True, take=lambda **k: got.append(k)))
+    fake = NS(_conn=object(), _stop=False, _session=session, _quiet=lambda: True, _live={},
+              _idle=lambda: True, _speaking=False, _user_speaking=False, _playing=False)
+    with contextlib.suppress(AttributeError):
+        engine.push_result(fake)
+    assert got == [{"voice": ["t"]}], (engine.__name__, got)
+print("✓ Live, Gemini and Realtime all take the outcome that way")
+
 # -- the cascade's ear: a short utterance goes to the local whisper -----------------------------
 import numpy as np  # noqa: E402
 import sounddevice  # noqa: E402

@@ -128,6 +128,14 @@ DONE = ("ACTIONS YOU HAVE ALREADY RUN in this conversation, for real, oldest fir
 RAN = ("[The user said yes and the system has just run the action it had asked about; the "
        "result is below. Do not call that tool again for it. Say in one short sentence what "
        "was done, or that it failed and why.]\n")
+#: added for a voice that writes its own reply, when the action was checked and seen
+ONLY_THIS = ("[Checked on the screen. Only this action was run: if more was asked, that is NOT "
+             "done yet.]\n")
+#: instead of RAN when a plugin's own reading does not show the action done
+UNSEEN = ("[The user said yes and the system has run the action, but it has CHECKED and could not "
+          "see that it worked. Do NOT say it is done or sent. Tell the user this, in their "
+          "language: «{note}» Do not call that tool again for it; the result below is not a "
+          "proof.]\n")
 
 
 # --- the user's answer ------------------------------------------------------
@@ -243,6 +251,10 @@ class _Action:
     at: float = 0.0             # when the yes was heard, then when it was over
     told: bool = False          # someone has taken the outcome to say it
     fresh: bool = True          # no other user turn since the yes
+    #: set once the outcome has been checked (``Consent.take``); ``note`` is then
+    #: what to say when it could not be seen, "" when it was
+    checking: Optional[threading.Event] = None
+    note: str = ""
 
 
 class Consent:
@@ -355,6 +367,9 @@ class Consent:
             action.told = True
         if not action.over.wait(RUN_WAIT):
             action.result = f"{FAILED}no answer in time."
+        note = self._seen(action)
+        if note:
+            return "unseen", note, action.name
         status = "failed" if action.result.startswith(FAILED) else "done"
         return status, RAN + action.frame(action.result), action.name
 
@@ -368,13 +383,48 @@ class Consent:
         return (self.coming() and action.over.is_set()
                 and time.monotonic() - action.at >= TELL_GRACE)
 
-    def take(self) -> Optional[Tuple[str, str]]:
-        """``(tool name, content)`` of an outcome to say between two turns."""
+    def take(self, check: Optional[Callable[[str], str]] = None) -> Optional[Tuple[str, str]]:
+        """
+        ``(tool name, content)`` of an outcome to say between two turns.
+
+        ``check``, for a voice that writes the reply itself: given what the action
+        was, it returns "" when that is seen done, else the sentence to say. It
+        takes a model's answer, so it runs on its own thread and this returns None
+        until it is over: the caller's loop asks again.
+        """
         with self._lock:
             if not self.ready():
                 return None
-            self._ran.told = True
-            return self._ran.name, RAN + self._ran.frame(self._ran.result)
+            action = self._ran
+            if check is not None and action.checking is None:
+                action.checking = threading.Event()
+                threading.Thread(target=self._check, args=(action, check), daemon=True).start()
+            if action.checking is not None and not action.checking.is_set():
+                return None
+            action.told = True
+            if action.note:
+                head = UNSEEN.format(note=action.note)
+            else:
+                head = RAN + (ONLY_THIS if action.checking is not None else "")
+            return action.name, head + action.frame(action.result)
+
+    def _check(self, action: _Action, check: Callable[[str], str]) -> None:
+        try:
+            action.note = check(action.phrase)
+        except Exception as e:
+            print(f"⚠️  {action.name}: could not check the outcome: {e}")
+            action.note = _("I could not verify that it is done.")
+        if action.note and self._done:      # the agent loop must not read it as done either
+            self._done.append(f"- {action.name}: the last one could NOT be seen done on the screen")
+        action.checking.set()
+
+    def _seen(self, action: _Action) -> str:
+        """What a check that was started on ``action`` says, waiting for it."""
+        if action.checking is None:
+            return ""
+        if not action.checking.wait(RUN_WAIT):
+            return _("I could not verify that it is done.")
+        return action.note
 
     # what a tool asks
 
@@ -417,6 +467,9 @@ class Consent:
             with self._lock:
                 told, ran.told = ran.told, True
             print(f"🔧 {name}: not run again, the user's yes has already run it")
+            note = self._seen(ran)
+            if note:
+                return Notice(UNSEEN.format(note=note) + ran.frame(ran.result))
             return Notice(ALREADY_RUN.format(
                 told="The user has been told: do not repeat it." if told
                 else "Tell the user what it gave, in one short sentence.",

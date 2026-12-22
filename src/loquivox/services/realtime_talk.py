@@ -471,7 +471,7 @@ class RealtimeTalk:
             return False
         if not self._quiet() or self._user_speaking:
             return False
-        found = self._session.desks.take()
+        found = self._session.desks.take(voice=self._session.turns)
         if found is None:
             return False
         plugin, message = found
