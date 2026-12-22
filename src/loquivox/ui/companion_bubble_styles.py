@@ -170,6 +170,54 @@ def _shadow(cr, radius: float, alpha: float) -> None:
     cr.fill()
 
 
+# ---------------------------------------------- toward the companion's cursor
+LEANING = ("goutte", "orbe", "plasma")     # they stretch a little toward it
+_LEAN = 0.09                               # share of the drop, at a full gaze
+
+
+def _lean(cr, look: Look) -> None:
+    """Stretch toward ``look.gaze``, the far side staying where it is (SIZE box)."""
+    gx, gy = look.gaze
+    g = math.hypot(gx, gy)
+    if g < 1e-3:
+        return
+    k = _LEAN * min(1.0, g)
+    cr.translate(SIZE / 2, SIZE / 2)
+    cr.rotate(math.atan2(gy, gx))
+    cr.translate(-R, 0)
+    cr.scale(1 + k, 1 - k * 0.45)
+    cr.translate(R, 0)
+    cr.rotate(-math.atan2(gy, gx))
+    cr.translate(-SIZE / 2, -SIZE / 2)
+
+
+def _lit_side(cr, look: Look) -> None:
+    """reacteur: the side facing the cursor lights up, inside the disc."""
+    gx, gy = look.gaze
+    g = math.hypot(gx, gy)
+    if g < 1e-3:
+        return
+    x, y = gx / g * R * 0.85, gy / g * R * 0.85
+    light = cairo.RadialGradient(x, y, 0, x, y, R * 1.05)
+    rgb = _light(look.rgb, .45)
+    light.add_color_stop_rgba(0, *rgb, 0.80 * min(1.0, g) * look.alpha)
+    light.add_color_stop_rgba(1, *rgb, 0)
+    cr.save()
+    cr.new_path()
+    cr.arc(0, 0, R + 1, 0, TAU)
+    cr.clip()
+    cr.set_operator(cairo.OPERATOR_ADD)
+    cr.set_source(light)
+    cr.paint()
+    cr.restore()
+    cr.set_line_width(2.2)                  # and its rim on that side
+    cr.set_source_rgba(*_light(look.rgb, .7), min(1.0, g) * look.alpha)
+    a = math.atan2(gy, gx)
+    cr.new_path()
+    cr.arc(0, 0, R + 1.2, a - 0.75, a + 0.75)
+    cr.stroke()
+
+
 # --------------------------------------------------------------- 2. reacteur
 def reacteur(cr, look: Look, rig: Rig) -> None:
     """Energy core: a glowing heart in three rings of segments that part when it speaks."""
@@ -197,6 +245,7 @@ def reacteur(cr, look: Look, rig: Rig) -> None:
     cr.set_line_width(1)
     cr.arc(0, 0, R + .5, 0, TAU)
     cr.stroke()
+    _lit_side(cr, look)
     _end(cr, look)
 
 
@@ -228,6 +277,11 @@ def radar(cr, look: Look, rig: Rig) -> None:
     cr.stroke()
     sign = -1 if look.state == "speaking" else 1
     head = rig.spin * 2
+    gx, gy = look.gaze
+    g = min(1.0, math.hypot(gx, gy))
+    if g > 1e-3:        # the sweep points at the cursor, still swinging the state's way
+        aimed = math.atan2(gy, gx) + 0.35 * math.sin(rig.spin * 3)
+        head += ((aimed - head + math.pi) % TAU - math.pi) * g
     for i in range(22):                                 # sweep: 22 wedges of decaying alpha
         a0 = head - sign * i * .075
         cr.move_to(0, 0)
@@ -601,8 +655,14 @@ def _face(cr, look: Look, rig: Rig, peek: bool = False, into=(-1, 0)) -> None:
     busy = w["cloud"] + think
     gx = 2.2 * math.sin(t * 0.55) * w["idle"] + 3.4 * math.sin(t * 2.4) * busy     # looking about
     gy = y0 - 1.2 * abs(math.sin(t * 1.2)) * busy
+    ax, ay = look.gaze
+    a = min(1.0, math.hypot(ax, ay))
+    if peek and look.edge == "left":       # that tab is drawn mirrored
+        ax = -ax
+    gx = gx * (1 - a) + 6.0 * ax           # the eyes leave their wandering for the cursor
+    gy = gy + 4.5 * ay
     for side in ((-1,) if peek else (-1, 1)):
-        x = into[0] * R * 0.50 + gx * 0.4 if peek else side * _EYE_SEP + gx
+        x = into[0] * R * 0.50 + gx * (0.4 + 0.3 * a) if peek else side * _EYE_SEP + gx
         y = into[1] * R * 0.50 + gy * 0.3 if peek and into[1] else gy
         if eh > 3.4:
             cr.set_source_rgba(0, 0, 0, 0.16)
@@ -717,10 +777,15 @@ def current_theme() -> Theme:
 
 def draw(name: str, cr, look: Look, rig: Rig, t: float, snap: bool = False) -> None:
     fn = theme(name).draw
-    if fn is None:
-        return cb.paint(cr, look)
-    rig.step(look, t, snap)
-    fn(cr, look, rig)
+    lean = name in LEANING and look.gaze != (0.0, 0.0)
+    if fn is not None:
+        rig.step(look, t, snap)
+    if lean:
+        cr.save()
+        _lean(cr, look)
+    cb.paint(cr, look) if fn is None else fn(cr, look, rig)
+    if lean:
+        cr.restore()
 
 
 def tab_hook(name: str, rig: Rig, t: float, snap: bool = False) -> Optional[Callable]:

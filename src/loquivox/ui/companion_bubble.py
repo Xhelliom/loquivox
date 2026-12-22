@@ -156,6 +156,7 @@ class Look:
     thinking: float = 0.0       # 0..1 the circling arc (``paint_thinking``)
     state: str = "idle"         # for the alternative styles (companion_bubble_styles)
     edge: str = "right"         # the edge a stowed tab sticks to (set by ``paint_window``)
+    gaze: Tuple[float, float] = (0.0, 0.0)  # toward the companion's cursor, length 0..1
 
 
 def paint(cr: cairo.Context, look: Look) -> None:
@@ -490,6 +491,36 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
     cr.restore()
 
 
+_on_screen: Optional["CompanionBubble"] = None   # the bubble the cursor leaves from
+
+
+def home(near: Optional[Tuple[float, float]] = None) -> Optional[Tuple[Tuple[float, float], float]]:
+    """(centre, radius) of the bubble on screen, in the compositor's global logical
+    coordinates, or None. GTK thread. ``near``: a point whose monitor the centre is
+    brought onto, for a bubble sitting on another one."""
+    bubble = _on_screen
+    if bubble is None or not bubble.get_mapped():
+        return None
+    centre = bubble.centre(near)
+    return centre, bubble._drop / 2
+
+
+def look_at(point: Optional[Tuple[float, float]]) -> None:
+    """The cursor is at ``point`` (None: it is gone). GTK thread."""
+    if _on_screen is not None:
+        _on_screen.look_toward(point)
+
+
+def gaze_toward(centre: Tuple[float, float], point: Tuple[float, float],
+                radius: float) -> Tuple[float, float]:
+    """The direction of ``point`` seen from the bubble, growing from nothing while the
+    cursor is still over it to a full 1 one radius further out."""
+    dx, dy = point[0] - centre[0], point[1] - centre[1]
+    d = math.hypot(dx, dy)
+    k = _smooth((d - radius * 0.5) / (radius * 1.5)) / d if d > 1e-6 else 0.0
+    return dx * k, dy * k
+
+
 def _theme():
     """The chosen style's ``Theme``; imported here because the styles import this module."""
     from loquivox.ui.companion_bubble_styles import current_theme
@@ -612,6 +643,7 @@ class CompanionBubble(Gtk.Window):
             stretch=Spring(0.0, response=0.4),
             glow=Spring(0.0),
             think=Spring(0.0),
+            gx=Spring(0.0, response=0.22), gy=Spring(0.0, response=0.22),   # the gaze
             appear=Spring(0.0, response=0.35, damping=0.8),
             dock=Spring(0.0, response=0.4),             # 1 = stowed behind the edge (``_restore``)
             size=Spring(float(self._drop), response=0.25),
@@ -653,7 +685,9 @@ class CompanionBubble(Gtk.Window):
         self.connect("leave-notify-event", lambda *_: self._set_hover(False))
         self.connect("map", self._on_map)
         self.connect("unmap", lambda *_: self._stop_timer())
-        self.connect("destroy", lambda *_: self._stop_timer())
+        self.connect("destroy", lambda *_: (self._stop_timer(), self._leave_screen()))
+        global _on_screen
+        _on_screen = self
         self._drag.size = self._w
         self._restore()
         self._sync_layer()
@@ -678,6 +712,36 @@ class CompanionBubble(Gtk.Window):
             self._layer_over = self._over
             GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY if self._over
                                     else GtkLayerShell.Layer.TOP)
+
+    def _leave_screen(self) -> None:
+        global _on_screen
+        if _on_screen is self:
+            _on_screen = None
+
+    # ------------------------------------------------------------- the cursor
+    def centre(self, near: Optional[Tuple[float, float]] = None) -> Tuple[float, float]:
+        """The centre of what is seen of the bubble, global logical coordinates."""
+        display, window = Gdk.Display.get_default(), self.get_window()
+        monitor = (display.get_monitor_at_window(window) if window else None) or display.get_monitor(0)
+        g = monitor.get_geometry()
+        screen = (g.width, g.height)
+        x = g.x + g.width - CompanionBubble._margin_right(self, screen[0]) - self._w / 2
+        y = g.y + CompanionBubble._margin_top(self, screen[1]) + self._w / 2
+        if near is not None:
+            g = (display.get_monitor_at_point(int(near[0]), int(near[1])) or monitor).get_geometry()
+        # stowed, the window's centre is off screen: the tab is what shows
+        return (max(g.x + 2, min(x, g.x + g.width - 3)), max(g.y + 2, min(y, g.y + g.height - 3)))
+
+    def look_toward(self, point: Optional[Tuple[float, float]]) -> None:
+        """Turn toward ``point`` (global), None: back to rest. A muted bubble sleeps."""
+        gaze = (0.0, 0.0)
+        if point is not None and self._state != "silent" and self.get_mapped():
+            gaze = gaze_toward(self.centre(), point, self._drop / 2)
+        sp = self._sp
+        if (sp["gx"].target, sp["gy"].target) != gaze:
+            sp["gx"].target, sp["gy"].target = gaze
+            if not self._timer or self._timer_ms > 16:
+                self._kick()
 
     # ----------------------------------------------------------------- state
     @run_on_main_thread
@@ -726,6 +790,8 @@ class CompanionBubble(Gtk.Window):
         sp["calm"].target = 0.0 if st == "silent" else 1.0
         sp["glow"].target = 1.0 if st == "speaking" else 0.0
         sp["think"].target = 1.0 if st == "thinking" else 0.0
+        if st == "silent":
+            sp["gx"].target = sp["gy"].target = 0.0
 
     def _anim(self) -> bool:
         s = Gtk.Settings.get_default()
@@ -1102,7 +1168,8 @@ class CompanionBubble(Gtk.Window):
             opacity=max(0.0, min(1.0, a)),
             stretch=sp["stretch"].value, angle=self._angle,
             speaking=max(0.0, min(1.0, sp["glow"].value)),
-            thinking=max(0.0, min(1.0, sp["think"].value)), state=self._state)
+            thinking=max(0.0, min(1.0, sp["think"].value)), state=self._state,
+            gaze=(sp["gx"].value, sp["gy"].value) if anim else (0.0, 0.0))
 
     def _on_draw(self, _w, cr: cairo.Context) -> bool:
         from loquivox.ui.companion_bubble_styles import current_tab, draw_current

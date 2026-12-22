@@ -1,6 +1,11 @@
 """
 The companion's own cursor: shows where it is about to act, and says when to act.
 
+With ``[companion] cursor_from_bubble`` (a trial, off) it comes out of the
+companion's bubble and flies back into it instead of fading where it is, drawn
+less and less as it gets over the bubble so the state there is never hidden, and
+tells the bubble where it is so that it can look that way.
+
 It does **not** click, read a window or look for anything: the caller (the desktop
 plugin) gives a position in the compositor's logical screen coordinates, a gesture
 and a short line of text.
@@ -181,6 +186,19 @@ def theme_colors() -> Tuple[tuple, tuple]:
     return cb.STATES["cloud"], cb.STATES["cloud"]
 
 
+HIDDEN_PAST, SHOWN_PAST = 6.0, 32.0      # px past the bubble's rim: not drawn / fully
+
+
+def clear_of(distance: float, radius: float) -> float:
+    """0..1: how much of the cursor shows, ``distance`` px from the bubble's centre."""
+    return _smooth((distance - radius - HIDDEN_PAST) / (SHOWN_PAST - HIDDEN_PAST))
+
+
+def from_bubble() -> bool:
+    from loquivox import config
+    return config.CFG.COMPANION_CURSOR_FROM_BUBBLE
+
+
 def press_depth(since: float, double: bool) -> float:
     """0..1: how far the cursor is pushed in, ``since`` seconds after arrival."""
     def one(s: float) -> float:
@@ -328,6 +346,9 @@ class CompanionCursor:
         self._last = 0.0
         self._tip = (PAD, PAD)
         self._pill = (0.0, 0.0, 0.0)             # x, y, width in the window
+        self._bubble = None                      # cb, when tied to the bubble for this gesture
+        self._home = None                        # (centre, radius) of the bubble
+        self._returning = False                  # flying back into it
         try:
             theme_colors()                       # the first import costs a gesture's time
         except Exception:
@@ -368,7 +389,14 @@ class CompanionCursor:
         """Everything off now. A pending gesture ends "stopped" before this returns."""
         with self._lock:
             serial = self._supersede(None)
-        self._on_main(lambda: serial == self._serial and self._remove())
+        def off() -> None:
+            if serial != self._serial:
+                return
+            tied = self._bubble is not None
+            self._remove()
+            if tied:
+                self._motion = None          # next time it comes out of the bubble again
+        self._on_main(off)
 
     def erase(self, timeout: float = 1.0) -> bool:
         """``stop``, and wait until the compositor has taken the cursor off the screen.
@@ -443,6 +471,15 @@ class CompanionCursor:
             self._motion, self._monitor = None, monitor
         g = monitor.get_geometry()
         motion = self._motion
+        self._bubble = self._home = None
+        self._returning = False
+        if from_bubble() and not self._still and gesture != "label":
+            from loquivox.ui import companion_bubble as cb
+            found = cb.home(near=goal)
+            if found:
+                self._bubble, self._home = cb, found
+                if motion is None:
+                    motion = Motion.at(found[0])
         if gesture == "label" or self._kind == "label":
             motion = Motion.at(goal)          # a line of text: no flight to or from it
         if motion is None:                    # comes in from the side that has room
@@ -500,6 +537,8 @@ class CompanionCursor:
         GtkLayerShell.set_margin(self._win, GtkLayerShell.Edge.TOP,
                                  math.floor(self._motion.y - g.y - self._tip[1]))
         self._win.queue_draw()
+        if self._bubble:
+            self._bubble.look_at((self._motion.x, self._motion.y))
 
     def _run(self, period: int = 16) -> None:
         if self._timer:
@@ -514,6 +553,11 @@ class CompanionCursor:
             self._motion = advance(m, dt)
             self._place()
             return True
+        if self._returning:                       # it is back in the bubble
+            self._timer = 0
+            self._remove()
+            self._motion = None
+            return False
         if self._arrived is None:
             self._arrived = now
         since = now - self._arrived
@@ -543,6 +587,12 @@ class CompanionCursor:
         if idle < LINGER:                     # at rest: no frames until it fades
             self._timer = GLib.timeout_add(int((LINGER - idle) * 1000) + 5, self._tick)
             return False
+        found = self._bubble and self._bubble.home(near=(self._motion.x, self._motion.y))
+        if found:                             # back into the bubble, where it is now
+            self._home, self._returning = found, True
+            self._motion = aim(self._motion, found[0])
+            self._run()
+            return False
         if idle < LINGER + (0 if self._still else FADE):
             self._run()
             return False
@@ -559,6 +609,18 @@ class CompanionCursor:
         if self._win:
             self._win.destroy()
             self._win = None
+        self._returning = False
+        if self._bubble:
+            self._bubble.look_at(None)
+
+    def _clear_of_bubble(self) -> bool:
+        """Whether to thin out over the bubble. Not for a target that touches it: where
+        it acts must be seen."""
+        if not self._bubble:
+            return False
+        (hx, hy), radius = self._home
+        goal = self._motion.goal
+        return self._returning or clear_of(math.hypot(goal[0] - hx, goal[1] - hy), radius) >= 1
 
     def _on_draw(self, _w, cr) -> bool:
         cr.set_operator(cairo.OPERATOR_SOURCE)
@@ -570,8 +632,15 @@ class CompanionCursor:
         lx, ly = m.x - g.x - self._tip[0], m.y - g.y - self._tip[1]
         tip = (self._tip[0] + lx - math.floor(lx), self._tip[1] + ly - math.floor(ly))
         alpha = 1.0
-        if self._ended is not None and not self._still:
+        clear = self._clear_of_bubble()
+        if clear:                         # over the bubble it is not drawn: the state shows
+            (hx, hy), radius = self._home
+            alpha = clear_of(math.hypot(m.x - hx, m.y - hy), radius)
+        elif self._ended is not None and not self._still:
             alpha = 1 - _smooth((now - self._ended - LINGER) / FADE)
+        if self._returning:
+            paint_arrow(cr, tip, m.heading, 0.0, self._colors[0], alpha)
+            return True
         fill, ring = self._colors
         since = -1.0 if self._arrived is None else now - self._arrived
         press = 0.0
@@ -585,6 +654,12 @@ class CompanionCursor:
         if self._kind != "label":
             paint_arrow(cr, tip, m.heading, press, fill, alpha)
         if self._text:
+            if clear:                     # the text too stays off the bubble
+                (hx, hy), radius = self._home
+                px, py, w = self._pill
+                left, top = m.x - tip[0] + px, m.y - tip[1] + py
+                alpha = clear_of(math.hypot(hx - max(left, min(hx, left + w)),
+                                            hy - max(top, min(hy, top + _PILL_H))), radius)
             self._draw_pill(cr, ring, alpha)
         return True
 

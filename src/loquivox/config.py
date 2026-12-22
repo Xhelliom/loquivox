@@ -525,6 +525,9 @@ class Config:
     COMPANION_INSTRUCTIONS: str = ""
     #: Look of the bubble: "goutte" (the drop), "plasma", "radar", "reacteur", "signal", "orbe" or "regard".
     COMPANION_BUBBLE_STYLE: str = "goutte"
+    #: Trial: the desktop plugin's cursor leaves from the bubble and returns to it,
+    #: and the bubble (which does not move) looks its way, each style in its own manner.
+    COMPANION_CURSOR_FROM_BUBBLE: bool = False
     #: Leave the keyboard to the user during a conversation: no exclusive grab,
     #: so typing and shortcuts keep working in other apps. Every key then also
     #: lands in whatever is being typed into, so the session answers to its own
@@ -1045,6 +1048,8 @@ def _build_config() -> Config:
         overrides["COMPANION_WAKE_WORD"] = str(companion["wake_word"]).strip()
     if companion.get("bubble_style") in ("goutte", "plasma", "radar", "reacteur", "signal", "orbe", "regard"):
         overrides["COMPANION_BUBBLE_STYLE"] = companion["bubble_style"]
+    if "cursor_from_bubble" in companion:
+        overrides["COMPANION_CURSOR_FROM_BUBBLE"] = bool(companion["cursor_from_bubble"])
     if str(companion.get("live_voice", "")).strip():
         overrides["COMPANION_LIVE_VOICE"] = str(companion["live_voice"]).strip().lower()
     if str(companion.get("live_provider", "")).strip().lower() in base.TALK_LIVE_PROVIDERS:
