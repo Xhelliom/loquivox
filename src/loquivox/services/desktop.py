@@ -1015,10 +1015,12 @@ def _plugin(name: str) -> Plugin:
     def run(args: Dict[str, Any]) -> str:
         if not acts:
             return perform(name, args)
+        # an argument the tool does not take changes nothing, and opens no other way
+        args = {k: v for k, v in args.items() if k in properties or k in ("spoken_action", "user_doubt")}
         row = args.get("row")
         if row is not None and row not in PILOT.rows_of(str(args.get("app", ""))):
-            # a stale row: refused as such, there is nothing to agree to
-            return perform(name, {k: v for k, v in args.items() if k in properties})
+            # a stale row: nothing to agree to, and nothing is sent from here
+            return f"{FAILED}read the window first: rows come from the last desktop_read"
         describe, key = _describe(name, args)
         policy = consent.policy_of(config_module.CFG.DESKTOP_CONFIRM)
         # only a call that may be held needs the window as it is now

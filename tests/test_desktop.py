@@ -13,6 +13,7 @@ import _hermetic  # noqa: F401
 import contextlib
 import hashlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -514,6 +515,28 @@ for engine in (LiveTalk, GeminiLive, RealtimeTalk):
         engine.push_result(fake)
     assert got == [{"voice": ["t"]}], (engine.__name__, got)
 print("✓ Live, Gemini and Realtime all take the outcome that way")
+
+# -- nothing reaches the pilot's hands without the consent gate --------------------------------
+quiet(desktop.shutdown)
+sent, real_perform = [], desktop.perform
+desktop.perform = lambda name, args: sent.append((name, args)) or "ok"
+STRAY = (("desktop_keys", {"keys": ["shift", "delete"]}), ("desktop_focus", {}),
+         ("desktop_type", {"text": "x"}), ("desktop_click", {}))
+for confirm in ("auto", "always"):
+    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM), DESKTOP_CONFIRM=confirm)
+    for spoke, doubt in ((False, ""), (False, "not_asked"), (True, "not_asked")):
+        for name, args in STRAY:
+            STATE.talk_session = session = quiet(TalkSession, write=False)
+            if spoke:
+                quiet(session.add_user, "regarde")
+            status, content, _q = quiet(session.desks.get(name).execute, json.dumps(
+                {"app": EDITOR, "row": 3, "user_doubt": doubt, **args}))
+            assert not sent and status != "done", (confirm, spoke, doubt, name, status, content, sent)
+            session.desks.close()
+STATE.talk_session = None
+desktop.perform = real_perform
+cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM))
+print("✓ a stray or stale row opens no way round the question: nothing sent")
 
 # -- the cascade's ear: a short utterance goes to the local whisper -----------------------------
 import numpy as np  # noqa: E402
