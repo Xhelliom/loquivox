@@ -348,6 +348,92 @@ session.desks.close()
 STATE.talk_session = None
 print("✓ nothing acts before the user has spoken; window text comes back framed as data")
 
+# -- a step the user did not ask for: one question, then the action as it was ----------------
+from loquivox.services.ai import AIService  # noqa: E402
+
+
+def pressed(n):
+    """The controls of one window, ``n`` « Supprimer » buttons."""
+    return [["button", "Supprimer", 90, 40 * i, 34, 34] for i in range(n)]
+
+
+class Deleter:
+    alive = True
+    clicked: list = []
+
+    def __init__(self, guard):
+        pass
+
+    def call(self, name, **kw):
+        if name == "click":
+            Deleter.clicked.append(kw["element_token"])
+        return True, 'snapshot_id=s2\n- [4] button "Supprimer" [actions=[click]]\n' \
+                     '- [9] button "Supprimer" [actions=[click]]'
+
+    def abort(self):
+        pass
+
+
+desktop.Driver, desktop.SETTLE = Deleter, 0
+nodes[:] = pressed(2)
+ASK = '{"app": "%s", "row": %d, "user_doubt": "not_asked", "spoken_action": "supprimer"}'
+
+
+def held_click():
+    quiet(desktop.shutdown)
+    Deleter.clicked.clear()
+    STATE.talk_session = session = quiet(TalkSession, write=False)
+    quiet(session.add_user, "enregistre le brouillon")
+    quiet(session.desks.get("desktop_read").execute, '{"app": "%s"}' % EDITOR)
+    status, _content, question = quiet(session.desks.get("desktop_click").execute, ASK % (EDITOR, 9))
+    assert status == "ask" and not Deleter.clicked, status
+    assert "supprimer : " in question and "Supprimer" in question, question   # the real control is named
+    status, _c, _q = quiet(session.desks.get("desktop_keys").execute,
+                           '{"app": "%s", "keys": ["enter"]}' % EDITOR)
+    assert status == "not_run", "another desktop action ran while the question was waiting"
+    session.desks.consent.saying()
+    return session
+
+
+def agree(session):
+    quiet(session.add_user, "Oui, vas-y.")
+    settled = quiet(session.desks.consent.settled)
+    session.desks.close()
+    STATE.talk_session = None
+    return settled
+
+
+status, content, _name = agree(held_click())
+assert status == "done" and Deleter.clicked == ["s2:9"], (status, content, Deleter.clicked)   # the second one
+print("✓ a step not asked for: one question, nothing before the yes, then the same control")
+
+session = held_click()
+nodes[:] = pressed(3)                       # the window is no longer what it was
+status, content, _name = agree(session)
+assert status == "failed" and "has changed" in content and not Deleter.clicked, content
+nodes[:] = pressed(2)
+print("✓ the window changed since the question: nothing done")
+
+# -- a claim the screen does not show is not spoken -------------------------------------------
+real_complete = AIService.complete
+for judged, expected in (("OK", None), ("NO: rien ne montre la suppression.", "rien ne montre"),
+                         (None, "could not verify")):
+    quiet(desktop.shutdown)
+    STATE.talk_session = session = quiet(TalkSession, write=False)
+    quiet(session.add_user, "supprime")
+    assert not session.desks.pending_check()
+    tool("desktop_read", app=EDITOR)
+    tool("desktop_click", app=EDITOR, row=9)
+    assert session.desks.pending_check()
+    AIService.complete = staticmethod(lambda *a, **k: judged)
+    got = quiet(session._checked, "C'est fait.")
+    AIService.complete = real_complete
+    assert (got == "C'est fait.") if expected is None else (expected in got and "C'est fait" not in got), got
+    assert not session.desks.pending_check()
+    session.desks.close()
+STATE.talk_session = None
+print("✓ « done » is spoken only when the plugin's own reading shows it")
+
 # -- the cascade's ear: a short utterance goes to the local whisper -----------------------------
 import numpy as np  # noqa: E402
 import sounddevice  # noqa: E402

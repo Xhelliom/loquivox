@@ -469,8 +469,15 @@ It never clicks from a picture and sends none anywhere.
 
 Any key, any mouse movement, "stop" or a click on the bubble halts it at once.
 At most 12 actions and 60 s per request. A pointer of its own shows where it is
-about to act. It does not yet ask a second "yes" before deleting or sending:
-only allow applications where a mistake can be undone.
+about to act.
+
+What you ask for runs at once, even a deletion. It asks **one** question when it
+meets a step that cannot be undone and that you did not ask for, or when the
+target is unclear (`[desktop] confirm` = `auto`, `always` or `never`). That
+judgement is the model's, so it can be wrong: allow applications accordingly.
+It says "done" only when it can see it on the screen, otherwise that it could not
+verify (not under the OpenAI Realtime, Live "responses" or Gemini "native" routes,
+where the voice model writes the reply).
 
 ## 🐛 Reporting a bug
 

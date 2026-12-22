@@ -67,7 +67,7 @@ SPOKEN_MAX = 160
 ACTS = ("This tool ACTS on the outside world. Call it directly when the user has clearly "
         "asked for it; fill user_doubt only when you truly hesitate.")
 
-DOUBTS = ("misheard", "several_targets", "vague")
+DOUBTS = ("misheard", "several_targets", "vague", "not_asked")
 
 _PARAMS: Dict[str, Dict[str, Any]] = {
     "spoken_action": {
@@ -84,7 +84,9 @@ _PARAMS: Dict[str, Dict[str, Any]] = {
             "truly hesitate, with one of: misheard (a word that decides the action or its "
             "target looks badly transcribed or cut off), several_targets (two targets fit "
             "equally well), vague (something hard to undo, asked for without saying exactly "
-            "what). The user is then asked ONE question.")},
+            "what), not_asked (this very step cannot be undone, such as deleting, sending, "
+            "paying, publishing or discarding unsaved work, and the user did not ask for it: "
+            "you met it on the way). The user is then asked ONE question.")},
 }
 
 
@@ -230,6 +232,9 @@ class _Action:
     question: str
     args: Dict[str, Any]
     phrase: str
+    #: what a later call is compared with, and the tools that wait with this one
+    key: str = ""
+    group: str = ""
     #: the question has started being said: a turn that ends before that is the
     #: end of the request, not an answer
     asked: bool = False
@@ -282,7 +287,7 @@ class Consent:
                 print(f"🔧 {action.name}: yes recognised, running it once")
                 threading.Thread(target=self._run, args=(action,), daemon=True).start()
             elif answer == "no":
-                self._refused, self._closed = True, action.name
+                self._refused, self._closed = True, action.key
                 print(f"🔧 {action.name}: refused by the user, dropped")
             else:
                 print(f"🔧 {action.name}: dropped, the answer was neither a clear yes nor a "
@@ -383,22 +388,31 @@ class Consent:
 
     def act(self, name: str, run: Callable[[], str], *, phrase: str, doubt: str = "",
             policy: str = "auto", frame: Callable[[str], str] = str,
-            args: Optional[Dict[str, Any]] = None) -> str:
-        """Run the action, hold it for a question, or say why neither. See the module."""
+            args: Optional[Dict[str, Any]] = None, key: str = "", group: str = "",
+            held_run: Optional[Callable[[], str]] = None) -> str:
+        """
+        Run the action, hold it for a question, or say why neither. See the module.
+
+        ``key`` says what "the same action" is when the tool's name does not (a
+        click is many actions); ``group``: the tools that all wait while one of them
+        is held; ``held_run``: what a yes runs when it is not ``run`` itself (the
+        world may have moved since the question).
+        """
+        key, group = key or name, group or name
         reason = ""
         if policy != "never":
             reason = "the server is set to always ask" if policy != "auto" else (
                 f"the model hesitates ({doubt if doubt in DOUBTS else 'other'})" if doubt else "")
         held = self._held
-        if held is not None and (held.name == name or reason):
+        if held is not None and (held.group == group or reason):
             if not self._until(lambda: self._held is not held):
                 print(f"🔧 {name}: not run, the question already asked has no answer yet")
                 return STILL_WAITING
-        if self._closed == name:
+        if self._closed == key:
             print(f"🔧 {name}: not run, the user has just refused it")
             return REFUSED
         ran = self._ran
-        if ran is not None and ran.fresh and ran.name == name:
+        if ran is not None and ran.fresh and ran.key == key:
             ran.over.wait(RUN_WAIT)
             with self._lock:
                 told, ran.told = ran.told, True
@@ -418,7 +432,8 @@ class Consent:
             return result
         question = _("I am about to {action}. Do you agree?").format(action=phrase)
         with self._lock:
-            self._held = _Action(name, run, frame, question, args or {}, phrase)
+            self._held = _Action(name, held_run or run, frame, question, args or {}, phrase,
+                                 key, group)
         print(f"🔧 {name}: question asked, {reason}")
         out = Held(ASK.format(question=question))
         out.question = question
@@ -441,12 +456,16 @@ def policy_of(value: Any) -> str:
 
 def guarded(name: str, args: Dict[str, Any], run: Callable[[Dict[str, Any]], str], *,
             policy: str = "auto", frame: Callable[[str], str] = str,
-            tool: str = "", where: str = "") -> str:
+            tool: str = "", where: str = "", describe: str = "", key: str = "",
+            group: str = "",
+            held_run: Optional[Callable[[Dict[str, Any]], str]] = None) -> str:
     """
     ``run(args)`` if the user's request allows it now, else a ``Notice`` for the
     model. ``args`` is the call as the model made it. ``name`` is the plugin's;
     ``frame`` wraps a raw result for the model; ``tool`` / ``where`` only help to
-    word the question when the model gave nothing sayable.
+    word the question when the model gave nothing sayable. ``describe``: what the
+    plugin itself knows the call does, said with the model's phrase so the user
+    agrees to the real action. ``key`` / ``group`` / ``held_run``: see ``act``.
     """
     from loquivox.state import STATE   # lazy: the rules CLI runs without GTK
 
@@ -458,9 +477,14 @@ def guarded(name: str, args: Dict[str, Any], run: Callable[[Dict[str, Any]], str
     if session is None:
         print(f"🔧 {name}: not run, no conversation is open")
         return NOT_ASKED
+    said = spoken(phrase, args, tool or name, where)
+    if describe:
+        own = spoken(phrase, {}, tool or name)
+        said = describe if own == spoken("", {}) else f"{own} : {describe}"
     return session.desks.consent.act(
-        name, lambda: run(args), phrase=spoken(phrase, args, tool or name, where), doubt=doubt,
-        policy=policy, frame=frame, args=args)
+        name, lambda: run(args), phrase=said, doubt=doubt, policy=policy, frame=frame,
+        args=args, key=key, group=group,
+        held_run=None if held_run is None else lambda: held_run(args))
 
 
 if __name__ == "__main__":

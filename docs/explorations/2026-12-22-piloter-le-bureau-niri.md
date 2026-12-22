@@ -270,8 +270,12 @@ Le glissement ajoute environ 0,5 s par action, et la recherche 0,25 à 0,75 s su
    **Fait** : `tests/bench_desktop_stop.py` (clavier et souris simulés, à essayer en vrai).
 3. **Confirmation par tâche et second oui.** *Fini quand :* aucun « supprimer » ni « envoyer » ne part sans son oui, même
    si le modèle prétend l'avoir.
+   **Remplacé** par la décision de l'opérateur (22/12) : ni liste de mots ni oui par tâche, le modèle juge
+   (`consent.py`) ; ce qui est demandé part sans question. Le critère « même si le modèle prétend l'avoir » ne
+   tient donc plus : une étape non demandée dépend du jugement du modèle, mesuré par `bench_desktop.py --judge`.
 4. **Vérification avant de dire « fait ».** Relire l'état ; sinon « je n'ai pas pu vérifier ». *Fini quand :* zéro
    fausse réussite annoncée sur le banc.
+   **Fait** dans la boucle d'agent (`Plugin.checker`) : `gpt-oss-120b` passe de 4 fausses réussites sur 22 à 0.
 5. **Banc de bureau de test.** La session niri isolée de cette exploration, dans `tests/`, avec une dizaine de consignes.
    À faire tôt : il sert aux cartes 1 à 4.
    **Fait** : `tests/bench_desktop.py`, 11 consignes (mode d'emploi dans `CLAUDE.md`).

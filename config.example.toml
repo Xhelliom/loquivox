@@ -657,6 +657,8 @@ chat_auto_hide = 3
 # [desktop]
 # enabled = true
 # apps = ["org.gnome.TextEditor", "org.gnome.Nautilus"]
+# confirm = "auto"      # auto: what you ask for runs at once, one question when
+#                       # in doubt · always: before every action · never
 
 # ---------------------------------------------------------------------------
 # What the companion no longer repeats — not in this file.

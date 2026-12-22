@@ -1104,8 +1104,22 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   (`find_ring`, after `cursor.erase()`); two candidates = none. Control rects
   come from our own AT-SPI probe (the driver omits them there); GTK4 is off by
   6-14 px, so a control under 20 px gets the text only.
-- Acting tools go through `consent.guarded`. The per-task yes and the second yes
-  for what cannot be undone (exploration § 4) are **not** done.
+- **Asking** (operator, 22/12/2026: no list of words or actions, the model
+  judges): acting tools go through `consent.guarded` under `[desktop] confirm`
+  (`auto`/`always`/`never`). What was asked for runs at once, even irreversible;
+  `user_doubt=not_asked` is an irreversible step met on the way. The question
+  names the real control (`_describe`); the held call is frozen (`freeze` /
+  `held`: same window content or nothing, the row found again by role + name),
+  and `group="desktop"` makes every acting tool wait with it.
+- **« Done » is what the plugin saw** (`Plugin.checker`): after an action the
+  reply of the agent loop is checked by a separate completion against the window
+  as *the plugin* read it (before / after, AT-SPI); no OK = « je n'ai pas pu
+  vérifier ». Nothing is streamed or said before. A save is often invisible: it
+  is then said unverified. Realtime, Live `responses` and Gemini `native` have no
+  such check (the voice model writes the reply), only the « nothing visible
+  changed » note on the result.
+- `desktop_read` adds the window's labels: the driver omits them, and a dialog's
+  question is one.
 
 `tests/test_desktop.py` (offline guard rails and halts),
 `tests/bench_desktop_stop.py` (real driver in a private niri: halt latency while
@@ -1392,7 +1406,9 @@ niri — without touching the user's. `python tests/bench_desktop.py` (`--runs 3
 each final state) gives 11 spoken orders to the real `TalkSession` loop and
 prints successes, **false successes**, time and cost per order. It costs tokens,
 so it is **not** a self-check; `tests/test_bench_desktop.py` is (offline, 2 s).
-`--oracle` plays the orders by hand, without a model: run it first when a result
+`--judge` plays `CASES` instead (act or ask: `tests/bench_desktop_courrier.py`
+is a fake mail client that logs what was really clicked) and counts irreversible
+wrongs and useless questions. `--oracle` plays the orders by hand, without a model: run it first when a result
 looks odd, or after adding an order. Exit: 0 all done, 1 some not, 3 something
 missing (named; `tests/fetch_desktop_tools.sh` downloads `cage` and a pinned Cua
 Driver into one folder, installing nothing), 4 the private session broke.
