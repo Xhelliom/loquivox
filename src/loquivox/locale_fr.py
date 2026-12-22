@@ -1271,4 +1271,74 @@ CATALOG = {
         'Moteur en cascade seulement : Realtime et Live parlent avec leur propre voix. Décochée, une conversation ne parle que si « Lire les réponses du chat à voix haute » (Son) est activé.',
     'Read replies aloud, even with chat read-aloud off':
         'Lire les réponses à voix haute, même si la lecture du chat est coupée',
+    'Chrome':
+        'Chrome',
+    'looking at the tabs':
+        'je regarde les onglets',
+    'reading the page':
+        'je lis la page',
+    'acting in Chrome':
+        "j'agis dans Chrome",
+    'open {url} in a new tab':
+        'ouvrir {url} dans un nouvel onglet',
+    'show the tab {site}':
+        "afficher l'onglet {site}",
+    'load {url} in the tab {site}':
+        "charger {url} dans l'onglet {site}",
+    'press {key} on {site}':
+        'appuyer sur {key} sur {site}',
+    'click “{name}” on {site}':
+        'cliquer sur « {name} » sur {site}',
+    'write “{text}” in “{name}” on {site}':
+        'écrire « {text} » dans « {name} » sur {site}',
+    '○ Off.':
+        '○ Éteint.',
+    '❌ The Chrome server did not start: {error}':
+        "❌ Le serveur Chrome n'a pas démarré : {error}",
+    '… The Chrome server is starting (the first time, it is downloaded).':
+        '… Le serveur Chrome démarre (la première fois, il est téléchargé).',
+    '⚠️ Chrome is closed, or remote debugging is not turned on.':
+        "⚠️ Chrome est fermé, ou le débogage à distance n'est pas activé.",
+    '⚠️ Chrome did not accept the last connection: accept its permission prompt.':
+        '⚠️ Chrome a refusé la dernière connexion : acceptez sa demande de permission.',
+    '✓ Connected to Chrome.':
+        '✓ Connecté à Chrome.',
+    '✓ Chrome is ready: it asks your permission at the first reading.':
+        '✓ Chrome est prêt : il demandera votre permission à la première lecture.',
+    'In chat mode, the companion reads the pages open in your Chrome and, if you let it, acts in them. It can reach every window of your Chrome profile, private ones included, but only the sites allowed below. Needs Node.js.':
+        'En conversation, le compagnon lit les pages ouvertes dans votre Chrome et, si vous le permettez, y agit. Il atteint toutes les fenêtres de votre profil Chrome, les privées comprises, mais seulement les sites permis ci-dessous. Nécessite Node.js.',
+    'Let the conversation use my Chrome':
+        'Laisser la conversation utiliser mon Chrome',
+    'Chrome access':
+        'Accès à Chrome',
+    'Connection':
+        'Connexion',
+    'To allow it: in Chrome (144 or later), open <tt>chrome://inspect/#remote-debugging</tt>, turn on remote debugging, then accept the prompt Chrome shows at the first reading.':
+        "Pour l'autoriser : dans Chrome (144 ou plus récent), ouvrez <tt>chrome://inspect/#remote-debugging</tt>, activez le débogage à distance, puis acceptez la demande que Chrome affiche à la première lecture.",
+    'Read only':
+        'Lecture seule',
+    'Read and act (click, type, open pages)':
+        'Lire et agir (cliquer, saisir, ouvrir des pages)',
+    'It may':
+        'Il peut',
+    'Ask before acting in Chrome':
+        'Confirmation dans Chrome',
+    'Sites':
+        'Sites',
+    "One site per line, such as <tt>example.com</tt>: its subdomains go with it. An excluded page is neither read nor listed. Local files and Chrome's own pages are always excluded.":
+        "Un site par ligne, par exemple <tt>example.com</tt> : ses sous-domaines suivent. Une page exclue n'est ni lue ni listée. Les fichiers locaux et les pages internes de Chrome sont toujours exclus.",
+    'All sites except the blocked ones':
+        'Tous les sites sauf les bloqués',
+    'Only the allowed sites':
+        'Seulement les sites autorisés',
+    'Visible sites':
+        'Sites visibles',
+    'Blocked sites':
+        'Sites bloqués',
+    'Allowed sites':
+        'Sites autorisés',
+    '❌ Not a site: {entry}':
+        '❌ Pas un site : {entry}',
+    '⚠️ A blocked entry is not a site ({entry}): every page is hidden until it is fixed.':
+        "⚠️ Une entrée bloquée n'est pas un site ({entry}) : toutes les pages sont cachées tant qu'elle n'est pas corrigée.",
 }

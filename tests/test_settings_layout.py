@@ -37,7 +37,7 @@ SUBTABS = {
     "Companion": ["General", "Voice & thinking", "Voice defaults", "Presence",
                   "Notifications", "Memory"],
     "Sound": ["Microphone & music", "Echo guard", "Spoken voice"],
-    "Tools": ["Search", "Writing & screen", "Desktop", "MCP servers", "Rules"],
+    "Tools": ["Search", "Writing & screen", "Desktop", "Chrome", "MCP servers", "Rules"],
     "Models & keys": ["Models by role", "Keys", "Presets"],
     "Appearance": None, "Hotkeys": None, "Support": None,
     "Legacy": ["Engine", "Flow"],
@@ -1603,6 +1603,53 @@ def test_the_desktop_card_allows_by_ticking_and_never_the_refused():
     print("✓ applications are ticked in the card; the refused ones cannot be")
 
 
+def test_the_chrome_card_sets_access_sites_and_confirmation():
+    """Tools › Chrome: everything is set in the app; an unreadable site blocks the save."""
+    import tempfile
+    from loquivox import config as config_module, config_io
+    from loquivox.services import chrome, mcp_tools
+
+    real = (config_module.CONFIG_FILE, mcp_tools.sync)
+    mcp_tools.sync = lambda *a: None                # no server from a settings test
+    with tempfile.TemporaryDirectory() as d:
+        config_module.CONFIG_FILE = config_io.CONFIG_FILE = Path(d) / "config.toml"
+        try:
+            config_module.reload_config()
+            SettingsDialog._instance.destroy()
+            SettingsDialog.show()
+            page = _sub("Tools", "Chrome")
+            access = _control("Tools", "It may")
+            mode = _control("Tools", "Visible sites")
+            blocked = _control("Tools", "Blocked sites")
+            allowed = _control("Tools", "Allowed sites")
+            assert access.get_active_id() == "read" and mode.get_active_id() == "blocked"
+            assert not _control("Tools", "Ask before acting in Chrome").get_sensitive()
+            assert blocked.get_sensitive() and not allowed.get_sensitive()
+            texts = " ".join(w.get_label() or "" for w in _widgets(page) if isinstance(w, Gtk.Label))
+            assert "chrome://inspect/#remote-debugging" in texts
+            _control("Tools", "Chrome access").set_active(True)
+            access.set_active_id("act")
+            _control("Tools", "Ask before acting in Chrome").set_active_id("always")
+            blocked.get_child().get_buffer().set_text("Bank.example.com\nmail.example.org, x.fr")
+            mode.set_active_id("allowed")
+            allowed.get_child().get_buffer().set_text("*")
+            SettingsDialog._apply_all(None)
+            assert not config_module.CFG.CHROME, "saved with an entry that is not a site"
+            allowed.get_child().get_buffer().set_text("docs.example.com")
+            SettingsDialog._apply_all(None)
+            cfg = config_module.CFG
+            assert (cfg.CHROME, cfg.CHROME_ACCESS, cfg.CHROME_CONFIRM, cfg.CHROME_SITES) == (
+                True, "act", "always", "allowed"), cfg
+            assert cfg.CHROME_BLOCKED == ("Bank.example.com", "mail.example.org", "x.fr")
+            assert cfg.CHROME_ALLOWED == ("docs.example.com",)
+            assert not chrome.site_allowed("https://bank.example.com/")
+            assert chrome.site_allowed("https://docs.example.com/a")
+        finally:
+            config_module.CONFIG_FILE, mcp_tools.sync = real
+            config_io.CONFIG_FILE = real[0]
+            config_module.reload_config()
+
+
 if __name__ == "__main__":
     test_every_tab_builds()
     test_window_fits_its_default_width()
@@ -1656,5 +1703,6 @@ if __name__ == "__main__":
     test_rules_can_open_config_toml()
     test_facts_dated_alike_keep_distinct_labels()
     test_the_desktop_card_allows_by_ticking_and_never_the_refused()
+    test_the_chrome_card_sets_access_sites_and_confirmation()
     SettingsDialog._instance.destroy()
     print("\nAll settings-layout checks passed.")

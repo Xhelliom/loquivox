@@ -666,6 +666,24 @@ chat_auto_hide = 3
 # cursor = true         # show a pointer of its own where it is about to act
 
 # ---------------------------------------------------------------------------
+# Chrome (off by default) — set in Settings → Tools → Chrome. A chat (F4,
+# companion) reads the pages open in your Chrome and, with access = "act", opens,
+# clicks and types in them. Through Google's chrome-devtools-mcp 1.17.0 (run by
+# npx, needs Node.js), usage statistics off.
+# To allow it: Chrome 144+, chrome://inspect/#remote-debugging, turn remote
+# debugging on, accept the prompt Chrome shows at the first reading. It reaches
+# every window of the profile; the site lists below are what it can see.
+# ---------------------------------------------------------------------------
+# [chrome]
+# enabled = true
+# access = "read"           # read: tabs and page text · act: also click, type, open
+# sites = "blocked"         # blocked: all sites but `blocked` · allowed: `allowed` only
+# blocked = ["mybank.com"]  # a host and its subdomains, optionally host:port
+# allowed = []
+# confirm = "auto"          # auto: one question when in doubt · always · never
+# user_data_dir = ""        # another profile than your everyday one (to try it out)
+
+# ---------------------------------------------------------------------------
 # What the companion no longer repeats — not in this file.
 # Said out loud ("ne me redis plus ça") or added in Settings → Companion, the
 # rules live in ~/.config/loquivox/memory.toml (one [[rules]] table each:
