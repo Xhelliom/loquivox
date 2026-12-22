@@ -126,10 +126,10 @@ def test_unknown_and_stop() -> None:
     assert first.outcome == "stopped"
 
 
-def test_nothing_calls_it() -> None:
+def test_only_the_desktop_plugin_calls_it() -> None:
     users = [p.name for p in SRC.rglob("*.py")
              if p.name != "companion_cursor.py" and "companion_cursor" in p.read_text()]
-    assert not users, users
+    assert users == ["desktop.py"], users
 
 
 if __name__ == "__main__":

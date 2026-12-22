@@ -15,7 +15,9 @@ and a short line of text.
 ``act``, ``finish``, ``stop`` and ``erase`` can be called from any thread;
 ``wait`` from any thread but the GTK one (use ``on_posed`` there). An unknown
 position (None, not finite, on no screen) or a compositor without layer-shell
-means no cursor at all, never an approximate one: the gesture ends "absent".
+means no cursor at all, never an approximate one: the gesture ends "absent". A
+caller that does not know where it acts says so in words instead: gesture
+"label" draws the line of text alone, centred on the point it is given.
 
 The motion is a critically damped spring chasing a point that eases along a
 slightly curved path, so it starts, flows and brakes without bouncing, and a new
@@ -56,7 +58,7 @@ except (ValueError, ImportError):
 
 Point = Tuple[float, float]
 
-GESTURES = ("click", "double_click", "type", "wait")
+GESTURES = ("click", "double_click", "type", "wait", "label")
 
 # --------------------------------------------------------------------- physics
 REST = -3 * math.pi / 4     # heading of an upright cursor: the tip points up and left
@@ -441,6 +443,8 @@ class CompanionCursor:
             self._motion, self._monitor = None, monitor
         g = monitor.get_geometry()
         motion = self._motion
+        if gesture == "label" or self._kind == "label":
+            motion = Motion.at(goal)          # a line of text: no flight to or from it
         if motion is None:                    # comes in from the side that has room
             sx = -1 if goal[0] - g.x > g.width / 2 else 1
             sy = -1 if goal[1] - g.y > g.height / 2 else 1
@@ -466,6 +470,12 @@ class CompanionCursor:
             width = self._text_layout(self._win.create_pango_context()).get_pixel_size()[0] + 20
         left = bool(width) and goal[0] + _PILL_GAP + width > g.x + g.width
         up = goal[1] + PAD + _PILL_H > g.y + g.height
+        if self._kind == "label":             # no arrow: the text, centred on the point
+            w, h = max(width, 1.0), float(_PILL_H + 2)
+            self._tip, self._pill = (w / 2, h / 2), (0.0, 1.0, width)
+            self._win.set_size_request(math.ceil(w) + 1, math.ceil(h))
+            self._win.resize(math.ceil(w) + 1, math.ceil(h))
+            return
         w = 2 * PAD + max(0.0, _PILL_GAP + width - PAD)
         h = 2 * PAD + _PILL_H
         tip = (w - PAD if left else PAD, h - PAD if up else PAD)
@@ -570,9 +580,10 @@ class CompanionCursor:
             paint_ripple(cr, tip, since - PRESS, ring, alpha)
             if self._kind == "double_click":
                 paint_ripple(cr, tip, since - PRESS - DOUBLE_GAP, ring, alpha)
-        elif since >= 0 and self._ended is None:
+        elif self._kind != "label" and since >= 0 and self._ended is None:
             paint_busy(cr, tip, self._kind, since, ring, alpha, self._still)
-        paint_arrow(cr, tip, m.heading, press, fill, alpha)
+        if self._kind != "label":
+            paint_arrow(cr, tip, m.heading, press, fill, alpha)
         if self._text:
             self._draw_pill(cr, ring, alpha)
         return True

@@ -24,7 +24,7 @@ from loquivox.locale_fr import CATALOG  # noqa: E402
 UI_FILES = (sorted((SRC / "ui").glob("*.py"))
             + [SRC / "services" / f"{n}.py" for n in (
                 "board", "look", "mcp_tools", "memory", "research", "rules", "tts", "vad",
-                "write", "postprocess", "live_talk")]
+                "write", "postprocess", "live_talk", "desktop")]
             + [SRC / "handlers" / "mode.py", SRC / "handlers" / "keyboard.py",
                SRC / "handlers" / "companion.py", SRC / "config.py"])
 # Developer tooling with its own demo windows, not the product's interface.

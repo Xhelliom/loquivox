@@ -455,6 +455,23 @@ blue while the companion speaks, and goes back afterwards) are in `config.exampl
 `loquivox --rules-catalog` lists the events and each server's tools; `loquivox --rules-check`
 validates your rules (exit code 1 if one is wrong). Settings → Tools → Rules shows each rule's last result.
 
+### Desktop control (act in your applications, niri only)
+
+Off by default. In chat mode (F4, companion), "open a new tab and write…": the
+companion reads a window's controls, clicks them, types and presses shortcuts.
+It never clicks from a picture and sends none anywhere.
+
+1. Settings → Tools → Writing & screen → **Install the driver** (a pinned,
+   checksum-verified [Cua Driver](https://github.com/trycua/cua), telemetry off).
+2. Turn it on and list the applications it may use (the "App ID" of
+   `niri msg windows`). The list starts empty; terminals, browsers, password
+   managers and authentication prompts are refused even if listed.
+
+Any key, any mouse movement, "stop" or a click on the bubble halts it at once.
+At most 12 actions and 60 s per request. A pointer of its own shows where it is
+about to act. It does not yet ask a second "yes" before deleting or sending:
+only allow applications where a mistake can be undone.
+
 ## 🐛 Reporting a bug
 
 Loquivox keeps a log at `~/.local/state/loquivox/loquivox.log` (everything it would

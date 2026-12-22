@@ -32,7 +32,7 @@ import numpy as np
 import loquivox.config as config_module
 from loquivox.services.talk import resume_history
 from loquivox.i18n import N_, _
-from loquivox.services import addressee, events, media, memory, plugins, turn_detector
+from loquivox.services import addressee, events, interrupt, media, memory, plugins, turn_detector
 from loquivox.state import STATE, SettingsManager
 
 #: the two states the bubble menu (and, as silence on/off, F7 and the tray) offers
@@ -474,6 +474,7 @@ class Companion:
         """One click. In a conversation it ends it; else, as configured: open one
         (``talk``, silence included), or to that mode and back if already there."""
         target = config_module.CFG.COMPANION_CLICK_MODE
+        interrupt.stop("click")     # a click halts whatever is being done, then does its own job
         if STATE.companion_session or target == "talk":
             self.wake_key()
         else:

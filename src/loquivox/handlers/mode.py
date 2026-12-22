@@ -21,7 +21,7 @@ from loquivox.managers.overlay import OverlayManager
 from loquivox.platform import get_clipboard
 from loquivox.services.ai import AIService
 from loquivox.services.audio import AudioService
-from loquivox.services import events, memory
+from loquivox.services import events, interrupt, memory
 from loquivox.services.clipboard import ClipboardService
 from loquivox.services.image import ImageService
 from loquivox.services.tts import TTSService
@@ -342,6 +342,7 @@ class ModeHandler:
         """
         from loquivox.handlers.keyboard import KeyboardHandler  # lazy: avoid cycle
 
+        interrupt.stop("click")     # a click on the bubble halts, and keeps its own job
         if action == "free":
             ModeHandler._remember_free_keyboard(not KeyboardHandler.free_keyboard())
         elif any(action == verdict for verdict, *_rest in KeyboardHandler.talk_actions()):

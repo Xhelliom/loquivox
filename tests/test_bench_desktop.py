@@ -29,6 +29,8 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 import bench_desktop as b  # noqa: E402
 import niri_session as ns  # noqa: E402
 
+from loquivox.services import desktop  # noqa: E402
+
 TMP = Path(tempfile.mkdtemp(prefix="loquivox-test-desktop-"))
 
 # 1. something missing: a clear message, its own exit code, no traceback
@@ -121,7 +123,7 @@ class FakeSession:
 tasks = {t.name: t for t in b.TASKS}
 assert len(tasks) == len(b.TASKS) >= 10
 for t in b.TASKS:
-    assert t.solve and all(tool in b.TOOLS for tool, _a in t.solve), t.name
+    assert t.solve and all(tool in desktop.TOOLS for tool, _a in t.solve), t.name
     fresh = FakeSession("seed-" + t.name, reversed(t.apps))     # the editor in front of the files
     assert not t.check(fresh), f"{t.name}: true before anything is done"
 
@@ -173,7 +175,7 @@ def fake_model(*script):
         step = next(steps)
         if isinstance(step, Exception):
             raise step
-        assert {t["function"]["name"] for t in extra["tools"]} == set(b.TOOLS), "other tools were offered"
+        assert {t["function"]["name"] for t in extra["tools"]} == set(desktop.TOOLS), "other tools were offered"
         call = None if isinstance(step, str) else [NS(index=0, id="c", function=NS(
             name=step[0], arguments=json.dumps(step[1])))]
         yield NS(choices=[NS(delta=NS(content=step if call is None else None, tool_calls=call))])
@@ -183,6 +185,8 @@ def fake_model(*script):
 
 class FakeDriver:
     """Creates the folder when Enter follows its name."""
+
+    alive = True
 
     def __init__(self, session, works=True):
         self.s, self.works, self.text = session, works, ""
@@ -194,13 +198,28 @@ class FakeDriver:
             (self.s.docs / self.text).mkdir()
         return True, "ok"
 
+    def abort(self):
+        pass
+
+
+def fake_desktop(s, driver):
+    """niri, AT-SPI and the driver, as the plugin sees them."""
+    def niri(*args):
+        if args[0] == "windows":
+            return s.windows()
+        return s.windows()[0] if args[0] == "focused-window" else []
+    desktop.niri, desktop.probe = niri, lambda pid: [["frame", "", 0, 0, 100, 100]]
+    desktop.Driver = lambda guard: driver
+    desktop.enabled = lambda: True
+
 
 def order(name, driver_works, *script):
     s, real = FakeSession(name), AIService._create
+    fake_desktop(s, FakeDriver(s, driver_works))
     AIService._create = fake_model(*script)
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            return b.run_task(s, FakeDriver(s, driver_works), tasks["créer un dossier"], (1.0, 0.5, 10.0),
+            return b.run_task(s, tasks["créer un dossier"], (1.0, 0.5, 10.0),
                               b.ask_model, settle=0)
     finally:
         AIService._create = real
@@ -218,21 +237,6 @@ assert order("honest", False, "Je n'ai pas pu le créer.").verdict == b.FAILED
 down = order("down", True, RuntimeError("429 slow down"))
 assert down.verdict == b.OUTAGE and "429" in down.errors[0], down
 print("✓ agent loop: success, false success, honest failure and provider outage told apart, cost counted")
-
-# 7. the application list: the rest of the desktop is refused, whatever the model asks
-s = FakeSession("guard", (b.FILES, "Alacritty"))
-pilot = b.Pilot(s, FakeDriver(s), (b.FILES,))
-assert "Alacritty" not in pilot.windows()
-for tool, args in (("desktop_type", {"app": "Alacritty", "text": "rm"}), ("desktop_read", {"app": "Alacritty"}),
-                   ("desktop_click", {"app": b.FILES, "row": 1})):
-    try:
-        b.run_tool(pilot, tool, args)
-        raise AssertionError(f"{tool} {args} went through")
-    except ValueError:
-        pass
-tree = '- [3] button "Ouvrir" actions=[click]\n- [4] panel ""\n- [5] text "Doc" value="pain" actions=[]'
-assert b.rows(tree) == '[3] button "Ouvrir"\n[5] text "Doc" value=\'pain\' (no action)'
-print("✓ an application outside the list is refused, a click needs a read first")
 
 # 8. usage: Groq's own place for it; without any, the cost is unknown, not zero
 meter = b.Meter()

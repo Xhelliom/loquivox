@@ -16,8 +16,9 @@ import tempfile
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-#: not self-checks: the app itself, and a visual demo that wants the user's style
-NOT_CHECKS = {"loquivox.app", "loquivox.ui.companion_bubble", "loquivox.ui.companion_cursor"}
+#: not self-checks: the app itself, a visual demo that wants the user's style, an installer
+NOT_CHECKS = {"loquivox.app", "loquivox.ui.companion_bubble", "loquivox.ui.companion_cursor",
+              "loquivox.services.desktop_driver"}
 #: settings an operator may well have, each of which a self-check once tripped on
 HOSTILE = {
     "config.toml": '[talk]\necho_guard = "off"\nlive_provider = "google"\n',

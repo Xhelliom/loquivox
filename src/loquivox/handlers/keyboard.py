@@ -27,6 +27,7 @@ from loquivox.managers.chat import ChatManager
 from loquivox.managers.overlay import OverlayManager
 from loquivox.services.audio import AudioService
 from loquivox.services.clipboard import ClipboardService
+from loquivox.services import interrupt
 from loquivox.services.tts import TTSService
 from loquivox.state import STATE
 
@@ -220,6 +221,8 @@ class GrabbedKeys:
                 for event in events:
                     if event.type != ecodes.EV_KEY or event.value != 1:
                         continue
+                    # grabbed, a key reaches us alone: whoever acts must hear of it from here
+                    interrupt.stop("key")
                     action = mapping.get(event.code)
                     if action is not None:
                         return action

@@ -1099,6 +1099,36 @@ CATALOG = {
         'Rédiger sur demande',
     'Listening judge model':
         'Modèle juge de l’écoute',
+    'Switch to {app}':
+        'Passer sur {app}',
+    'Click “{what}” in {app}':
+        'Cliquer « {what} » dans {app}',
+    'Type “{what}” in {app}':
+        'Écrire « {what} » dans {app}',
+    'Press {what} in {app}':
+        'Appuyer sur {what} dans {app}',
+    'Desktop control':
+        'Pilotage du bureau',
+    'In chat mode, the companion reads, clicks and types in the applications listed here, and nowhere else. Terminals, browsers, password managers and authentication prompts are always refused. Any key, any mouse movement or « stop » halts it. Needs niri.':
+        "En mode discussion, le compagnon lit, clique et tape dans les applications listées ici, et nulle part ailleurs. Les terminaux, les navigateurs, les gestionnaires de mots de passe et les demandes d'authentification sont toujours refusés. Toute touche, tout mouvement de souris ou « stop » l'arrête. Demande niri.",
+    'Let the conversation act in my applications':
+        'Laisser la conversation agir dans mes applications',
+    'Act on the desktop':
+        'Agir sur le bureau',
+    'Allowed applications':
+        'Applications autorisées',
+    'Install the driver':
+        'Installer le pilote',
+    'Cua Driver {version} is installed.':
+        'Cua Driver {version} est installé.',
+    'Cua Driver {version} is not installed: the button downloads it from GitHub and checks it. Nothing is installed system-wide.':
+        "Cua Driver {version} n'est pas installé : le bouton le télécharge depuis GitHub et le vérifie. Rien n'est installé pour tout le système.",
+    'Downloading…':
+        'Téléchargement…',
+    'Driver':
+        'Pilote',
+    'Always refused: {apps}':
+        'Toujours refusées : {apps}',
     'my voice':
         'ma voix',
     'Cannot open the conversation: {why}.':
