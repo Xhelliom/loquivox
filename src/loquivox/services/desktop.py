@@ -927,7 +927,7 @@ def _settings(dialog, vbox, labels) -> None:
         if refused:
             status.set_text("⚠️ " + _("Always refused: {apps}").format(apps=", ".join(refused)))
         else:
-            status.set_markup(_("<small>✓ Saved — takes effect on the next talk session.</small>"))
+            status.set_markup(_("<small>✓ Saved — used from the next session.</small>"))
 
     dialog._actions(body, _apply, status)
 
