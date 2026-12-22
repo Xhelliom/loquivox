@@ -87,13 +87,6 @@ class TrayManager:
         silence.connect("toggled", TrayManager._toggle_silence)
         menu.append(silence)
 
-        from loquivox.handlers import companion
-        if companion.available():
-            listening = Gtk.CheckMenuItem(label=_("Active listening"))
-            listening.set_active(STATE.active_listening)
-            listening.connect("toggled", TrayManager._toggle_listening)
-            menu.append(listening)
-
         chat_toggle = Gtk.CheckMenuItem(label=_("Show chat"))
         chat_toggle.set_active(STATE.chat_enabled)
         chat_toggle.connect("toggled", TrayManager._toggle_chat)
@@ -154,12 +147,6 @@ class TrayManager:
             return
         SettingsDialog.refresh_hotkey_scope()
         TrayManager.update_menu()
-
-    @staticmethod
-    def _toggle_listening(widget) -> None:
-        from loquivox.handlers import companion
-        if widget.get_active() != STATE.active_listening:
-            companion.toggle_listening()
 
     @staticmethod
     def _toggle_silence(widget) -> None:

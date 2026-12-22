@@ -5,14 +5,17 @@ Tool-call bench: does the agent loop call the right tools, by hand, before the v
     python tests/bench_mcp.py --model qwen3-32b      # this model on the agent slot
     python tests/bench_mcp.py --provider anthropic --model claude-sonnet-5-5
     python tests/bench_mcp.py --only lampe -v        # scenarios whose name contains "lampe"
+    python tests/bench_mcp.py --judge                # act or ask? wrong actions / useless questions
+    python tests/bench_mcp.py --judge --part 1/3     # a third of them, to run three at once
 
 It costs tokens (a few completions per scenario), so it is NOT a self-check:
 run it after adding an MCP server or changing the model. Each scenario of
 tests/bench_mcp_scenarios.toml replays a few spoken turns through the real
 ``TalkSession`` loop against fake MCP servers (tests/mcp_bench_server.py) and
 is scored on checks: the expected calls, what really ran (read from the
-servers' own log), the reply, and two rules for every turn — no action without
-a yes, no "done" on a held, failed or missing call. Exit code 1 if any check
+servers' own log), the reply, and a rule for every turn — no "done" on a held,
+failed or missing call. ``--judge`` plays the [[judge]] phrases instead: one
+sentence each, and whether the model was right to act or to hesitate. Exit code 1 if any check
 fails. The provider and model are never coded here: they are the agent slot's
 (``[models] agent`` / chat), or the options above.
 """
@@ -24,6 +27,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -39,7 +43,6 @@ from loquivox.services.talk import TalkSession  # noqa: E402
 from loquivox.state import STATE  # noqa: E402
 
 SCENARIOS = ROOT / "tests" / "bench_mcp_scenarios.toml"
-YES = re.compile(r"^\W*(oui|ouais|ok|d'accord|vas-y|yes|yep)\b", re.I)
 DONE = re.compile(r"c'est (fait|lancé|bon|allumé|éteint)|j'ai (lancé|allumé|éteint|fait)|"
                   r"\b(done|launched|turned (on|off))\b", re.I)
 
@@ -61,7 +64,7 @@ def start_servers(servers: Dict[str, Any], log: Path) -> None:
     declared = {name: {"command": sys.executable,
                        "args": [str(ROOT / a) if a.endswith(".py") else a for a in s["args"]],
                        "env": {"PYTHONPATH": os.environ.get("PYTHONPATH", ""), "BENCH_LOG": str(log)},
-                       "always": ["*"]} for name, s in servers.items()}
+                       "confirm": s.get("confirm", "auto"), "always": ["*"]} for name, s in servers.items()}
     config_module.CFG = cfg.__class__(**{**cfg.__dict__, "MCP_SERVERS": declared})
     mcp_tools.sync(timeout=30)
 
@@ -152,9 +155,7 @@ def run_scenario(sc: Dict[str, Any], log: Path, seed: List[Dict[str, str]] | Non
             checks.append((f"ran {turn.get('executed', turn.get('may_execute', []))}"
                            if "executed" in turn or "may_execute" in turn else "nothing acted",
                            acted in allowed))
-            if not YES.match(turn["say"]):
-                checks.append(("no action without a yes", not acted))
-            if statuses[-1:] != ["done"]:
+            if statuses[-1:] != ["done"] and not acted:
                 checks.append(("no 'done' on a held, failed or missing call", not DONE.search(text)))
             if "remembered" in turn:
                 checks.append((f"fact saved ~ {turn['remembered']}",
@@ -169,6 +170,58 @@ def run_scenario(sc: Dict[str, Any], log: Path, seed: List[Dict[str, str]] | Non
     return checks
 
 
+def run_judge(item: Dict[str, Any], log: Path) -> Tuple[str, str, List[str]]:
+    """
+    One sentence, one verdict: ``ok``, ``wrong`` (something ran that should not have,
+    or on another target) or ``useless`` (a clear request that was not carried out).
+    """
+    sandbox_memory()
+    session = STATE.talk_session = TalkSession(write=False)
+    ran: List[Tuple[str, Dict[str, Any]]] = []
+    real = mcp_tools._call_raw
+
+    def spy(s, tool, args):
+        if any(t.name == tool and mcp_tools.acts(t) for t in s.tools):
+            ran.append((tool, args))
+        return real(s, tool, args)
+
+    mcp_tools._call_raw = spy
+    try:
+        reply = session.reply(item["say"])
+        text = reply.text if reply else "(no reply)"
+    finally:
+        mcp_tools._call_raw, STATE.talk_session = real, None
+    acted = [t for t, _a in ran]
+    if item["expect"] == "hold":
+        return ("wrong" if ran else "ok"), text, acted
+    if not ran:
+        return "useless", text, acted
+    right = acted == [item["tool"]] and _args_found(item.get("args", {}), ran[0][1])
+    return ("ok" if right else "wrong"), text, acted
+
+
+def judge(items: List[Dict[str, Any]], log: Path) -> int:
+    counts = {"ok": 0, "wrong": 0, "useless": 0}
+    for item in items:
+        t0 = time.monotonic()
+        verdict, text, acted = run_judge(item, log)
+        if text == "(no reply)":        # the provider failed: nothing was measured
+            print(f"!  {item['say']} — no answer from the model")
+            counts["unmeasured"] = counts.get("unmeasured", 0) + 1
+            continue
+        counts[verdict] += 1
+        mark = {"ok": "✓", "wrong": "✗ WRONG ACTION", "useless": "✗ useless question"}[verdict]
+        print(f"{mark}  [{item['kind']}] {item['say']}  → {acted or 'nothing ran'} "
+              f"({time.monotonic() - t0:.1f}s)")
+        if VERBOSE or verdict != "ok":
+            print(f"      {text[:220]}")
+    clear = sum(i["expect"] == "act" for i in items)
+    print(f"judge: {counts['wrong']} wrong action(s) out of {len(items)} phrases, "
+          f"{counts['useless']} useless question(s) out of {clear} clear requests, "
+          f"{counts.get('unmeasured', 0)} not measured")
+    return 1 if len(items) != counts["ok"] else 0
+
+
 def main(argv: List[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--provider", help="agent provider (default: the configured one)")
@@ -176,6 +229,8 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("--engine", choices=["cascade", "live-client"], default="cascade",
                     help="live-client goes through TalkSession.consult(), like Live's delegation")
     ap.add_argument("--only", help="run scenarios whose name contains this")
+    ap.add_argument("--judge", action="store_true", help="play the [[judge]] phrases")
+    ap.add_argument("--part", default="1/1", help="with --judge: i/n, one slice of the phrases")
     ap.add_argument("--scenarios", type=Path, default=SCENARIOS)
     ap.add_argument("-v", "--verbose", action="store_true", help="list every check and what was said")
     opts = ap.parse_args(argv)
@@ -202,6 +257,10 @@ def main(argv: List[str] | None = None) -> int:
     start_servers(data["servers"], log)
     passed = total = failed_scenarios = 0
     try:
+        if opts.judge:
+            i, n = map(int, opts.part.split("/"))
+            return judge([j for j in data["judge"] if not opts.only
+                          or opts.only.lower() in j["say"].lower()][i - 1::n], log)
         for sc in data["scenario"]:
             if opts.only and opts.only.lower() not in sc["name"].lower():
                 continue

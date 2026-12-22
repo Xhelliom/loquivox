@@ -68,8 +68,9 @@ SIZE_KEY = "companion_size"      # the drop's diameter, px
 DOCK_KEY = "companion_dock"      # the edge (``EDGES``) when stowed, else absent
 EDGES = ("right", "left", "top", "bottom")     # in a corner, the first of these wins a tie
 DROP_MIN, DROP_MAX, DROP_STEP = 32, 96, 4
-TAB_HIT = 10                     # px of the window left on screen when stowed (the click target)
-TAB_THICK = 5                    # px the visible tab is thick
+TAB_HIT = 10                     # px of the window left on screen when stowed (the click
+                                 # target): at the default size, more when bigger, never less
+TAB_THICK = 5                    # px the visible tab is thick, at the default size
 EDGE_SNAP = 16                   # px from the edge (after projecting the throw) that stows
 HOVER_REVEAL_MS = 500            # hover this long on the tab and it comes out
 DECEL = 0.99                     # scroll deceleration rate used to project a throw
@@ -318,9 +319,10 @@ def rest_margin(edge: str, w: int, extent: int) -> int:
 
 
 def shown_px(reach: float, w: int) -> int:
-    """``TAB_HIT``, or what a style's tab ``reach``es at the default size, scaled to a ``w``
-    px window: the px left on screen when stowed (``Theme.reach``), or clickable (``Theme.hit``)."""
-    return max(TAB_HIT, round(reach * w / SIZE))
+    """``TAB_HIT``, or what a style's tab ``reach``es if more, at the default size, scaled
+    to a ``w`` px window (never under ``TAB_HIT``): the px left on screen when stowed
+    (``Theme.reach``), or clickable (``Theme.hit``)."""
+    return max(TAB_HIT, round(max(reach, TAB_HIT) * w / SIZE))
 
 
 def docked_margin(edge: str, w: int, extent: int, shown: int = TAB_HIT) -> int:
@@ -470,9 +472,9 @@ def paint_window(cr: cairo.Context, look: Look, *, w: int = SIZE, unit: float = 
         cr.pop_group_to_source()
         cr.paint_with_alpha(tabbed)
     else:
-        thick = TAB_THICK + 2 * pulse
+        thick = (TAB_THICK + 2 * pulse) * unit
         length = tab_length(unit, pulse)
-        x = (TAB_HIT if side > 0 else w - TAB_HIT) - thick    # centred on the screen edge: the outer half is offscreen
+        x = (shown if side > 0 else w - shown) - thick        # centred on the screen edge: the outer half is offscreen
         y = (w - length) / 2
         rad = thick
         cr.new_sub_path()
@@ -549,6 +551,21 @@ class Drag:
         return pos, (dx, dy)
 
 
+NOTE_WIDTH, NOTE_ROOM, NOTE_SEC = 320, 90, 5    # px, px, seconds
+
+
+def note_widget(text: str) -> Gtk.Widget:
+    """What ``CompanionBubble.say`` shows: the words, wrapped, in a frame."""
+    label = Gtk.Label(label=text)
+    label.set_line_wrap(True)
+    label.set_max_width_chars(36)
+    for side in ("start", "end", "top", "bottom"):
+        getattr(label, f"set_margin_{side}")(10)
+    frame = Gtk.Frame()
+    frame.add(label)
+    return frame
+
+
 class CompanionBubble(Gtk.Window):
     def __init__(self, on_click: Optional[Callable[[], None]] = None,
                  modes: Sequence[Tuple[str, Callable[[], None]]] = (),
@@ -563,6 +580,7 @@ class CompanionBubble(Gtk.Window):
         self._modes = list(modes)
         self._current = current
         self._extras = extras    # entries above the modes, asked at every popup (they change)
+        self._note = None        # the message window ``say`` opened
         self._state = "idle"
         self._drop = load_size()                     # the drop's diameter, px
         self._w = window_size(self._drop)            # the window
@@ -1004,9 +1022,12 @@ class CompanionBubble(Gtk.Window):
 
     def _build_menu(self) -> Gtk.Menu:
         menu, now = Gtk.Menu(), self._current()
-        for kind, label, *rest in self._extras():
+        extras = self._extras()   # once: it asks who holds the microphone
+        for kind, label, *rest in extras:
             item = Gtk.MenuItem(label=label)
-            if kind == "item":
+            if kind == "note":
+                item.set_sensitive(False)
+            elif kind == "item":
                 item.connect("activate", lambda _i, cb=rest[0]: cb())
             else:
                 sub = Gtk.Menu()
@@ -1020,7 +1041,7 @@ class CompanionBubble(Gtk.Window):
                     sub.append(c)
                 item.set_submenu(sub)
             menu.append(item)
-        if self._extras():
+        if extras:
             menu.append(Gtk.SeparatorMenuItem())
         for i, (label, cb) in enumerate(self._modes):
             item = Gtk.CheckMenuItem(label=label, active=i == now)
@@ -1028,6 +1049,39 @@ class CompanionBubble(Gtk.Window):
             item.connect("activate", lambda _i, cb=cb: cb())
             menu.append(item)
         return menu
+
+    @run_on_main_thread
+    def say(self, text: str) -> None:
+        """A short message beside the bubble, gone by itself (a refusal, say)."""
+        if self._note is not None:
+            self._note.destroy()
+        win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL if self._wl else Gtk.WindowType.POPUP)
+        win.set_accept_focus(False)
+        win.add(note_widget(text))
+        screen = self._screen_size()
+        mr = max(0, min(CompanionBubble._margin_right(self, screen[0]), screen[0] - NOTE_WIDTH))
+        mt = CompanionBubble._margin_top(self, screen[1])
+        top = mt + self._w if mt + self._w + NOTE_ROOM < screen[1] else max(0, mt - NOTE_ROOM)
+        if self._wl:
+            GtkLayerShell.init_for_window(win)
+            GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+            GtkLayerShell.set_namespace(win, "loquivox-companion-note")
+            GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.NONE)
+            for edge, margin in ((GtkLayerShell.Edge.RIGHT, mr), (GtkLayerShell.Edge.TOP, top)):
+                GtkLayerShell.set_anchor(win, edge, True)
+                GtkLayerShell.set_margin(win, edge, margin)
+        else:
+            win.set_keep_above(True)
+            win.move(max(0, screen[0] - NOTE_WIDTH - mr), top)
+        win.show_all()
+        self._note = win
+
+        def gone():
+            if self._note is win:
+                self._note = None
+                win.destroy()
+            return False
+        GLib.timeout_add_seconds(NOTE_SEC, gone)
 
     def _popup_menu(self, ev) -> None:
         menu = self._build_menu()

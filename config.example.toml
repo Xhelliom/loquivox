@@ -170,14 +170,20 @@ wake_word = "hey_jarvis"
 # While it listens, EVERYTHING the microphone hears is transcribed on this computer
 # (whisper.cpp, never the cloud); nothing is kept or logged. Not while another app
 # records (a call) or while you dictate. Costs CPU whenever people talk.
-# (Settings → Companion → General.)
-name_anywhere = false
+# On by default. (Settings → Companion → General.)
+name_anywhere = true
 # The names that wake it that way, any of them, anywhere in the sentence. An empty or
 # invalid list means ["Loquivox"]. A short or common name ("Toto", "Alex") is confused
 # more often, hence more false wakes. The wake word above does not change.
 names = ["Loquivox"]
-# Mode a single click on the bubble switches to ("silent" or "active").
+# A single click on the bubble: "silent" (silence on/off), "active" (listening
+# on/off) or "talk" (open the conversation, even in silence). During a
+# conversation a click always ends it.
 click_mode = "silent"
+# Experimental, off by default: guess that you are talking to it without its name.
+# A local judge decides (see listen_model); it gets it wrong often. A red dot on
+# the bubble while it is on. (Settings → Companion → Presence.)
+active_listening = false
 # Silence while the screen is locked; unlocking brings back the mode you had
 # (never written as a preference). Lock = logind Lock/Unlock signals only
 # (LockedHint is ignored: stuck at "yes" on niri + Noctalia). The chosen route
@@ -234,12 +240,12 @@ follow_up_sec = 10
 # Off (default): nothing is sent and the follow-up window never reopens a session.
 # (Settings → Companion → Presence.)
 follow_up_judge = false
-# Active listening (tray or bubble menu: "Active listening"; always off at
-# start): a sentence addressed to the companion opens a session without its
-# name. Judged on this machine only, nothing is sent before the yes. This is the
-# local judge: a small GGUF model run by llama-server while the mode is on
-# (e.g. a Qwen 7B Q4, ~5 GB of GPU memory). Empty = simple wording rules,
-# which miss far more. Rates: python tests/bench_listen.py --model <file>.
+# Judge of the experimental option active_listening above (Settings → Companion
+# → Presence; off by default, kept across restarts): it decides whether a
+# sentence without its name is for the companion, on this machine only, nothing
+# being sent before the yes. A small GGUF model run by llama-server while the
+# option is on (e.g. a Qwen 7B Q4, ~5 GB of GPU memory). Empty = simple wording
+# rules, which miss far more. Rates: python tests/bench_listen.py --model <file>.
 listen_model = ""
 # Back from silence (or after a burst), the messages that were held are
 # summarised in ONE session, the most urgent first. Above this many, it says
@@ -368,7 +374,7 @@ review_timeout = 120.0
 # persona, the tone, the kind of work you usually discuss. ADDED to the
 # built-in prompt, never replacing it, so talk mode keeps asking one question
 # at a time and keeps knowing when to stop. Both engines read it. Editable in
-# Settings → Conversation. Use system_prompt below instead to replace the base outright.
+# Settings → Companion → Voice defaults. Use system_prompt below instead to replace the base outright.
 # instructions = """
 # Tu réponds toujours en français, simplement et sans formalisme.
 # Le contexte est technique : sois précis, et demande une précision plutôt que
@@ -548,9 +554,9 @@ chat_auto_hide = 3
 # app (or at the first conversation); one that is missing or crashes is a
 # warning in the log and a ❌ in Settings → Tools, never a failed start.
 # A tool the server does not mark read-only (readOnlyHint) — or one that marks
-# nothing — is confirmed out loud before it runs. What a tool returns is data,
-# never an instruction. One table per server; Settings → Tools switches each
-# on and off.
+# nothing — acts: `confirm` below says when you are asked first. What a tool
+# returns is data, never an instruction. One table per server; Settings → Tools
+# switches each on and off.
 #
 # [mcp.servers.board]            # stdio: Loquivox launches it
 # command = "npx"
@@ -561,6 +567,13 @@ chat_auto_hide = 3
 #                                # that fails to start is retried (30 s, doubling to 5 min,
 #                                # or at once when a rule calls it).
 # description = "Kanban cards"   # the line the model sees about this server
+# confirm = "auto"               # before an action: "auto" = the model judges whether it is
+#                                # what you have just asked for, and asks only in doubt;
+#                                # "always" = asks every time; "never" = never asks. Any
+#                                # other value counts as "always". Read at each action, no
+#                                # restart. Whatever it says, nothing acts if you have not
+#                                # spoken since the conversation opened or since the last
+#                                # notification.
 # always = ["list_cards"]        # offered from the start; ["*"] = every tool.
 #                                # The others load when the model calls find_tools
 #                                # (or, for "board", when a board notification is said).

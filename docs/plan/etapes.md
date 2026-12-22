@@ -13,7 +13,7 @@
 - **Réglages et identité** — validated 2026-10-16, 5 steps
 - **Réglages v2** — validated 2026-10-20, 5 steps
 
-## Phase 7 — Mémoire et contexte
+## Phase 6 — Mémoire et contexte
 
 Une mémoire d'une session à l'autre (projets, décisions, préférences) et une meilleure prise de contexte (écran, projet en cours). La rédaction de mails sur consigne orale.
 
@@ -288,7 +288,7 @@ Une mémoire d'une session à l'autre (projets, décisions, préférences) et un
   - [x] Chaque règle montre sa dernière exécution (ok ou erreur, avec heure), et « jamais exécutée » sinon
   - [x] Un test couvre la lecture du dernier résultat depuis `rules.py`
 
-## Phase 8 — Bureau et portabilité
+## Phase 7 — Bureau et portabilité
 
 Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notifications D-Bus et intégration Noctalia ; l'écho sur haut-parleurs est réglé.
 
@@ -570,7 +570,7 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Une recommandation avec le coût d’implémentation
   - [x] Aucun fichier de src modifié
 
-## Phase 10 — Détection d'adresse
+## Phase 9 — Détection d'adresse
 
 Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se déclencher en réunion ou au téléphone.
 
@@ -633,6 +633,57 @@ Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se d
   - [x] Ratés et faux réveils mesurés par nom, avec la nature de l audio utilisé
   - [x] Licences des données et des voix listées avant tout partage
 
+### Lot — Lot 47 — Recentrer sur le compagnon (launched, one at a time)
+
+- **Réglages recentrés sur dictée et compagnon, F4 et F6 dans un onglet Legacy** — done
+  - after: Compagnon : deux états clairs, clic réglable, mots de réveil réglables dans l'app
+
+  Direction de l'opérateur (22/12) : deux usages comptent, la dictée (qui ne change pas) et le compagnon. Les modes intermédiaires F4 (discussion) et F6 (conversation vers texte) sont cachés dans un onglet Legacy, pas supprimés ; leurs raccourcis continuent de marcher.
+  À faire dans src/loquivox/ui/settings_dialog.py :
+  - onglet Legacy en dernier, avec ce qui ne sert qu'à F4 et F6 ;
+  - AVANT de déplacer, inventorier les réglages [talk] que le compagnon utilise ou dont il hérite (live_provider, voix, délégation, modèle, instructions, capture d'écran, fins de tour, etc.) : ceux-là doivent rester trouvables côté Compagnon ou dans les pages partagées. Attention : [companion] live_provider vide = celui de [talk], ce que l'opérateur utilise ;
+  - onglets restants : dictée, compagnon, et ce qu'ils partagent (son, outils, modèles et clés, apparence, raccourcis, support) ;
+  - les raccourcis F4 et F6 passent en fin de liste ou dans Legacy, et la barre de raccourcis (src/loquivox/ui/hotkey_bar.py) ne les met plus en avant.
+  Aucune clé de config.toml renommée ni perdue. Mettre à jour README.md, docs/index.html et CLAUDE.md.
+
+  - [x] Un onglet Legacy regroupe les réglages propres à F4 et F6, dont les raccourcis marchent toujours
+  - [x] Tout réglage dont le compagnon dépend reste accessible hors de Legacy, inventaire à l'appui dans le bilan
+  - [x] Un config.toml existant donne le même comportement avant et après
+  - [x] La dictée et ses réglages ne changent pas
+  - [x] tests/test_settings_layout.py et tests/test_i18n.py passent, captures des onglets publiées sur la carte
+- **Compagnon : réparer et accélérer le réveil par le nom** — done
+
+  Le réveil par le nom ([companion] name_anywhere) devient le cœur du compagnon ; il n'a pas encore marché en vrai chez l'opérateur.
+  Constat du 22/12 vers 14:10 : « Loki » dit à voix haute, names = Loquivox, Loki, écoute active allumée : aucune trace au journal (ni « nom entendu », ni verdict). Hypothèse NON vérifiée : une autre application (l'appel vocal du navigateur) tenait le micro, donc media.mic_busy a fait abandonner _name_heard en silence. Autres pistes : _free_to_listen redevenu faux pendant la transcription, énoncé jamais clos par la VAD ou Smart Turn.
+  Mesuré le même jour : _transcribe_locally reconnaît Loki 5 fois sur 5 (voix de synthèse), mais en 6 à 7 s, deux passes de whisper.cpp base sur le processeur, PC à une charge de 24 pour 16 cœurs.
+  À faire : établir la cause ; écrire au journal chaque abandon avec sa raison seule, jamais les mots entendus ; mesurer le délai hors charge et en charge puis le réduire. Fichiers : src/loquivox/handlers/companion.py, src/loquivox/services/presence.py, src/loquivox/services/media.py, src/loquivox/transcription/whispercpp_backend.py. Rien ne sort de la machine avant le réveil. L'affichage dans l'interface est la carte suivante.
+
+  - [x] La cause de l'absence de réveil est établie, ou il est dit ce qui n'a pas pu être vérifié
+  - [x] Tout énoncé abandonné laisse au journal une ligne avec la raison, sans les mots entendus
+  - [x] Le délai entre la fin de la phrase et le réveil est mesuré avant et après, et il baisse
+  - [x] Les faux réveils mesurés par tests/bench_name.py n'augmentent pas
+  - [x] Un test couvre chaque raison d'abandon
+- **Compagnon : deux états clairs, clic réglable, mots de réveil réglables dans l'app** — done
+  - after: Compagnon : réparer et accélérer le réveil par le nom
+
+  Demande de l'opérateur (22/12) : la différence entre « à l'écoute » et « écoute active » n'est pas claire, et il veut pouvoir ouvrir la conversation à la main quand le mot de réveil ne prend pas.
+  1. Deux états visibles : Silence et À l'écoute (MODES, src/loquivox/handlers/companion.py). « Éteint » sort du menu de la bulle et devient un interrupteur dans Réglages › Compagnon. À l'écoute = il réagit à son mot de réveil ou à son nom ; name_anywhere devient actif par défaut, sans écraser un choix déjà écrit dans config.toml.
+  2. L'écoute active n'est plus un mode : option expérimentale, éteinte par défaut, « Deviner quand je lui parle sans dire son nom », dans Réglages › Compagnon, avec ses limites dites. Elle sort des entrées principales de la bulle et du tray (src/loquivox/ui/tray.py) ; le point rouge reste quand elle est allumée.
+  3. Clic simple sur la bulle : il RESTE sur le silence par défaut (choix de l'opérateur : le silence doit être très accessible). Le réglage « Clic sur la bulle » (click_mode) gagne le choix « Parler au compagnon » (valeur talk) : le clic ouvre alors la conversation, même en silence (wake(force=True), comme F8). Pendant une conversation, le clic la termine toujours, comme aujourd'hui. Pas de cycle entre états. « Parler maintenant » reste en tête du clic droit et F8 ne change pas. Quand l'ouverture est refusée (dictée ou session en cours, écran verrouillé), le dire au lieu de ne rien faire. Ne pas casser le glisser ni le dépli de la bulle rangée.
+  4. Mots de réveil dans l'app : la liste (wake_choices) propose aussi les modèles de ~/.local/share/loquivox/wake avec un nom lisible (« Hé Véga »), dans les Réglages et le menu de la bulle ; l'ajout d'un .onnx existe déjà (FileChooser de settings_dialog.py). Les noms reconnus dans la phrase sont au même endroit.
+  5. Quand l'écoute est suspendue (micro pris par une autre application, etc.), l'indiquer sur la bulle ou dans son menu, avec la raison fournie par la carte précédente.
+  Fichiers : src/loquivox/handlers/companion.py, src/loquivox/ui/companion_bubble.py, src/loquivox/ui/settings_dialog.py, src/loquivox/ui/tray.py, src/loquivox/config.py, config.example.toml. Hors carte : entraîner un nouveau mot depuis l'app.
+
+  - [x] Le menu de la bulle et le tray ne montrent que Silence et À l'écoute comme états
+  - [x] L'écoute active est une option expérimentale des Réglages, éteinte par défaut
+  - [x] Par défaut un clic sur la bulle bascule le silence ; un réglage permet qu'il ouvre la conversation, même en silence
+  - [x] Un refus d'ouverture est expliqué à l'écran
+  - [x] Nos modèles de réveil et les noms se choisissent dans l'app avec des noms lisibles, sans éditer config.toml
+  - [x] La raison d'une écoute suspendue est visible
+  - [x] Un choix déjà présent dans config.toml est respecté
+  - [x] tests/test_i18n.py et tests/test_settings_layout.py passent
+  - [x] Avec le réglage par défaut, le clic se comporte exactement comme avant (l opérateur en est content) : à l écoute il met en silence, en silence il remet à l écoute, pendant une conversation il arrête la réponse et termine ; un test le fige
+
 ### Lot — Lot 31 — Relance jugée par le modèle (launched, one at a time)
 
 - **Relance sans mot d'éveil : remplacer la liste de mots par un jugement du modèle** — done
@@ -646,3 +697,193 @@ Plus besoin du mot d'éveil : il comprend seul qu'on s'adresse à lui, sans se d
   - [x] Banc de phrases étiquetées : résultat réel chiffré dans le bilan (faux positifs ≤ 1/20)
   - [x] Consentement explicite dans Compagnon › Présence avant d'envoyer la phrase au modèle
   - [x] Journal sans texte ; test_presence, test_i18n, test_settings_layout passent
+
+### Not in a lot
+
+- **Mot d'éveil : réentraîner « Hé Véga » avec la vraie voix de l'opérateur** — done
+
+  Choix de l'opérateur (22/12) : garder « Hé Véga » et l'entraîner avec sa voix. Avec le modèle actuel (voix de synthèse seulement), sa voix donne au journal 0,62 / 0,55 / 0,53 (réveils) et 0,44 / 0,41 / 0,38 (ratés), pour un seuil de 0,5.
+  
+  Prises : ~/.local/share/loquivox-wakeword/real/vega/*.wav (16 kHz mono, 2,4 s, une fois « Hé Véga » par fichier, styles variés par blocs de 10), enregistrées par ~/.local/share/loquivox-wakeword/enregistre.py. NE PAS COMMENCER l'entraînement s'il y en a moins de 30 : le dire et s'arrêter.
+  
+  À faire dans scripts/wakeword/train_wakeword.py (et wakelib.py si utile) :
+  1. aujourd'hui --real ne fait que MESURER : ajouter l'entraînement avec ces prises (option distincte), un quart mis de côté AVANT toute augmentation, réparti sur les styles, jamais vu à l'entraînement ;
+  2. augmenter les prises (vitesse, bruit, écho, niveau) et leur donner assez de poids face aux 3000 clips de synthèse ;
+  3. défaut signalé à la relecture du 12/12 : une relance ajoute des clips au lieu de les reprendre (piper_clips, tirage aléatoire décalé) ; Véga en a environ 5000 pour 3000 prévus : corriger, purger les doublons de Véga ;
+  4. l'écrêtage au calage (0,2 faux réveil/h sur MLS dev) est à revoir si utile : donner la courbe ratés / faux réveils ;
+  5. écrire le nouveau modèle À CÔTÉ (he_vega_voix.onnx), sans toucher he_vega.onnx qui est en service, et comparer les deux sur les mêmes prises mises de côté ;
+  6. ranger enregistre.py dans scripts/wakeword/ et compléter README.md.
+  
+  La voix reste sur la machine : prises et modèle hors de git, rien envoyé à un service, --no-cloud. GPU du PC partagé avec d'autres agents. Ne pas modifier config.toml ni redémarrer Loquivox.
+  
+  Les 60 prises sont faites (22/12). Point de départ mesuré avec he_vega.onnx, une prise à la fois, dans l'ordre des noms de fichier (10 par style) : normalement 6/10, un peu plus loin 1/10, vite 0/10, doucement 4/10, fort 0/10, tête tournée 2/10, soit 13/60 réveils. Phrase courte (0,3 à 0,6 s), niveau faible (RMS 0,007 à 0,026). Vérifier d'abord que les prises « vite » et « fort » contiennent bien la phrase entière ; écarter celles qui sont coupées ou vides et le dire.
+
+  - [x] Les prises de l'opérateur servent à l'entraînement, un quart est mis de côté et jamais vu
+  - [x] Ancien et nouveau modèle comparés sur les mêmes prises : ratés, scores, faux réveils par heure
+  - [x] Le nouveau modèle rate moins de 10 % des prises mises de côté, avec au plus 0,5 faux réveil/h, ou le bilan dit pourquoi non
+  - [x] he_vega.onnx est intact et he_vega_voix.onnx se charge dans Presence
+  - [x] Aucune prise ni modèle dans git, rien envoyé en ligne
+
+## Phase 10 — Voir et agir sur l'ordinateur
+
+Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome d'abord, puis les autres applications du bureau.
+
+### Lot — Lot 49 — Pilotage du bureau (launched, one at a time)
+
+- **Réglages du plugin Bureau : applications autorisées et mode d'emploi** — backlog
+  - after: Plugin Bureau : le modèle juge quand demander, et jamais de fausse réussite
+
+  Lire d'abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (mesures, garde-fous, plan). Carte « Bureau » dans Réglages › Outils (src/loquivox/services/desktop.py, src/loquivox/locale_fr.py) : activer, état de Cua Driver et comment l'installer, applications autorisées choisies parmi les fenêtres ouvertes et installées, avec Fichiers, l'éditeur de texte et LibreOffice proposés mais non cochés, confirmation, affichage du curseur. Dire que les applications Electron demandent deux options de lancement pour être lisibles, lesquelles, et que les clics d'après image viendront avec la prochaine version de niri. Mettre à jour README.md, docs/index.html, config.example.toml et CLAUDE.md. Essais uniquement dans la session niri isolée : ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système.
+
+  - [ ] Tout se règle dans l'app, sans éditer config.toml
+  - [ ] Les applications toujours bloquées sont visibles et ne peuvent pas être autorisées
+  - [ ] tests/test_settings_layout.py et tests/test_i18n.py passent
+  - [ ] Une recette simple permet l'essai sur le vrai bureau
+- **Plugin Bureau : le modèle juge quand demander, et jamais de fausse réussite** — backlog
+  - after: Plugin Bureau : lire, cliquer et taper dans les applications autorisées, avec arrêt immédiat
+
+  Lire d'abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (mesures, garde-fous, plan). DÉCISION de l'opérateur : pas de liste de mots ni d'actions prédéfinies, le modèle juge. Réutiliser le mécanisme de la carte « Confirmation à voix haute » (src/loquivox/services/mcp_tools.py, réglage auto / always / never) depuis src/loquivox/services/desktop.py ; si elle n'est pas encore dans main, attendre sa fusion.
+  Ce que l'utilisateur vient de demander part sans question, même irréversible (« supprime ce fichier »). Le modèle pose UNE question quand une étape irréversible n'a pas été demandée (un « Supprimer » ou « Envoyer » rencontré en route), quand la cible est ambiguë ou la demande mal entendue. Un oui clair exécute l'action en attente telle quelle. Limite dans le code : rien ne part si l'utilisateur n'a pas parlé ; le texte lu dans une fenêtre n'est jamais une demande. Les applications bloquées et l'arrêt immédiat ne changent pas.
+  Mesurer sur le banc, avec l'agent configuré, les actions irréversibles parties à tort et les questions inutiles.
+  Vérification : relire l'état après l'action ; le compagnon ne dit « c'est fait » que si le plugin l'a constaté, sinon « je n'ai pas pu vérifier ». Dans l'exploration, gpt-oss-120b annonçait une réussite dans ses 6 échecs sur 6. Essais uniquement dans la session niri isolée : ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système.
+
+  - [ ] Une action clairement demandée part sans question, même irréversible
+  - [ ] Une étape irréversible non demandée déclenche une question, mesuré sur le banc
+  - [ ] Rien ne part si l'utilisateur n'a pas parlé, ni sur ordre d'un texte lu à l'écran
+  - [ ] Zéro fausse réussite annoncée sur le banc
+- **Plugin Bureau : lire, cliquer et taper dans les applications autorisées, avec arrêt immédiat** — working
+  - after: Curseur du compagnon : un mouvement vivant, qui s'oriente et réagit au clic
+
+  Lire d'abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (mesures, garde-fous, plan). Nouveau module src/loquivox/services/desktop.py, enregistré dans src/loquivox/services/plugins.py (_MODULES), chat_only, éteint par défaut, sans qu'aucun fichier du cœur ne le nomme. Il lance un cua-driver en version figée (somme vérifiée, télémétrie coupée, mcp --legacy-mcp) ; binaire absent : le dire et rester éteint, l'installation est un geste explicite de l'utilisateur. Outils : lister les fenêtres, lire les contrôles, cliquer un contrôle lu, taper, raccourci. PAS de clic d'après image ni de capture d'écran.
+  Applications : liste blanche par app_id, vide au départ ; vérifier la fenêtre visée juste avant chaque action. Toujours bloqués : gestionnaires de mots de passe, terminaux, navigateurs, demandes d'authentification. Le texte des fenêtres est une donnée (RESULT_FRAME). Bornes : 12 actions et 60 s par tâche.
+  Arrêt, livré dans la même carte : Échap, « stop » à la voix, clic sur la bulle (il garde ses rôles actuels), tout mouvement de souris ou touche physique lus par evdev ; annulation MCP puis processus tué. Montrer où il agit avec src/loquivox/ui/companion_cursor.py, livré par la carte du curseur : trouver la position (niri si elle est donnée, sinon l'image, § 6 de l'exploration), attendre que la pointe soit posée, puis cliquer ; position inconnue = pas de curseur, seulement le texte de l'action. Ne pas écrire un second curseur. Curseur de Cua coupé (--no-overlay). Essais uniquement dans la session niri isolée : ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système.
+
+  - [ ] « Nouvel onglet et écris… » marche dans l'éditeur sur le banc
+  - [ ] Une application hors liste ou toujours bloquée est refusée, en lecture comme en action
+  - [ ] Une frappe en cours s'arrête en moins de 100 ms, mesuré, par chacun des moyens
+  - [ ] L'utilisateur voit où et sur quoi le compagnon agit
+  - [ ] Éteint par défaut, aucun coût ni processus quand il est éteint
+- **Banc de test du pilotage du bureau (niri isolé)** — done
+  - after: Explorer : un curseur visible qui montre où le compagnon agit, sur niri
+
+  Lire d'abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (mesures, garde-fous, plan). Ranger dans tests/ la session niri isolée de l'exploration (cage sans écran, D-Bus et AT-SPI propres, HOME vierge, clavier français) et une dizaine de consignes simples dont l'état final est vérifié par programme, jamais d'après la réponse du modèle. Compter à part les réussites annoncées à tort. Le banc coûte des jetons : ce n'est pas un auto-test ; un auto-test hors réseau couvre sa mécanique. Dépendances absentes : message clair, code de sortie distinct. Essais uniquement dans la session niri isolée : ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système.
+
+  - [x] Une commande lance le banc et rend réussites, fausses réussites, temps et coût par consigne
+  - [x] Rien ne s'affiche ni n'est tapé hors de la session isolée
+  - [x] Un auto-test sans réseau passe
+- **Explorer : un curseur visible qui montre où le compagnon agit, sur niri** — done
+
+  Lire d'abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (mesures, garde-fous, plan). L'opérateur veut VOIR le compagnon agir : un curseur distinct du sien qui se déplace et clique, comme Claude dans Chrome. Questions : 1) le curseur d'agent de Cua Driver s'affiche-t-il sur niri 26.04 (tuile et flottante) et sur niri main ? 2) hypothèse à vérifier : 26.04 ne donnant pas la position d'une tuile, le curseur ne peut pas y être placé ; 3) sinon, notre propre calque (gtk-layer-shell, traversé par les clics) : curseur animé quand la position est connue, sinon encadrer la fenêtre active si c'est possible, et l'action en cours écrite près de la bulle ; 4) avec plusieurs écrans et une échelle fractionnaire ; 5) le calque apparaît-il dans les captures envoyées au modèle ? Livrable : une section ajoutée au document d'exploration, avec captures ou courte vidéo publiées sur la carte. Essais uniquement dans la session niri isolée : ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système.
+
+  - [x] Le curseur est essayé sur niri 26.04 et main, tuile et flottante, avec une image de chaque cas
+  - [x] Une recommandation : curseur de Cua, calque maison, ou repli, pour chaque version de niri
+  - [x] Ce qui est essayé est séparé de ce qui est déduit
+
+### Lot — Lot 50 — Bulle qui suit le curseur (planned, one at a time)
+
+- **Bulle du compagnon : elle suit du regard le curseur qui agit** — backlog
+  - after: Plugin Bureau : lire, cliquer et taper dans les applications autorisées, avec arrêt immédiat
+
+  Le curseur est src/loquivox/ui/companion_cursor.py, appelé par le plugin Bureau.
+  Lien avec la bulle (src/loquivox/ui/companion_bubble.py, companion_bubble_styles.py) : l'opérateur hésite à ce que la bulle suive le curseur. La bulle NE se déplace PAS : elle sert à arrêter le compagnon, elle doit rester au même endroit, et elle cacherait la cible. À la place, faire un essai : le curseur sort de la bulle et y revient à la fin, et la bulle regarde vers lui (selon le style, chacun avec ses propres moyens : « regard », celui de l’opérateur, tourne les yeux ; « radar » pointe son balayage ; « orbe », « plasma » et la goutte par défaut s’étirent un peu de ce côté ; « reacteur » éclaire ce côté ; « signal » ne bouge pas, sa sobriété est voulue. Aucun effet ne doit masquer l’état affiché). Le montrer en vidéo, avec et sans, dans une option séparée éteinte : l'opérateur choisit.
+  Essais seulement dans la session niri isolée. Publier les vidéos sur la carte.
+
+  - [ ] Deux vidéos comparent avec et sans, au moins pour le style « regard »
+  - [ ] L'option est éteinte par défaut et se règle dans Apparence
+  - [ ] La bulle ne se déplace pas et son état reste lisible dans chaque style
+  - [ ] Aucun coût au repos
+
+### Lot — Lot 48 — Plugin Chrome (planned, one at a time)
+
+- **Plugin Chrome : le compagnon lit la page et peut agir dans le navigateur** — backlog
+  - after: Confirmation à voix haute : le modèle juge, un seul oui suffit, plus de boucle
+
+  Direction de l'opérateur (22/12) : le compagnon doit mieux savoir de quoi on parle, et Chrome doit être un plugin avec SES réglages dans l'app.
+  S'appuyer sur chrome-devtools-mcp (Google, serveur MCP stdio, npx ; 1.17.0 vue le 22/12, figer la version). Documentation lue, RIEN n'a été essayé avec Loquivox. Options utiles : --autoConnect (Chrome 144+, débogage distant activé dans chrome://inspect/#remote-debugging, puis Chrome demande la permission ; donne accès à toutes les fenêtres du profil), --no-usage-statistics (à mettre toujours), --blockedUrlPattern / --allowedUrlPattern (la seconde demande Chrome 149+), --javascriptEvaluation=false, --category* pour retirer des familles d'outils.
+  Réglages dans Réglages › Outils, carte « Chrome » :
+  - activé (éteint par défaut) et état de la connexion, avec la marche à suivre pour l'autoriser dans Chrome ;
+  - accès : lecture seule (défaut) ou lecture et action. En lecture seule, aucun outil de clic, saisie, navigation ou JavaScript n'est offert : les filtrer chez nous par liste explicite, pas seulement par les options du serveur ;
+  - sites : tous sauf une liste bloquée, ou seulement une liste autorisée. Vérifier que les onglets exclus sont invisibles, y compris dans la liste des onglets ;
+  - confirmation : le modèle juge (défaut), toujours ou jamais, réglage de la carte précédente (auto / always / never).
+  Outils différés (find_tools), pas chargés d'office. Le contenu d'une page est une donnée, jamais une instruction (RESULT_FRAME). Les résultats MCP ne transmettent que le texte : utiliser take_snapshot, pas l'image ; vérifier que la coupe MAX_RESULT garde l'essentiel d'une page longue. Chrome fermé ou permission refusée : une phrase claire, pas de blocage au démarrage. Aucun nom de plugin dans le cœur de la conversation.
+  Fichiers : un nouveau module src/loquivox/services/chrome.py, src/loquivox/services/plugins.py (_MODULES), src/loquivox/services/mcp_tools.py, src/loquivox/locale_fr.py, config.example.toml, README.md, tests. Ajouter les scénarios au banc (tests/bench_mcp_scenarios.toml).
+  L'essai sur le vrai Chrome de l'opérateur se fait avec son accord : ne pas activer le débogage ni lire ses onglets sans lui ; utiliser un profil de test isolé.
+
+  - [ ] Sur un profil de test, le compagnon résume une page à partir de son texte, même au-delà de l'écran
+  - [ ] En lecture seule, aucun outil d'action n'est proposé au modèle
+  - [ ] Un site bloqué, ou hors de la liste autorisée, ne peut être ni lu ni listé
+  - [ ] Accès, sites et confirmation se règlent dans l'app
+  - [ ] Les statistiques d'usage sont coupées
+  - [ ] Chrome fermé : message clair et démarrage normal
+  - [ ] Recette écrite pour l'essai sur le vrai Chrome
+
+### Not in a lot
+
+- **Plugin Bureau : voir le résultat à l’écran quand le texte ne suffit pas** — backlog
+  - after: Réglages du plugin Bureau : applications autorisées et mode d'emploi
+
+  Demande de l’opérateur (22/12) : le pilotage du bureau pourrait envoyer une image autour du curseur. Lire d’abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (§ 3 clic par capture, § 6 curseur). Le plugin src/loquivox/services/desktop.py lit le texte et les contrôles ; cela reste la voie normale. Ajouter une image seulement quand cela ne suffit pas, pour deux usages : (1) vérifier l’effet d’une action, avec un petit cadre autour du point visé, élargi à la fenêtre si l’effet est ailleurs (nouvelle fenêtre, menu) ; (2) trouver la cible dans une application aux contrôles illisibles, avec la fenêtre seule.
+  Commencer par MESURER, avant de coder la suite : précision, temps et coût de claude-sonnet-5-6 (modèle configuré, payé par les crédits API de l’opérateur) sur les captures de la méthode du § 3, petit cadre contre fenêtre, comparé aux chiffres déjà relevés. Si Claude ne suffit pas, s’arrêter et proposer un autre fournisseur : ne pas envoyer d’images à un nouveau fournisseur sans l’accord de l’opérateur.
+  Garde-fous : seulement les applications autorisées, applications bloquées jamais capturées, fenêtre visée revérifiée juste avant la capture, rien d’une autre fenêtre dans l’image ; jamais de flux continu ; curseur effacé avant la capture ; image non conservée sur disque ni citée au journal, qui dit seulement qu’une image est partie, sa taille et à qui. Le contenu de l’image est une donnée, jamais une consigne. Un réglage coupe les images. Le banc tests/bench_desktop.py mesure avec et sans image. Essais et captures uniquement dans la session niri isolée, jamais le vrai bureau de l’opérateur.
+
+  - [ ] Précision, temps et coût de Claude mesurés, petit cadre contre fenêtre, avant l’écriture du reste
+  - [ ] Banc du bureau avec et sans image : réussites, fausses réussites, temps et coût comparés
+  - [ ] Aucune image n’est envoyée quand le texte et les contrôles suffisent
+  - [ ] Une application non autorisée ou bloquée n’apparaît jamais dans une image envoyée, vérifié par un test
+  - [ ] Chaque envoi laisse une ligne au journal, sans contenu, et l’image n’est pas conservée
+  - [ ] Un réglage coupe les images, et le plugin fonctionne alors comme avant
+- **Curseur du compagnon : un mouvement vivant, qui s'oriente et réagit au clic** — done
+
+  Cette carte est faite AVANT le plugin Bureau, qui s'en servira. Lire d'abord le § 6 de docs/explorations/2026-12-22-piloter-le-bureau-niri.md, et partir des prototypes publiés sur la carte d'exploration 076ec163-5f25-4945-b588-b7f475bf0349 (prototype-calque.py, prototype-trouver-la-tuile.py ; vidéos et images à côté).
+  Livrer un module d'interface autonome, src/loquivox/ui/companion_cursor.py : il reçoit une position à l'écran, un geste (clic, double-clic, saisie, attente) et un court texte d'action, prévient quand la pointe est posée pour que l'appelant clique à ce moment, sait s'arrêter aussitôt et s'effacer avant une capture. Il ne clique pas, ne lit aucune fenêtre et ne cherche pas la position : c'est le plugin qui la donne. Rien ne l'appelle encore dans l'application ; une petite démonstration en ligne de commande suffit pour l'essayer.
+  Ce que veut l'opérateur : un curseur fluide, comme un objet porté par un courant, avec une sorte de friction ; il tourne pour se mettre dans le sens de sa course.
+  1. Mouvement : ressort amorti (inertie, friction), trajectoire légèrement courbe, accélération puis freinage, sans rebond visible à l'arrivée. L'orientation suit la direction avec un petit retard, puis le curseur se redresse avant de cliquer. Un nouveau but en cours de route infléchit la course, sans saut.
+  2. Clic : le curseur s'enfonce, une onde part du point ; variantes discrètes pour double-clic, saisie de texte et attente. Le clic réel part quand la pointe est posée, jamais avant.
+  Contraintes : petite surface déplacée, pas de calque plein écran ; pointe à moins de 5 px de la cible ; le geste complet ne dépasse pas ~0,5 s ; l'arrêt immédiat interrompt aussi l'animation ; le calque est effacé avant toute capture d'écran entier ; position inconnue = pas de curseur, jamais un curseur approximatif. Si les animations sont réduites dans le système, déplacement simple.
+  Reprendre les couleurs du thème de la bulle. Physique dans une fonction pure, testée sans écran. Essais seulement dans la session niri isolée. Publier une courte vidéo sur la carte.
+  Ne PAS toucher à src/loquivox/ui/companion_bubble.py ni companion_bubble_styles.py (un autre lot les modifie) : lire les couleurs du thème sans les changer. Le banc de test du bureau est écrit en parallèle dans tests/ : ne pas l'attendre ni le modifier, utiliser la session isolée de l'exploration. Machine très chargée : essais courts, et noter la charge à côté de chaque mesure de fluidité.
+
+  - [x] Vidéo publiée : départ, virage, arrivée redressée, clic, double-clic et saisie
+  - [x] La pointe est à moins de 5 px de la cible quand le module annonce qu'elle est posée, mesuré
+  - [x] Le geste dure environ 0,5 s au plus et l'arrêt l'interrompt aussitôt
+  - [x] Coût processeur mesuré, petit pendant le mouvement et nul au repos
+  - [x] Un test sans écran couvre la physique (arrivée, orientation, changement de but)
+  - [x] L'application se comporte comme avant tant que rien n'appelle le module
+- **Rattrapage : corriger la ligne Bitwarden de l exploration niri** — done
+
+  Le commit 80e60cd (branche board/explorer-piloter-les-applications-du-bureau-a-la) est arrivé après la fusion de la carte d exploration et n est pas dans main. Il corrige UNE ligne de docs/explorations/2026-12-22-piloter-le-bureau-niri.md : Bitwarden y est dit « non lu, même avec les deux » options Electron, alors que ce cas n a pas été vérifié. Le reprendre tel quel par git cherry-pick 80e60cd, sans autre changement.
+
+  - [x] main contient la ligne Bitwarden corrigée et rien d autre de nouveau
+- **Explorer : piloter les applications du bureau à la voix sur niri, à la Skydive** — done
+
+  Second plugin voulu par l'opérateur (22/12) : l'équivalent de Skydive (OpenAI, 14/12/2026 : pilotage de l'ordinateur à la voix, sur Mac), pour les applications hors navigateur. Son bureau est niri (Wayland).
+  Lu le 22/12, rien essayé : elreco/opendive a un mode niri expérimental SANS IA ni voix (wlrctl pour défiler, grim pour capturer) ; openSkydive demande X11 ; BOT-HARI-01/opendive est validé sous GNOME Wayland ; Rikinshah787/open-skydive clique et tape sous Hyprland (uinput, grim) ; trycua/cua (Cua Driver, MIT) s'expose en MCP mais son support Wayland dépend du compositeur.
+  Questions : 1) que peut faire Cua Driver sur niri, réellement ? 2) sinon, un plugin maison léger : fenêtres par niri msg, contenu par AT-SPI, clic et saisie par uinput ou wtype : couverture sur les applications qu'il utilise, dont Electron et GTK4 ? 3) précision du clic par capture et modèle de vision, latence et coût par action ; 4) arrêt immédiat (Échap, reprise de la souris), applications autorisées ou bloquées, confirmation ; 5) réutiliser ou écrire ?
+  Livrable : docs/explorations/, avec une recommandation et un plan en cartes. Essais dans une session ou des fenêtres de test : ne pas piloter ses vraies applications ni installer de paquets système sans son accord.
+
+  - [x] Ce qui marche sur niri est essayé et séparé de ce qui est seulement lu
+  - [x] Une recommandation : réutiliser, écrire ou attendre
+  - [x] Latence et coût par action mesurés sur au moins un prototype, ou il est dit pourquoi non
+  - [x] Les garde-fous (arrêt, liste d'applications, confirmation) sont décrits
+- **Confirmation à voix haute : le modèle juge, un seul oui suffit, plus de boucle** — done
+
+  BUG constaté le 22/12 à 16:05 (Gemini Live, mode consult) : l'opérateur demande de lancer le jeu, le compagnon redemande quatre fois un oui et rien ne part. Journal : quatre « MCP board.message_orchestrator: not run, awaiting the user's yes (confirmed=no, …) », dont trois key=new.
+  Cause, src/loquivox/services/mcp_tools.py (_plugin.run) : le oui est rattaché aux arguments EXACTS, or le modèle reformule le texte libre à chaque appel ; et même à arguments identiques il rappelle avec confirmed=no, ce qui repose la question.
+  
+  DÉCISION de l'opérateur : pas de liste prédéfinie d'actions à confirmer. C'est le modèle qui juge si l'action est bien ce que l'utilisateur vient de demander.
+  1. Demande claire : l'outil part tout de suite, même lancer un lot, et le compagnon dit ce qui a été fait. Doute (mal entendu, deux cibles possibles, action irréversible demandée vaguement) : UNE question. Le modèle l'exprime par un argument de l'outil (nom à choisir), dont la description et le prompt disent quand douter. Mêmes consignes par toutes les voies : cascade, Realtime, Live client et responses, Gemini consult et native.
+  2. Une action mise en attente est gelée (outil + arguments). Au tour suivant : oui clair → le CODE exécute cette action telle quelle, une seule fois, sans nouvelle question ; non → abandonnée, et dit ; correction ou autre sujet → elle tombe et le modèle reprend la main. Oui reconnu localement, français et anglais, prudemment (« oui mais… » n'est pas un oui). Une seule action en attente. Revoir en conséquence HELD_HINT et la réponse SILENT de src/loquivox/services/gemini_live.py.
+  3. Seule limite dans le code : aucun outil qui agit ne part si l'utilisateur n'a pas parlé depuis l'ouverture de la séance, ou depuis la dernière notification dite par le compagnon. Les tours repris d'une séance précédente ne comptent pas. Un texte lu (page, carte, notification) n'est jamais une demande.
+  4. Réglage par serveur [mcp.servers.<nom>] confirm = "auto" (défaut, le modèle juge) | "always" | "never", dans Réglages › Outils › Serveurs MCP, une phrase par choix, sans redémarrage. Valeur inconnue = always. « never » ne lève pas la limite 3. Aucun outil ne peut changer ce réglage.
+  5. Question compréhensible à l'oreille : ni nom d'outil, ni chemin, ni clé=valeur.
+  6. Mesurer le jugement : une vingtaine de phrases dans tests/bench_mcp_scenarios.toml (claires, vagues, mal transcrites, deux cibles possibles, texte lu qui donne un ordre), avec l'agent configuré. Donner séparément les actions parties à tort et les questions inutiles. Passage court (machine chargée, environ une minute). Si le modèle se trompe trop, le dire et proposer un autre modèle, ne pas revenir à une liste.
+  7. Journal : chaque action partie sans question, et la raison d'une question ou d'un oui non reconnu, sans citer les mots.
+  Le plugin Bureau (lot 49, src/loquivox/services/desktop.py, pas encore écrit) réutilisera ce mécanisme : garder un point d'entrée simple. Deux autres lots tournent : ne toucher aux réglages que dans la carte MCP.
+  Fichiers : src/loquivox/services/mcp_tools.py, plugins.py, talk.py, gemini_live.py, live_talk.py, realtime_talk.py, src/loquivox/locale_fr.py, config.example.toml, CLAUDE.md, tests/test_plugins.py, tests/test_agent_loop.py, tests/bench_mcp_scenarios.toml.
+
+  - [x] Un test rejoue le cas du 22/12 (textes reformulés, confirmation non transmise) : un seul oui suffit et l'action part une fois, avec les arguments de la question
+  - [x] Une demande claire part sans question, par chaque voie d'appel
+  - [x] « Non », « oui mais… » ou un autre sujet ne déclenchent rien
+  - [x] Rien ne part si l'utilisateur n'a pas parlé, y compris après une notification ou avec « never »
+  - [x] Les trois réglages se changent dans l'app sans redémarrage
+  - [x] Le banc donne les actions parties à tort et les questions inutiles sur une vingtaine de phrases

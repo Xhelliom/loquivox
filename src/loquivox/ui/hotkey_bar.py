@@ -119,13 +119,14 @@ class HotkeyBar(Gtk.Window):
     @staticmethod
     def rows() -> List[Tuple[List[str], str]]:
         """
-        ``([key, …], description)`` for every BOUND hotkey, in config order.
+        ``([key, …], description)`` for every BOUND hotkey, in config order, F4/F6 last.
 
         Unbound actions ('refine' by default) are skipped — there is no shortcut
         to recall. Read live, so a rebind in Settings shows on the next hover.
         """
         out: List[Tuple[List[str], str]] = []
-        for action in CFG.HOTKEY_DEFS:
+        # F4/F6 (Legacy) close the list: the bar doesn't put them forward.
+        for action in sorted(CFG.HOTKEY_DEFS, key=lambda a: a in ("ai", "talk")):
             keys = GtkOverlay.primary_keys(action)
             if keys:
                 out.append((keys, _(HOTKEY_DESCRIPTIONS.get(action, action))))

@@ -5,10 +5,9 @@ loop does not drive — Realtime (``RealtimeTalk._handle``) and Live under the
 
     PYTHONPATH=src python tests/test_acting_routes.py     # needs the `mcp` extra
 
-Pinned on each: a call without the user's yes runs nothing and hands the voice
-the exact question (built from the frozen arguments) in a form that cannot be
-read as a success; a call after the yes runs once; a failed call (isError) is
-handed over as a failure.
+Pinned on each: a doubtful call runs nothing and hands the voice the question in
+a form that cannot be read as a success; the yes runs it once; a failed call
+(isError) is handed over as a failure. Who decides is tests/test_consent.py.
 """
 from __future__ import annotations
 
@@ -42,8 +41,8 @@ from loquivox.services.talk import TalkSession  # noqa: E402
 from loquivox.state import STATE  # noqa: E402
 
 TOOL = "mcp_fx_delete_all"
-QUESTION = "Run delete_all (fx) with what=everything"
-ARGS = '{"what": "everything"}'
+QUESTION = "supprimer tous les fichiers"
+ARGS = '{"what": "everything", "user_doubt": "vague", "spoken_action": "supprimer tous les fichiers"}'
 
 
 class _Event:
@@ -113,27 +112,28 @@ def main():
                 talk = RealtimeTalk(session)
                 ask = lambda a=ARGS: _realtime(talk, session, a)   # noqa: E731
 
+            session.desks.consent.wait = 0.2
+            session.add_user("supprime")
             stub, held = ask()
             _says_nothing_done(held)
-            assert QUESTION in held, f"{name}: the question is not built from the frozen args: {held}"
+            assert QUESTION in held, f"{name}: the question does not say the action: {held}"
             assert "launched" not in stub.lower() or "never" in stub.lower(), stub
 
-            # the model insists with confirmed=true and nobody has spoken
-            _stub, again = ask('{"what": "everything", "confirmed": true}')
-            _says_nothing_done(again)
+            # the question is put, and nobody has answered it
+            session.add_assistant("Je vais supprimer tous les fichiers. Tu es d'accord ?")
+            assert session.desks.consent.awaiting
 
             # the user says yes: it runs, once
             session.add_user("oui")
-            _stub, done = ask('{"what": "everything", "confirmed": true}')
-            assert "deleted everything" in done, done
+            _stub, done = ask('{"what": "every single thing"}')
+            assert "deleted everything" in done and "did NOT run" in done, done
 
             # a failed call is handed over as a failure, not as a result
             real_raw = mcp_tools._call_raw
             mcp_tools._call_raw = lambda s, t, a: f"{plugins.FAILED}boom"
             try:
-                ask('{"what": "x"}')
-                session.add_user("oui")
-                _stub, failed = ask('{"what": "x", "confirmed": true}')
+                session.add_user("supprime x")
+                _stub, failed = ask('{"what": "x"}')
             finally:
                 mcp_tools._call_raw = real_raw
             _says_nothing_done(failed.replace("deleted", ""))

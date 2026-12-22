@@ -105,6 +105,48 @@ for name in st.CHOICES:
         assert bytes(a.get_data()) != bytes(b.get_data()), (name, edge)
 print("✓ top and bottom tabs, all 7 styles, every size")
 
+# ---- the stowed tab keeps its proportions at every size, on every edge -----------
+def visible(name, edge, drop):
+    """(px into the screen, px along the edge) of the stowed tab's solid part."""
+    w, shown = cb.window_size(drop), cb.shown_px(st.theme(name).reach, cb.window_size(drop))
+    surf = stowed(name, edge, drop, "listening", 0.8)
+    far = edge in ("right", "bottom")                      # on screen: the window's first ``shown`` px
+    band = range(0, shown) if far else range(w - shown, w)
+    pts = [(a, b) for a in band for b in range(w)
+           if alpha(surf, *((b, a) if edge in ("top", "bottom") else (a, b))) > 100]
+    edge_px = shown if far else w - shown
+    deep = max(abs(edge_px - a - (0.5 if far else -0.5)) for a, _ in pts) + 0.5
+    return deep, max(b for _, b in pts) - min(b for _, b in pts) + 1
+
+
+for name in st.CHOICES:
+    for edge in EDGES:
+        deep0, long0 = visible(name, edge, cb.DROP)
+        for drop in (cb.DROP_MIN, 44, 76, cb.DROP_MAX):
+            k = drop / cb.DROP
+            deep, long = visible(name, edge, drop)
+            assert abs(deep - deep0 * k) <= 1.6, (name, edge, drop, "thickness", deep, deep0 * k)
+            assert abs(long - long0 * k) <= 2.5, (name, edge, drop, "length", long, long0 * k)
+print("✓ the tab follows the size, all styles, four edges")
+
+# ---- stowing then coming out leaves the size alone ------------------------------
+for drop in (cb.DROP_MIN, cb.DROP, cb.DROP_MAX):
+    w = cb.window_size(drop)
+    for edge in EDGES:
+        size = cb.Spring(float(drop))
+        b = NS(_sp={"dock": cb.Spring(0.0, 0.4), "size": size}, _drop=drop, _w=w, _docked=False,
+               _edge="right", _pos=against(edge, w), _kick=lambda: None, _screen_size=lambda: SCREEN,
+               area=None, resize=None)                     # a resize would raise
+        with tempfile.TemporaryDirectory() as d:
+            object.__setattr__(cb.CFG, "SETTINGS_FILE", Path(d) / "settings.json")
+            for move in (lambda: cb.CompanionBubble.dock(b, edge), lambda: cb.CompanionBubble.undock(b)):
+                move()
+                for _ in range(120):
+                    b._sp["dock"].step(1 / 60)
+                    cb.CompanionBubble._fit_window(b)
+        assert (b._drop, b._w, size.value, size.target) == (drop, w, drop, drop), (drop, edge)
+print("✓ stow and unstow keep the size")
+
 # ---- stow, restart, come out at the same place ---------------------------------
 with tempfile.TemporaryDirectory() as d:
     object.__setattr__(cb.CFG, "SETTINGS_FILE", Path(d) / "settings.json")

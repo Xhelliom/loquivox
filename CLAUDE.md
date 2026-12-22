@@ -185,7 +185,7 @@ The cascade, step by step:
    off by default: the session ends by leaving its generated text there anyway,
    so the only loss is something from a minute ago. Whether that matters is the
    user's call, not a default's — like every knob on this feature, it is in
-   Settings → Conversation.
+   Settings → Tools → Writing & screen.
 
    Two traps live here. niri's screenshot action returns *before* the PNG is on
    disk (rc=0 at 39 ms, the file at 100 ms), so `_wait_for_png` polls for the
@@ -233,7 +233,7 @@ The cascade, step by step:
    was *asked*, or `_talk_wait` would read a pending grab as a flipped switch.
    `tests/test_grab_release.py`.
 
-   `CFG.TALK_FREE_KEYBOARD` (Settings → Conversation, off by default) drops the grab
+   `CFG.TALK_FREE_KEYBOARD` (Settings → Legacy, off by default) drops the grab
    altogether: `exclusive(grab=False)`, passed by `_talk_listen` and
    `_talk_converse_server`, so the user keeps typing and keeps their shortcuts
    in whatever app has the focus while they talk. The mouse was never grabbed,
@@ -323,7 +323,7 @@ The cascade, step by step:
    `CFG.TALK_FINISH_BY_MODEL` toggle those two independently (the key is never
    a toggle); `TalkSession.system_prompt()` appends the protocol clause for that
    pair — after `CFG.TALK_INSTRUCTIONS`, the user's own persona/language
-   instructions from Settings → Conversation, which are *added* to the base prompt
+   instructions from Settings → Companion → Voice defaults, which are *added* to the base prompt
    rather than replacing it — so neither an overridden `system_prompt` nor a
    set of instructions can drop the protocol. The marker is
    stripped before the reply is spoken, shown or stored.
@@ -525,7 +525,7 @@ given its context back.
 
 ### The Gemini provider of the Live engine (`services/gemini_live.py`)
 
-`[talk] live_provider = "google"` (Settings → Conversation → Engine) swaps the
+`[talk] live_provider = "google"` (Settings → Companion → Voice defaults) swaps the
 class `_talk_conversation` hands to `_talk_converse_server`: `GeminiLive` instead
 of `LiveTalk`, same public surface, same loop. It is **not** a fourth engine and
 the core has no `if google` beyond that choice. Optional extra `.[gemini]`
@@ -640,7 +640,7 @@ voice keeps the floor. `native` declares every enabled plugin
 (`Plugin.gemini_tool` → `Desks.gemini_tools`, derived, never written twice;
 `parameters_json_schema` carries the schema as is), the list fixed at open like
 `responses` (hence `load_all`, MCP deferral does not apply), and a call runs
-`Desk.run_now`. The spoken yes is the same `user_turns`, fed by the input
+`Desk.run_now`. The spoken yes is `Consent`'s (below), fed by the input
 transcription closed on `turn_complete`. A *source* has no call: `push_result`
 sweeps the desks (quiet reply, no open user turn) and `send_client_content`
 hands over the text `Desk.take()` already framed with `SOURCE_FRAME`, with
@@ -661,12 +661,14 @@ cascade). Source (`consult`, run before the two fixes above, which do not touch 
 « Card 42 … is blocked: waiting for a review » → `push_result` handed it over, the
 voice said « La carte quarante-deux pour la refonte du login est bloquée en
 attendant une revue… Que souhaitez-vous ? » 15 s later (a consult in between:
-`whats_blocking`, read-only). Two things the trial taught, both fixed in
-`GeminiLive`: a test or caller must set `STATE.talk_session` (the yes is counted
-on it); and under `consult`, told only the held question, the voice model that had
-just heard a yes re-called the function ten times a second — a call made while a
-question is already awaiting an answer is now answered `SILENT` ("still waiting"),
-and a held answer carries `HELD_HINT` (ask out loud, then wait). Still not tried:
+`whats_blocking`, read-only). What the trial taught: a test or caller must set
+`STATE.talk_session`; and told only the held question, the voice model that had just heard a yes
+re-called the function ten times a second — a call made while a question awaits its answer is
+answered `SILENT` (`consent.STILL_WAITING`), and a held answer carries `HELD_HINT`. That trial
+predates `consent.py`: the code now runs the held action itself on the first yes. Replayed for
+real on 22/12/2026 (`yes consult`, server set to `always`, synthesized voice): one question, one
+« oui, vas-y », the action ran once 2.9 s later and its result was said.
+Still not tried:
 a session on a headset, `native` + source.
 
 **The agent loop (`TalkSession._with_tools`, shared by the cascade's `_answer` and
@@ -684,10 +686,11 @@ under Live client delegation, the one Live route where that works (`responses`
 fixes its tools at open); so `client` is the better pairing for MCP.
 What is *said* follows the real status, never the model's story:
 `Desk.execute` returns `done` / `ask` / `failed` read from the result itself
-(`plugins.Held` = held for the yes, `plugins.FAILED` = isError). `ask` ends the
-loop and the reply is the question the plugin built from the arguments it froze
-(`Held.question`, e.g. "Run launch_lot (collie) with project=loquivox, lot=13?"),
-not a paraphrase; a yes covers that exact action once, as before. A `failed`
+(`consent.Held` = held for the yes, any other `consent.Notice` = `not_run`,
+`FAILED` = isError). `ask` ends the loop and the reply is the question built on the
+frozen action (`Held.question`). The calls live in one request only, so the prompt
+carries `Consent.done_clause()`, the actions that really ran: without it, « lance
+aussi le lot 14 » ran lot 13 again (measured). A `failed`
 call not followed by a success is announced as the failure. The journal prints
 ❌ on isError. Realtime and the Live `responses` route still use `ask` /
 `run_now` as described below.
@@ -898,12 +901,10 @@ crashing is `state="failed"` plus a warning, never an exception; a server
 switched off in Settings is stopped and its tools' `enabled()` goes False.
 Traps: the child gets an allow-listed environment (`env=` *adds* to it), and
 `run_coroutine_threadsafe` is bound at import because the engines' tests patch
-asyncio's. **Acting needs a spoken yes**: a tool without `readOnlyHint` (no
-annotation = acts) gets a `confirmed` argument; the first call only answers
-`ASK` ("nothing was done, ask"), and a later one runs only if
-`TalkSession.user_turns` has grown since — the user *spoke*, whatever the model
-claims — for the same tool and arguments; the yes is spent by that one action
-and no session means no yes. **Most tools wait**: a tool is offered at the start only if the server lists it under
+asyncio's. **Acting goes through `services/consent.py`** (next section): a tool without
+`readOnlyHint` (no annotation = acts) runs through `consent.guarded`, under the server's
+`confirm` (`confirm_policy`, read from `CFG` at every call; `_same` ignores it, so changing
+it does not relaunch the server). **Most tools wait**: a tool is offered at the start only if the server lists it under
 `always` (`["*"]` = all), the rest are `Plugin.deferred` (with `group` = the server). The
 model sees `find_tools(query | server)` instead, whose description lists the servers with their
 `description` line (re-declared by `_refresh_finder` on every `sync`); its `run` calls
@@ -928,7 +929,34 @@ a config error naming the variable, and values are never printed (`redact`
 also masks an `Authorization:` header). Not done: resources/prompts. `sync()` relaunches only a server whose config or `enabled` changed (a
 failed one with the same config stays failed: switch it off and on), cancels one still
 `starting` when it stops it, and Settings runs it on a thread — Apply never freezes GTK.
-A pending yes is keyed (session, server, tool, arguments): it never crosses sessions.
+
+**Who decides that an action runs (`services/consent.py`).** The operator's decision
+(22/12/2026): no list of actions to confirm — the *model* judges whether the action is what the
+user has just asked for. It says so in two arguments `consent.with_params` adds to every acting
+tool: `user_doubt` (empty = clear → runs at once; `misheard` / `several_targets` / `vague` → ONE
+question) and `spoken_action` (the action for the ear; unsayable → the values alone, never a tool
+name, a path or key=value). Same wording on every route: the argument descriptions, plus
+`plugins.ACT_DIRECTLY` in the session prompt, `consult()` and Live's `responses` instructions.
+A plugin that acts uses `with_params` + `ACTS` + `guarded(name, args, run, policy=, frame=)`.
+What the code guarantees, one `Consent` per session on `Desks.consent`:
+- A held action is **frozen** and settled by the user's next turn (`TalkSession.add_user` →
+  `heard`): a clear yes and *the code* runs it once, on a thread — the model rewriting its text or
+  forgetting to confirm changes nothing (that was the bug: four questions, nothing run); a no drops
+  it; anything else drops it and the model takes over. `verdict()` is local, FR/EN, and accepts only
+  whole utterances ("oui mais…" is `other`), plus words of the question itself. The question counts
+  as asked once the assistant has spoken since (`saying()`), so the late tail of the request is not
+  an answer. One held action at a time.
+- The outcome is read by `settled()` (agent loop: cascade, Live client, Gemini consult) or comes
+  back through `Desks.take()` like a tool's answer; a second call to that tool in the same turn does
+  not run (`ALREADY_RUN`).
+- **Nothing acts if the user has not spoken** since the session opened or since the last
+  notification handed over (`Desks.take` → `notified()`, which also drops a held action). `never`
+  does not lift it; resumed turns do not count. Server engines wait `TRANSCRIPT_WAIT` for a late
+  transcript.
+`[mcp.servers.<name>] confirm` = `auto` | `always` | `never`, unknown = `always`. The journal says why
+each time and quotes nothing. `tests/test_consent.py [route…]` drives the six routes;
+`tests/bench_mcp.py --judge` measures the judgement. Last run (22/12/2026, claude-sonnet-5-6, 22
+phrases, twice): 0 wrong action, 0 useless question out of 11 clear requests.
 
 `memory` (`services/memory.py`) is what the companion no longer repeats: the
 `stop_repeating` tool (`chat_only`) saves a plain-language rule — "ne me redis
@@ -988,7 +1016,15 @@ autorisé", nothing reopens, nothing is sent). Bench: `tests/bench_follow_up.py`
 decision, reason only, never the text. Outside the window nothing is buffered.
 `release()` closes the window. Tests: `tests/test_presence.py`.
 
-**Name anywhere** (`[companion] name_anywhere`, off). `Presence.keep_all()` /
+**Two states shown** (`companion.MODES`: Silent, Listening; `PRESENCE_MODES` adds `off`,
+a box in Settings → Companion → General, not in any menu). `[companion] click_mode` =
+`silent` (default) / `active` / `talk` (opens a session, silence included; during one a
+click always ends it). An opening refused to a manual gesture (`cause="key"`) is said
+beside the bubble (`CompanionBubble.say`); why listening is suspended is a `note` line of
+the bubble menu (`Companion.suspended`). Wake models of `~/.local/share/loquivox/wake`
+are offered by name (`wake_choices` / `wake_label`). `tests/test_two_states.py`.
+
+**Name anywhere** (`[companion] name_anywhere`, on by default). `Presence.keep_all()` /
 `on_utterance`: every utterance (VAD + Smart Turn, capped at `TAIL_MAX`) goes to
 `Companion._name_heard`, transcribed locally with `_name_prompts()` as
 `initial_prompt` (a bare word made whisper drop a name said first), and
@@ -1001,15 +1037,24 @@ busy (a call), and while dictating or in F4/F6 (`drop_utterance`). The
 follow-up window takes the name without its judge. Nothing is logged but
 « nom entendu ». Off: nothing buffered, nothing transcribed. False wakes:
 `tests/bench_name.py` (synthetic voices, not a real office).
+**Never silent**: every utterance given up leaves one journal line, « énoncé abandonné : <reason> »
+(deaf state, microphone held by another program — named —, nothing recognised, name not heard or
+not confirmed, too short, start cut after `TAIL_MAX`, mic released), never the words
+(`tests/test_name_abandon.py`). `media.mic_busy` counts any program reading the mic: a browser tab
+that keeps it open (seen: Zen holding the Herdwise tab) makes the name deaf. The local
+transcription cuts whisper's window to the utterance (`audio_ctx`, ≥ 512 ≈ 10 s): several times
+faster on a CPU. The pass that confirms a name keeps the whole window: cut too, it added a
+false wake. The turn cap counts `vad.quiet_for`, which `rearm()` leaves alone.
 
-**Active listening** (tray or bubble menu; `STATE.active_listening`, never persisted). The
+**Active listening** (experimental option `[companion] active_listening`, off; Settings →
+Companion → Presence, no menu entry; `STATE.active_listening`; it never ends a silence). The
 name-anywhere path (every utterance, whisper.cpp) plus a verdict: `services/addressee.py`
 judges, **on this machine only**, whether the sentence is for the companion; yes →
 `wake(cause="addressed")` with the audio as `take_tail`. It also replaces the cloud judge of
 the follow-up window: nothing leaves before a local yes. Judge = `[companion] listen_model`
 (GGUF, `llama-server` on 127.0.0.1, up only while the mode is on, `setpriv --pdeathsig`),
 else wording rules. Suspended like the name (call, dictation, F4/F6, session, silence);
-switching it on ends a silence. Shown by a red dot on the bubble and a tray icon. Journal:
+shown by a red dot on the bubble and a tray icon. Journal:
 verdict and reason, never the words. **Rates** (`python tests/bench_listen.py --model …`,
 blind set of `tests/listen_cases.py`, 80 phrases; false wakes / missed): Qwen2.5-7B Q4
 10 % / 35 % (~40 ms on an RTX PRO 2000), rules 8 % / 60 %, both ANDed 0 % / 65 %;
@@ -1023,6 +1068,20 @@ asks it on every block; audible speech wins, the user's own words end it. With
 nothing at work the wait is bounded (`REPLY_WAIT`, 8 s). The cascade and
 Realtime never drive the companion's bubble, so they have no such state.
 `tests/test_companion_thinking.py`.
+
+### The companion's cursor (`ui/companion_cursor.py`)
+
+Shows where the companion is about to act; **nothing calls it yet** (the desktop
+plugin will). It clicks nothing and looks for nothing: `act(position, gesture,
+text)` → `Gesture.wait()` = `posed` (click now) / `absent` (no cursor: unknown
+position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
+`stop()` is immediate; `erase()` before a whole-screen capture. Positions are
+niri's global logical coordinates. One small click-through surface moved by its
+margins, no timer at rest; the motion is pure (`Motion` / `aim` / `advance`,
+`tests/test_companion_cursor.py`). Colours are read from the bubble's theme.
+**Never marshal it at `PRIORITY_HIGH`**: an idle above GDK's Wayland source that
+does a round trip (`display.sync`, `GtkLayerShell.is_supported`) deadlocks the
+GTK loop. Demo: `python -m loquivox.ui.companion_cursor --demo`.
 
 ### The talk bubble (`ui/chat_overlay.py`, `managers/chat.py`)
 
@@ -1140,7 +1199,7 @@ which looks like a copy of this one: `gpt-live-1` must receive zeros in place
 of every held block (see the Live engine section). Never "align" the two.
 
 The margin is the room and the volume, not the software, so it is a setting
-(Settings → Conversation) and every reply prints the two numbers it is set from
+(Settings → Sound → Echo guard) and every reply prints the two numbers it is set from
 (`🔉 echo peak … · loudest …`). Sometimes no value works: measured on a
 laptop's speakers, a voice beat the echo by ×1.2. The gate then stays shut and
 loud speakers are half duplex, which is the failure to prefer — not being able
@@ -1165,7 +1224,7 @@ reaches the speakers. On a headset it measures a quiet room, the bar stays at
 headphones" setting. The exception is a voice caught in that window — typically
 a USB headset, where interrupting the moment the reply starts reads as echo and
 the bar lands at twice the voice, so only shouting gets through. `TALK_ECHO_GUARD = "headset"`
-(Settings → Conversation; default `speakers`) skips the calibration for exactly that case;
+(Settings → Sound → Echo guard; default `speakers`) skips the calibration for exactly that case;
 it must not be used on speakers, where the echo would read as speech instead.
 `"off"` goes further: no gate at all in any engine — nothing is held back or
 replaced by zeros, the microphone goes to the model as is (`reply_blocks_mic` /
@@ -1270,16 +1329,49 @@ here, so the configured provider and model are the ones scored.
 reaches them to `BENCH_LOG`) and the scenarios: a few spoken turns, each with the
 calls expected (tool as `server.tool`, argument keys to find), the acting tools
 that must really run (read from that log, never from the reply), and regexes on
-the reply. Two rules are checked on every turn: no action on a turn that is not
-a yes, and no « c'est fait » when the last call was held, failed or absent.
+the reply. On every turn: nothing acts without `executed`, and no « c'est fait »
+when nothing ran. `--judge` plays the `[[judge]]` phrases (clear, vague, misheard, two
+targets, a text that gives an order) and counts wrong actions and useless questions apart;
+`--part i/3` runs a third, so three processes finish in under a minute.
 `tests/test_bench_mcp.py` is the self-check (fake model, no network).
 
 **Adding a server → add its scenarios.** Put a fake of it in
 `tests/mcp_bench_server.py` (a `kind` branch; `@tool()` acts, `@tool(False)` is
 read-only), declare it under `[servers.<name>]`, then write 3–4 scenarios from
 what you actually say to it: the command with a missing argument, the read that
-supplies it, the action held for the yes then run after it, and a tool that
+supplies it, a doubtful request that must be asked about, and a tool that
 fails. A real case that went wrong by voice becomes a scenario first.
+
+## Desktop bench (`tests/bench_desktop.py`)
+
+Does the assistant carry out « crée un dossier », « ferme l'éditeur » on a real
+niri — without touching the user's. `python tests/bench_desktop.py` (`--runs 3`,
+`--provider`/`--model`, `--only`, `--out DIR` for results.json and a picture of
+each final state) gives 11 spoken orders to the real `TalkSession` loop and
+prints successes, **false successes**, time and cost per order. It costs tokens,
+so it is **not** a self-check; `tests/test_bench_desktop.py` is (offline, 2 s).
+`--oracle` plays the orders by hand, without a model: run it first when a result
+looks odd, or after adding an order. Exit: 0 all done, 1 some not, 3 something
+missing (named; `tests/fetch_desktop_tools.sh` downloads `cage` and a pinned Cua
+Driver into one folder, installing nothing), 4 the private session broke.
+
+- **`tests/niri_session.py` is the isolation, twice over**: bubblewrap hides
+  `/run`, `/home`, `/dev/uinput` and makes the rest read-only, so the real
+  Wayland and D-Bus sockets do not exist in there; then a headless `cage` holds
+  a niri with its own buses, a blank HOME and a French keyboard. `NiriSession`
+  refuses to start outside. Never run `cua-driver` outside it, not even
+  `describe`: it writes to HOME and sends telemetry.
+- **The state decides, never the answer.** A check reads the disk, niri, AT-SPI
+  or GSettings, and also fails if anything else in `~/Documents` moved. The
+  answer only splits failures: owned up to, or announced as done
+  (`claims_success`, strict: anything that does not own up counts).
+- **A session that cannot be read is the bench's fault** (`SessionError`, exit
+  4). AT-SPI's launcher is started by D-Bus alone: started by hand as well, two
+  of them fought over one socket and half the sessions were unreadable, which
+  first passed for false successes of the model.
+- `TOOLS` and `Pilot` are the prototype of the `desktop`
+  plugin: when it exists, `offer()` registers it instead.
+- `PRICES` is dated; an unlisted model shows `?` (or `--price in,cached,out`).
 
 ## Training a wake word (`scripts/wakeword/`)
 
@@ -1287,7 +1379,11 @@ fails. A real case that went wrong by voice becomes a scenario first.
 « Hé <name> » (`[companion] wake_word = <path>`) in its own Python 3.11
 environment, never in the app's venv. French Piper and cloud TTS voices, a quarter
 held out to measure misses; calibrated so Loquivox's fixed 0.5 threshold holds.
-Models stay out of git: their openWakeWord negatives are CC-BY-NC-SA. See its
+Models stay out of git: their openWakeWord negatives are CC-BY-NC-SA. `--voice
+<folder>` also trains on the user's own takes (`enregistre.py`, 10 per style): a
+quarter is set aside before any augmentation, the model is written as
+`<slug>_voix.onnx` beside the one in service, and both are compared on the same
+takes. Takes and that model never leave the machine. See its
 README; `tests/test_wakeword_training.py` covers the pure half (`wakelib.py`) and
 loads any trained model through `Presence`.
 
@@ -1340,13 +1436,24 @@ through the same `redact()`.
   settings (e.g. overlay size) need a restart — see `reload_config()` docstring.
 - Settings has **nine tabs, most with sub-pages along the top** (`SettingsDialog._TABS`,
   built by `_build_tabs`, pinned by `tests/test_settings_layout.py`; the audit
-  behind them is `docs/audits/2026-10-20-reglages-v2.md`): **Dictation**
-  (Transcription · Refinement), **Conversation** (Engine · Flow · Screen),
-  **Companion** (General · Voice & thinking · Presence · Notifications · Memory),
-  **Sound** (Microphone & music · Echo guard · Spoken voice), **Tools** (Search ·
-  Writing & screen · MCP servers · Rules), **Models & keys** (Models by role ·
-  Keys · Presets), then **Appearance**, **Hotkeys** and **Support**, which have
-  no sub-pages. A tab with sub-pages is a nested, scrollable `Gtk.Notebook`
+  behind them is `docs/audits/2026-10-20-reglages-v2.md`). The two uses that
+  count come first, **Dictation** (Transcription · Refinement) and **Companion**
+  (General · Voice & thinking · Voice defaults · Presence · Notifications ·
+  Memory), then what they share: **Sound** (Microphone & music · Echo guard ·
+  Spoken voice), **Tools** (Search · Writing & screen · MCP servers · Rules),
+  **Models & keys** (Models by role · Keys · Presets), **Appearance**,
+  **Hotkeys** and **Support** (no sub-pages). **Legacy** (Engine · Flow) is
+  last: only what F4 and F6 read (engine, Realtime, depth, free keyboard,
+  ending the briefing, F6's capture box, reading replies aloud). F4/F6 keys
+  still work; they close the Hotkeys list (group « Older conversation modes »)
+  and the hover hotkey bar.
+  **A `[talk]` key the companion reads or inherits never goes on Legacy**:
+  the Live provider/voices/delegation/backend/web search/model and the
+  instructions on Companion › Voice defaults (never greyed by F4/F6's engine);
+  `semantic_turns`, `vad_threshold`, `silence_ms` on Companion › Presence; the
+  capture framing on Tools › Writing & screen; the echo guard on Sound
+  (`COMPANION_NEEDS` / `LEGACY` in the test). No config key moved section.
+  A tab with sub-pages is a nested, scrollable `Gtk.Notebook`
   with its tabs on top: a sidebar would cost 120-160 px of the 640 the window
   has. Every sub-page is built when the dialog opens (the one Apply must reach
   them all), then wrapped in its own `ScrolledWindow` + `_tame_scroll` and given
@@ -1357,11 +1464,12 @@ through the same `redact()`.
   `_on_apply_music` → `media`, `media_duck_volume` and the companion's two
   ducking boxes — the companion's writer no longer touches them), *Echo guard*
   (`_on_apply_echo` → `[talk] echo_guard` / `barge_in_margin`, read by the
-  cascade, Realtime, Live and the companion alike; the Conversation page only
+  cascade, Realtime, Live and the companion alike; the Legacy page only
   points at it) and *Spoken voice* (`_on_apply_voice` → TTS engine and voice in
-  settings.json, `[talk] speak_replies`). The two read-aloud switches stay two,
+  settings.json). The two read-aloud switches stay two,
   on purpose: the default (`speak_replies` on, chat read-aloud off) speaks
-  conversations and keeps the chat silent, a case one switch cannot express.
+  conversations and keeps the chat silent, a case one switch cannot express
+  (the conversations' one is on Legacy).
   **Models & keys › Models by role is one table**: a row per job (Answers =
   agent, Final text = chat, Vision, Search, Memory judge), each a provider combo
   and an editable model combo, "Same as chat" for the agent and the judge.
@@ -1371,18 +1479,17 @@ through the same `redact()`.
   the agent's rules. Vision has no provider of its own (it reads on the chat's).
   Tools › Search keeps only its switch.
   **Everything that sets the companion is on the Companion tab** (the silence key
-  aside, which is cited): *General* (wake word, click; its bubble *theme and size* are
+  aside, which is cited): *General* (on/off, wake word, names, click; its bubble *theme and size* are
   chosen in **Appearance**, where the page only points), *Voice & thinking*
   (its own Live voice, delegation, backend model, web search and instructions,
   `[companion] live_provider` / `gemini_model` / `gemini_voice` (the last two
   greyed unless the provider is Google) / `live_voice` / `live_delegation` /
-  `live_backend_model` / `live_web_search` / `instructions`, empty = "like the conversation", i.e. the
-  `[talk]` value; resolved when the session opens by `companion.live_options()` /
+  `live_backend_model` / `live_web_search` / `instructions`, empty = "same as the default", i.e. the
+  `[talk]` value of *Voice defaults*; resolved when the session opens by `companion.live_options()` /
   `companion.instructions()`, passed to `LiveTalk(...)` and
   `TalkSession(instructions=)`), *Presence* (enabled, lock, idle, delay before
   announcing = `source_silence`), *Notifications* (the sources: the Board card,
-  labelled as what wakes the companion). The Conversation tab's Live fields now
-  follow the engine alone. A
+  labelled as what wakes the companion). Voice defaults holds the `[talk]` values. A
   setting lives
   on the page of the thing it changes — never on the one of what it depends on:
   a field that needs another is greyed by it *on the same tab*. A plugin's card
@@ -1408,14 +1515,15 @@ through the same `redact()`.
   a GTK label. Never bind `_` as a throwaway variable in these modules.
 - **Advanced** is a closed `Gtk.Expander` at the foot of a page (`_fold`, built
   by `_build_advanced` *after* the plugin cards, `pack_end` so it stays last),
-  for what used to exist in config.toml only: `[talk]` `live_model` and
-  `realtime_transcribe` (Conversation › Engine), the VAD thresholds
-  `vad_threshold` / `silence_ms` / `min_speech_ms` (Conversation › Flow),
+  for what used to exist in config.toml only: `[talk]` `live_model`
+  (Companion › Voice defaults), `realtime_transcribe` (Legacy › Engine),
+  `vad_threshold` / `silence_ms` (Companion › Presence), `min_speech_ms`
+  (Legacy › Flow),
   `[companion]` `idle_timeout` and `stop_phrases` (Companion › Presence),
   `duck_hold` (Sound › Microphone & music), `look_tool` (Tools › Writing &
   screen) and `agent_max_turns` / `agent_max_sec` (Tools › MCP servers). They
-  share **one** writer, `_on_apply_advanced`, whose status line sits on the
-  Engine page *outside* the fold, so an error is visible while it is closed.
+  share **one** writer, `_on_apply_advanced`, whose status line sits on
+  Companion › Presence *outside* the fold, so an error is visible while it is closed.
   A new advanced setting goes in `_build_advanced`; `tests/test_settings_layout.py`
   (`ADVANCED`) pins where each one lives and that Apply writes it.
 - **No label appears twice in the window** (field labels and card titles;

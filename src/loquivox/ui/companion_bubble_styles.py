@@ -400,8 +400,7 @@ def signal_tab(cr, look: Look, rig: Rig, unit: float) -> None:
     lengthens with the voice. Origin on the edge, -x into the screen."""
     c, cloud = _sig_colour(rig.w)
     length = signal_tab_length(unit)
-    half = min(_TAB_HALF * unit, cb.TAB_HIT - 0.5)               # never wider than the strip on screen
-    k = half / _TAB_HALF
+    half, k = _TAB_HALF * unit, unit
     _capsule(cr, -half, -length / 2, 2 * half, length)
     cr.set_source_rgba(0.075, 0.085, 0.105, 0.97)
     cr.fill_preserve()
@@ -520,7 +519,7 @@ def orbe_tab(cr, look: Look, rig: Rig, unit: float) -> None:
     c, cloud = _sig_colour(rig.w)
     pulse = max(0.0, min(_ORB_PEAK, cloud * (0.35 + 0.35 * math.sin(rig.sig_breath * 1.6) + 0.5 * look.level)))
     length = (_ORB_LEN + _ORB_SWELL * pulse) * unit
-    half = min((6 + 2 * pulse) * unit, cb.TAB_HIT - 0.5)         # never wider than the strip on screen
+    half = (6 + 2 * pulse) * unit
     cr.save()
     cr.scale((16 + 8 * pulse) * unit, (16 + 8 * pulse) * 1.6 * unit)
     g = cairo.RadialGradient(0, 0, 0, 0, 0, 1)
@@ -652,7 +651,7 @@ def regard_tab(cr, look: Look, rig: Rig, unit: float) -> None:
     _rgb, cloud = _sig_colour(rig.w)
     pulse = max(0.0, min(1.0, cloud * (0.25 + 0.25 * math.sin(rig.sig_breath * 1.6) + 0.5 * look.level)))
     k = _PEEK * unit
-    out = max(cb.TAB_HIT, _PEEK_OUT * unit)
+    out = _PEEK_OUT * unit
     cr.translate(R * k - out, 0)
     into = {"top": (0, 1), "bottom": (0, -1)}.get(look.edge)
     if into:        # the tab is turned a quarter: turn the face back, it stays upright

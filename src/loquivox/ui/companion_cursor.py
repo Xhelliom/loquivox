@@ -1,0 +1,664 @@
+"""
+The companion's own cursor: shows where it is about to act, and says when to act.
+
+It does **not** click, read a window or look for anything: the caller (the desktop
+plugin) gives a position in the compositor's logical screen coordinates, a gesture
+and a short line of text.
+
+    cursor = CompanionCursor()
+    g = cursor.act((812, 430), "click", "Ouvrir « Fichiers »")
+    if g.wait() != "stopped":      # "posed": the tip is on the target; "absent": no cursor
+        click(812, 430)
+    cursor.erase()                 # before any whole-screen capture
+    cursor.stop()                  # everything off, at once
+
+``act``, ``finish``, ``stop`` and ``erase`` can be called from any thread;
+``wait`` from any thread but the GTK one (use ``on_posed`` there). An unknown
+position (None, not finite, on no screen) or a compositor without layer-shell
+means no cursor at all, never an approximate one: the gesture ends "absent".
+
+The motion is a critically damped spring chasing a point that eases along a
+slightly curved path, so it starts, flows and brakes without bouncing, and a new
+target bends the course instead of cutting it. The arrow turns into its course a
+little late and is upright again before it touches. ``Motion`` / ``aim`` /
+``advance`` are pure (``tests/test_companion_cursor.py``). With GTK animations
+off it just slides straight, unturned, with no ripple.
+
+The surface is one small layer-shell window moved by its margins, click-through
+and focus-less. A timer runs only while something moves.
+
+    python -m loquivox.ui.companion_cursor --demo
+    python -m loquivox.ui.companion_cursor --at 600 400 --gesture type --text "Écrit…"
+"""
+from __future__ import annotations
+
+import math
+import threading
+import time
+from dataclasses import dataclass, replace
+from typing import Callable, Optional, Tuple
+
+import cairo
+
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+gi.require_version('Pango', '1.0')
+gi.require_version('PangoCairo', '1.0')
+from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo
+
+try:
+    gi.require_version('GtkLayerShell', '0.1')
+    from gi.repository import GtkLayerShell
+    HAS_LAYER_SHELL = True
+except (ValueError, ImportError):
+    HAS_LAYER_SHELL = False
+
+Point = Tuple[float, float]
+
+GESTURES = ("click", "double_click", "type", "wait")
+
+# --------------------------------------------------------------------- physics
+REST = -3 * math.pi / 4     # heading of an upright cursor: the tip points up and left
+STIFFNESS = 42.0            # rad/s of the spring (critically damped: friction, no bounce)
+MAX_TRAVEL = 0.40           # s after the last aim: the tip is put on the target
+TURN_TAU = 0.03             # s the arrow lags behind its course
+BOW = 0.10                  # sideways bulge of the path, as a share of its length
+BOW_MAX = 70.0              # px
+_STEP = 1 / 480
+
+
+def _smooth(x: float) -> float:
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _wrap(a: float) -> float:
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+@dataclass(frozen=True)
+class Motion:
+    """Where the tip is and where it is going. Immutable: ``advance`` returns the next one."""
+    x: float
+    y: float
+    goal: Point
+    start: Point                 # where the chased point left from at the last ``aim``
+    vx: float = 0.0
+    vy: float = 0.0
+    heading: float = REST
+    t: float = 0.0               # s since the last ``aim``
+    duration: float = 0.0        # s the chased point takes to reach the goal
+    bow: float = 0.0             # px of sideways bulge
+    plain: bool = False          # animations off: a straight slide
+    done: bool = False
+
+    @classmethod
+    def at(cls, point: Point) -> "Motion":
+        x, y = point
+        return cls(x, y, goal=(x, y), start=(x, y), done=True)
+
+    def chased(self) -> Point:
+        """The point the spring pulls toward, ``t`` seconds after the last ``aim``."""
+        k = _smooth(self.t / self.duration) if self.duration else 1.0
+        dx, dy = self.goal[0] - self.start[0], self.goal[1] - self.start[1]
+        side = self.bow * math.sin(math.pi * k) / (math.hypot(dx, dy) or 1.0)
+        return (self.start[0] + dx * k + dy * side, self.start[1] + dy * k - dx * side)
+
+
+def aim(m: Motion, goal: Point, plain: bool = False) -> Motion:
+    """A new target, from rest or mid-flight: position, speed and heading carry over."""
+    # mid-flight the chased point keeps its place, so the pull does not jump
+    start = m.chased() if not m.done else (m.x, m.y)
+    dist = math.hypot(goal[0] - start[0], goal[1] - start[1])
+    if plain:
+        return replace(m, goal=goal, start=(m.x, m.y), t=0.0, duration=0.15, bow=0.0,
+                       heading=REST, vx=0.0, vy=0.0, plain=True, done=False)
+    return replace(m, goal=goal, start=start, t=0.0, plain=False, done=False,
+                   duration=min(0.21, 0.14 + dist / 12000),
+                   bow=min(BOW_MAX, BOW * dist) if m.done else 0.0)
+
+
+def advance(m: Motion, dt: float) -> Motion:
+    """``m`` after ``dt`` seconds. Pure."""
+    if m.done or dt <= 0:
+        return m
+    x, y, vx, vy, heading, t = m.x, m.y, m.vx, m.vy, m.heading, m.t
+    n = max(1, math.ceil(dt / _STEP))
+    h = dt / n
+    w = STIFFNESS
+    for _ in range(n):
+        t += h
+        cx, cy = replace(m, t=t).chased()
+        if m.plain:
+            x, y = cx, cy
+        else:
+            vx += (w * w * (cx - x) - 2 * w * vx) * h
+            vy += (w * w * (cy - y) - 2 * w * vy) * h
+            x += vx * h
+            y += vy * h
+            left = math.hypot(m.goal[0] - x, m.goal[1] - y)
+            speed = math.hypot(vx, vy)
+            # turned into the course when it moves fast and still has way to go
+            follow = _smooth((left - 14) / 90) * _smooth((speed - 120) / 500)
+            want = REST + follow * _wrap(math.atan2(vy, vx) - REST)
+            heading += _wrap(want - heading) * (1 - math.exp(-h / TURN_TAU))
+        left = math.hypot(m.goal[0] - x, m.goal[1] - y)
+        settled = (t >= m.duration and left < 1.0 and math.hypot(vx, vy) < 90
+                   and abs(_wrap(heading - REST)) < 0.12)
+        if settled or t >= (m.duration if m.plain else MAX_TRAVEL):
+            return replace(m, x=m.goal[0], y=m.goal[1], vx=0.0, vy=0.0,
+                           heading=REST, t=t, done=True)
+    return replace(m, x=x, y=y, vx=vx, vy=vy, heading=heading, t=t)
+
+
+# --------------------------------------------------------------------- drawing
+PAD = 36                     # px around the tip: the arrow at any angle, the ripple
+PRESS = 0.07                 # s from arrival to the tip being down: "posed" fires then
+RIPPLE = 0.32                # s
+DOUBLE_GAP = 0.11            # s between the two presses of a double click
+LINGER = 1.6                 # s a finished gesture stays on screen
+FADE = 0.2                   # s
+BUSY_MAX = 30.0              # s: a "type"/"wait" nobody finishes fades by itself
+ENTRY = (190.0, 130.0)       # px: where a cursor that was not there comes in from
+TEXT_MAX = 48                # characters
+_PILL_GAP, _PILL_H = 16, 26
+_INK = (0.97, 0.98, 1.0)
+_GLASS = (0.04, 0.07, 0.12)
+
+
+def theme_colors() -> Tuple[tuple, tuple]:
+    """(arrow, ripple) of the bubble's current theme. Read only, at every gesture."""
+    from loquivox.ui import companion_bubble as cb
+    from loquivox.ui import companion_bubble_styles as styles
+    name = styles.current_style()
+    if name == "regard":                      # a blue character, a coral ring for the session
+        return styles._SIG_BLUE, styles._SIG_CORAL
+    if name in ("signal", "orbe"):
+        return styles._SIG_CORAL, styles._SIG_CORAL
+    return cb.STATES["cloud"], cb.STATES["cloud"]
+
+
+def press_depth(since: float, double: bool) -> float:
+    """0..1: how far the cursor is pushed in, ``since`` seconds after arrival."""
+    def one(s: float) -> float:
+        if s <= 0:
+            return 0.0
+        return _smooth(s / PRESS) if s < PRESS else 1 - _smooth((s - PRESS) / 0.09)
+    return max(one(since), one(since - DOUBLE_GAP) if double else 0.0)
+
+
+def paint_arrow(cr, tip: Point, heading: float, press: float, fill, alpha: float) -> None:
+    cr.save()
+    cr.translate(*tip)
+    cr.rotate(heading)
+    cr.scale(1 - 0.2 * press, 1 - 0.2 * press)
+    for dx, a in ((2.5, 0.28), (0.0, 1.0)):         # a soft shadow, then the arrow
+        cr.new_path()
+        cr.move_to(-dx, dx)
+        for px, py in ((-24, 10), (-18, 0), (-24, -10)):
+            cr.line_to(px - dx, py + dx)
+        cr.close_path()
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        if dx:
+            cr.set_source_rgba(0, 0, 0, a * alpha)
+            cr.fill()
+        else:
+            cr.set_source_rgba(*fill, alpha)
+            cr.fill_preserve()
+            cr.set_source_rgba(*_INK, alpha)
+            cr.set_line_width(1.8)
+            cr.stroke()
+    cr.restore()
+
+
+def paint_ripple(cr, tip: Point, since: float, rgb, alpha: float) -> None:
+    k = since / RIPPLE
+    if not 0 <= k < 1:
+        return
+    radius = 4 + 27 * (1 - (1 - k) ** 2)
+    for color, width in ((_INK, 4.5), (rgb, 2.5)):
+        cr.new_path()
+        cr.set_source_rgba(*color, (1 - k) * alpha)
+        cr.set_line_width(width)
+        cr.arc(*tip, radius, 0, 2 * math.pi)
+        cr.stroke()
+
+
+def paint_busy(cr, tip: Point, kind: str, since: float, rgb, alpha: float, still: bool) -> None:
+    """Beside the upright arrow: a blinking text caret (typing) or three dots (waiting)."""
+    x, y = tip[0] + 20, tip[1] - 7          # above the arrow's body
+    if kind == "type":
+        if not still and int(since / 0.45) % 2:
+            return
+        for color, width in ((_INK, 4.5), (rgb, 2.2)):
+            cr.new_path()
+            cr.set_source_rgba(*color, alpha)
+            cr.set_line_width(width)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.move_to(x, y - 8)
+            cr.line_to(x, y + 8)
+            for end in (y - 8, y + 8):
+                cr.move_to(x - 3.5, end)
+                cr.line_to(x + 3.5, end)
+            cr.stroke()
+    elif kind == "wait":
+        for i in range(3):
+            up = 0.0 if still else max(0.0, math.sin(since * 6 - i * 0.9))
+            cr.new_path()
+            cr.arc(x - 4 + i * 7, y - 3 * up, 2.6, 0, 2 * math.pi)
+            cr.set_source_rgba(*rgb, alpha)
+            cr.fill_preserve()
+            cr.set_source_rgba(*_INK, alpha)
+            cr.set_line_width(1)
+            cr.stroke()
+
+
+class _Window(Gtk.Window):
+    """The small surface: the tip sits at ``self.tip`` in it, wherever it is moved."""
+
+    def __init__(self, monitor, draw: Callable):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_app_paintable(True)
+        self.set_decorated(False)
+        self.set_accept_focus(False)
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "loquivox-cursor")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_exclusive_zone(self, -1)       # margins count from the screen edge
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
+        GtkLayerShell.set_monitor(self, monitor)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.LEFT, True)
+        self.connect("draw", draw)
+        self.connect("realize", self._pass_through)
+        self.connect("map-event", self._pass_through)
+
+    def _pass_through(self, *_a) -> bool:
+        self.input_shape_combine_region(cairo.Region())     # every click goes below
+        return False
+
+
+class Gesture:
+    """What ``act`` returns. ``outcome``: "pending", "posed", "absent" or "stopped"."""
+
+    def __init__(self, on_posed: Optional[Callable[[], None]] = None):
+        self.outcome = "pending"
+        self._done = threading.Event()
+        self._on_posed = on_posed
+
+    def _end(self, outcome: str) -> None:
+        if self._done.is_set():
+            return
+        self.outcome = outcome
+        self._done.set()
+        if outcome == "posed" and self._on_posed:
+            try:
+                self._on_posed()
+            except Exception as exc:
+                print(f"⚠️  Cursor callback failed: {type(exc).__name__}: {exc}")
+
+    def wait(self, timeout: float = 2.0) -> str:
+        """Blocks until the tip is down (never on the GTK thread). Too late = "stopped"."""
+        return self.outcome if self._done.wait(timeout) else "stopped"
+
+
+class CompanionCursor:
+    """One cursor. All GTK work happens on the main loop; see the module docstring."""
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._serial = 0                 # bumped by act/stop/erase: older work is dropped
+        self._gesture: Optional[Gesture] = None
+        self._win: Optional[_Window] = None
+        self._monitor = None
+        self._motion: Optional[Motion] = None
+        self._timer = 0
+        self._kind = "click"
+        self._text = ""
+        self._still = False              # GTK animations off
+        self._colors = ((1, 0, 0), (1, 0, 0))
+        self._arrived: Optional[float] = None    # monotonic time of arrival
+        self._ended: Optional[float] = None      # when the activity was over: linger, then fade
+        self._last = 0.0
+        self._tip = (PAD, PAD)
+        self._pill = (0.0, 0.0, 0.0)             # x, y, width in the window
+        try:
+            theme_colors()                       # the first import costs a gesture's time
+        except Exception:
+            pass                                 # ``act`` says so, and goes without a cursor
+
+    # ------------------------------------------------------------ any thread
+    def act(self, position: Optional[Point], gesture: str = "click", text: str = "",
+            *, on_posed: Optional[Callable[[], None]] = None) -> Gesture:
+        """Go there and make the gesture. ``on_posed`` runs on the GTK thread, at the
+        moment to click: keep it short (hand the click to a thread)."""
+        if gesture not in GESTURES:
+            raise ValueError(f"unknown gesture: {gesture}")
+        handle = Gesture(on_posed)
+        with self._lock:
+            serial = self._supersede(handle)
+        def start() -> None:
+            try:
+                self._start(serial, position, gesture, text)
+            except Exception as exc:          # a broken cursor never blocks the action
+                print(f"⚠️  Cursor unavailable: {type(exc).__name__}: {exc}")
+                self._remove()
+                self._resolve(serial, "absent")
+        self._on_main(start)
+        return handle
+
+    def finish(self) -> None:
+        """The typing or the waiting is over: linger a moment, then fade."""
+        with self._lock:
+            serial = self._serial
+
+        def end() -> None:
+            if serial == self._serial and self._win and self._ended is None:
+                self._ended = time.monotonic()
+                self._run()
+        self._on_main(end)
+
+    def stop(self) -> None:
+        """Everything off now. A pending gesture ends "stopped" before this returns."""
+        with self._lock:
+            serial = self._supersede(None)
+        self._on_main(lambda: serial == self._serial and self._remove())
+
+    def erase(self, timeout: float = 1.0) -> bool:
+        """``stop``, and wait until the compositor has taken the cursor off the screen.
+        True: it is safe to capture."""
+        with self._lock:
+            self._supersede(None)
+        gone = threading.Event()
+
+        def remove() -> None:
+            self._remove()
+            display = Gdk.Display.get_default()
+            if display:
+                display.sync()          # a round trip: the unmap has been processed
+            gone.set()
+        self._on_main(remove)
+        return gone.wait(timeout)
+
+    # ------------------------------------------------------------- internals
+    def _supersede(self, handle: Optional[Gesture]) -> int:
+        self._serial += 1
+        if self._gesture:
+            self._gesture._end("stopped")
+        self._gesture = handle
+        return self._serial
+
+    def _on_main(self, fn: Callable) -> None:
+        if GLib.MainContext.default().is_owner():
+            fn()
+            return
+
+        def once() -> bool:
+            fn()
+            return False
+        # Default idle priority, never higher: above GDK's Wayland source, a round trip
+        # in here (``sync``, ``is_supported``) waits for a reply that source holds back.
+        GLib.idle_add(once)
+
+    def _resolve(self, serial: int, outcome: str) -> None:
+        with self._lock:                      # a stop() cannot slip between check and call
+            if serial == self._serial and self._gesture:
+                self._gesture._end(outcome)
+
+    def _monitor_at(self, point) -> Optional[object]:
+        try:
+            x, y = float(point[0]), float(point[1])
+        except (TypeError, ValueError, IndexError):
+            return None
+        display = Gdk.Display.get_default()
+        if display is None or not (math.isfinite(x) and math.isfinite(y)):
+            return None
+        for i in range(display.get_n_monitors()):
+            monitor = display.get_monitor(i)
+            g = monitor.get_geometry()
+            if g.x <= x < g.x + g.width and g.y <= y < g.y + g.height:
+                return monitor
+        return None
+
+    def _start(self, serial: int, position, gesture: str, text: str) -> None:
+        if serial != self._serial:
+            return
+        monitor = self._monitor_at(position) if HAS_LAYER_SHELL else None
+        if monitor is None or not GtkLayerShell.is_supported():
+            self._remove()
+            self._motion = None               # where we were says nothing any more
+            self._resolve(serial, "absent")
+            return
+        goal = (float(position[0]), float(position[1]))
+        settings = Gtk.Settings.get_default()
+        self._still = bool(settings) and not settings.get_property("gtk-enable-animations")
+        if monitor is not self._monitor:
+            self._remove()
+            self._motion, self._monitor = None, monitor
+        g = monitor.get_geometry()
+        motion = self._motion
+        if motion is None:                    # comes in from the side that has room
+            sx = -1 if goal[0] - g.x > g.width / 2 else 1
+            sy = -1 if goal[1] - g.y > g.height / 2 else 1
+            motion = Motion.at((goal[0] + sx * ENTRY[0], goal[1] + sy * ENTRY[1]))
+        self._motion = aim(motion, goal, plain=self._still)
+        self._kind, self._text = gesture, " ".join(text.split())
+        if len(self._text) > TEXT_MAX:
+            self._text = self._text[:TEXT_MAX - 1] + "…"
+        self._colors = theme_colors()
+        self._arrived = self._ended = None
+        self._last = time.monotonic()
+        if self._win is None:
+            self._win = _Window(monitor, self._on_draw)
+        self._layout(goal, g)
+        self._place()
+        self._win.show_all()
+        self._run()
+
+    def _layout(self, goal: Point, g) -> None:
+        """Window size and the tip's place in it; the text goes where the screen has room."""
+        width = 0.0
+        if self._text:
+            width = self._text_layout(self._win.create_pango_context()).get_pixel_size()[0] + 20
+        left = bool(width) and goal[0] + _PILL_GAP + width > g.x + g.width
+        up = goal[1] + PAD + _PILL_H > g.y + g.height
+        w = 2 * PAD + max(0.0, _PILL_GAP + width - PAD)
+        h = 2 * PAD + _PILL_H
+        tip = (w - PAD if left else PAD, h - PAD if up else PAD)
+        self._tip = tip
+        px = tip[0] - _PILL_GAP - width if left else tip[0] + _PILL_GAP
+        py = tip[1] - PAD - _PILL_H + 6 if up else tip[1] + PAD - 6
+        self._pill = (px, py, width)
+        self._win.set_size_request(math.ceil(w) + 1, math.ceil(h) + 1)
+        self._win.resize(math.ceil(w) + 1, math.ceil(h) + 1)
+
+    def _text_layout(self, context) -> "Pango.Layout":
+        layout = Pango.Layout.new(context)
+        layout.set_font_description(Pango.FontDescription("Sans 10"))
+        layout.set_text(self._text, -1)
+        return layout
+
+    def _place(self) -> None:
+        """Margins are whole pixels; the fraction is left to the drawing (``_on_draw``)."""
+        g = self._monitor.get_geometry()
+        GtkLayerShell.set_margin(self._win, GtkLayerShell.Edge.LEFT,
+                                 math.floor(self._motion.x - g.x - self._tip[0]))
+        GtkLayerShell.set_margin(self._win, GtkLayerShell.Edge.TOP,
+                                 math.floor(self._motion.y - g.y - self._tip[1]))
+        self._win.queue_draw()
+
+    def _run(self, period: int = 16) -> None:
+        if self._timer:
+            GLib.source_remove(self._timer)
+        self._timer = GLib.timeout_add(period, self._tick)
+
+    def _tick(self) -> bool:
+        now = time.monotonic()
+        dt, self._last = min(0.05, now - self._last), now
+        m = self._motion
+        if not m.done:
+            self._motion = advance(m, dt)
+            self._place()
+            return True
+        if self._arrived is None:
+            self._arrived = now
+        since = now - self._arrived
+        if since < PRESS and not self._still:
+            self._win.queue_draw()
+            return True
+        # the tip is down: draw it there, then tell the caller
+        self._resolve(self._serial, "posed")
+        clicking = self._kind in ("click", "double_click")
+        if clicking:
+            busy_for = 0.0 if self._still else (
+                PRESS + RIPPLE + (DOUBLE_GAP if self._kind == "double_click" else 0))
+            if self._ended is None and since >= busy_for:
+                self._ended = now
+        elif self._ended is None and since >= BUSY_MAX:
+            self._ended = now
+        self._win.queue_draw()
+        if self._ended is None:
+            if clicking:
+                return True
+            if self._still:                   # nothing moves: one timer for the safety cap
+                self._timer = GLib.timeout_add(int((BUSY_MAX - since) * 1000) + 20, self._tick)
+                return False
+            self._run(66)                     # caret and dots
+            return False
+        idle = now - self._ended
+        if idle < LINGER:                     # at rest: no frames until it fades
+            self._timer = GLib.timeout_add(int((LINGER - idle) * 1000) + 5, self._tick)
+            return False
+        if idle < LINGER + (0 if self._still else FADE):
+            self._run()
+            return False
+        self._timer = 0
+        self._remove()
+        return False
+
+    def _remove(self) -> None:
+        if self._timer:
+            GLib.source_remove(self._timer)
+            self._timer = 0
+        if self._motion and not self._motion.done:       # cut short: it starts again from here
+            self._motion = Motion.at((self._motion.x, self._motion.y))
+        if self._win:
+            self._win.destroy()
+            self._win = None
+
+    def _on_draw(self, _w, cr) -> bool:
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        m, g = self._motion, self._monitor.get_geometry()
+        now = time.monotonic()
+        lx, ly = m.x - g.x - self._tip[0], m.y - g.y - self._tip[1]
+        tip = (self._tip[0] + lx - math.floor(lx), self._tip[1] + ly - math.floor(ly))
+        alpha = 1.0
+        if self._ended is not None and not self._still:
+            alpha = 1 - _smooth((now - self._ended - LINGER) / FADE)
+        fill, ring = self._colors
+        since = -1.0 if self._arrived is None else now - self._arrived
+        press = 0.0
+        if self._kind in ("click", "double_click") and not self._still:
+            press = press_depth(since, self._kind == "double_click")
+            paint_ripple(cr, tip, since - PRESS, ring, alpha)
+            if self._kind == "double_click":
+                paint_ripple(cr, tip, since - PRESS - DOUBLE_GAP, ring, alpha)
+        elif since >= 0 and self._ended is None:
+            paint_busy(cr, tip, self._kind, since, ring, alpha, self._still)
+        paint_arrow(cr, tip, m.heading, press, fill, alpha)
+        if self._text:
+            self._draw_pill(cr, ring, alpha)
+        return True
+
+    def _draw_pill(self, cr, rgb, alpha: float) -> None:
+        x, y, w = self._pill
+        r = _PILL_H / 2
+        cr.new_path()
+        cr.arc(x + w - r, y + r, r, -math.pi / 2, math.pi / 2)
+        cr.arc(x + r, y + r, r, math.pi / 2, 3 * math.pi / 2)
+        cr.close_path()
+        cr.set_source_rgba(*_GLASS, 0.9 * alpha)
+        cr.fill_preserve()
+        cr.set_source_rgba(*rgb, 0.9 * alpha)
+        cr.set_line_width(1.2)
+        cr.stroke()
+        layout = self._text_layout(PangoCairo.create_context(cr))
+        cr.move_to(x + 10, y + (_PILL_H - layout.get_pixel_size()[1]) / 2)
+        cr.set_source_rgba(*_INK, alpha)
+        PangoCairo.show_layout(cr, layout)
+
+
+# ------------------------------------------------------------------------ demo
+def _demo_script(cursor: CompanionCursor, say: Callable[[str], None]) -> None:
+    """Departure, turn, upright arrival, click, double click, typing, waiting, a new
+    target mid-flight and a stop, at places relative to the first screen."""
+    g = Gdk.Display.get_default().get_monitor(0).get_geometry()
+
+    def at(fx: float, fy: float) -> Point:
+        return (round(g.x + g.width * fx), round(g.y + g.height * fy))
+
+    def go(point: Point, gesture: str, text: str, hold: float) -> None:
+        handle = cursor.act(point, gesture, text)
+        began = time.monotonic()
+        say(f"{gesture} {point}: {handle.wait()} after {time.monotonic() - began:.3f} s")
+        time.sleep(hold)
+
+    go(at(0.62, 0.34), "click", "Ouvrir « Fichiers »", 0.9)
+    go(at(0.22, 0.62), "click", "Choisir le dossier", 0.9)
+    go(at(0.72, 0.70), "double_click", "Ouvrir le rapport", 1.0)
+    go(at(0.35, 0.28), "type", "Écrit le titre", 1.6)
+    cursor.finish()
+    time.sleep(0.5)
+    go(at(0.55, 0.55), "wait", "Attend la fenêtre", 1.6)
+    say("change of target mid-flight")
+    cursor.act(at(0.92, 0.20), "click", "Ailleurs")
+    time.sleep(0.13)
+    go(at(0.18, 0.22), "click", "Finalement ici", 0.9)
+    say("stop mid-flight")
+    handle = cursor.act(at(0.85, 0.85), "click", "Jamais fini")
+    time.sleep(0.12)
+    cursor.stop()
+    say(f"stopped gesture: {handle.wait()}")
+
+
+def main(argv=None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description="Try the companion's cursor (it clicks nothing).")
+    parser.add_argument("--demo", action="store_true", help="play every gesture")
+    parser.add_argument("--at", nargs=2, type=float, metavar=("X", "Y"))
+    parser.add_argument("--gesture", choices=GESTURES, default="click")
+    parser.add_argument("--text", default="Ici")
+    parser.add_argument("--hold", type=float, default=2.0, help="seconds before leaving (--at)")
+    args = parser.parse_args(argv)
+    if not args.demo and not args.at:
+        parser.error("--demo or --at X Y")
+    if not Gtk.init_check()[0]:
+        print("❌ No display.")
+        return 1
+    cursor = CompanionCursor()
+
+    def play() -> None:
+        try:
+            if args.demo:
+                _demo_script(cursor, lambda line: print(line, flush=True))
+            else:
+                print(cursor.act(tuple(args.at), args.gesture, args.text).wait(), flush=True)
+                time.sleep(args.hold)
+        finally:
+            cursor.erase()
+            GLib.idle_add(Gtk.main_quit)
+
+    threading.Thread(target=play, daemon=True).start()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

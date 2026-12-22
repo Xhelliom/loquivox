@@ -36,8 +36,9 @@ Tools: Google has no delegation, the model calls *functions*. Two modes, as
   derived from ``Plugin``, never written twice), the list fixed at open like
   ``responses`` (so ``load_all``); a call runs ``Desk.run_now``.
 
-The spoken yes is ``TalkSession.user_turns`` growing: the input transcription
-closes into a user turn on ``turn_complete``. A *source* has no call to answer,
+The spoken yes is read by ``Consent.heard`` from the user turns: the input
+transcription closes into one on ``turn_complete``, and the code runs the held
+action itself, so the model has nothing to call again. A *source* has no call to answer,
 so ``push_result`` hands its framed text over with ``send_client_content``.
 
 Long sessions: one connection lasts ~10 min (a ``go_away`` announces the end), so
@@ -70,7 +71,8 @@ import numpy as np
 
 import loquivox.config as config_module
 from loquivox.i18n import _
-from loquivox.services import mcp_tools, media
+from loquivox.services import media
+from loquivox.services.consent import STILL_WAITING, TRANSCRIPT_WAIT
 from loquivox.services.live_audio import SPEECH_TAIL_TIMEOUT, LiveAudio  # noqa: F401
 from loquivox.state import STATE
 from loquivox.transcription.streaming import float32_to_pcm16
@@ -97,8 +99,8 @@ CONSULT_DESCRIPTION: str = (
     "Ask Loquivox, the assistant behind this conversation. Call it for anything "
     "that needs a lookup, a tool, an action on the user's machine or services, or "
     "careful reasoning. It reads the whole conversation, so no argument is needed. "
-    "It answers shortly: say that answer in your own words. If it asks for a "
-    "confirmation, ask the user and wait for their spoken yes.")
+    "It answers shortly: say that answer in your own words. If it asks a "
+    "question, ask the user and wait for their spoken answer.")
 CONSULT_CLAUSE: str = (
     "\n\nFor anything beyond chatting — facts to look up, tools, actions, long "
     "reasoning — call " + CONSULT_TOOL + " instead of guessing, and never say that "
@@ -107,9 +109,11 @@ CONSULT_CLAUSE: str = (
 
 #: after a question an acting tool is held on
 HELD_HINT: str = (
-    "\n[Nothing has been done yet. Ask the user this question out loud, then "
-    "STOP and wait for their spoken answer. Do not call " + CONSULT_TOOL +
-    " again until they have answered.]")
+    "\n[Nothing has been done yet. Ask the user this question out loud, ONCE, "
+    "then STOP and wait. When they say yes, the system runs the action by itself "
+    "and tells you the result: do not ask again. If they refuse, say in a few "
+    "words that you are not doing it. If they correct you or ask for something "
+    "else, call " + CONSULT_TOOL + ".]")
 
 
 #: after a go_away, how long the current reply may finish on the old connection:
@@ -136,6 +140,7 @@ class GeminiLive(LiveAudio):
         self._voice = voice or cfg.TALK_GEMINI_VOICE
         self._instructions = instructions or session.system_prompt()
         self._delegation = cfg.TALK_GEMINI_DELEGATION
+        session.desks.consent.wait = TRANSCRIPT_WAIT
         self._init_audio()
         self._init_turns()
         #: a reply is being produced: from its first audio to ``turn_complete``
@@ -362,16 +367,11 @@ class GeminiLive(LiveAudio):
     def _run_call(self, call) -> None:
         name, args = getattr(call, "name", ""), dict(getattr(call, "args", None) or {})
         scheduling = "WHEN_IDLE"
-        # shortcut: no wait for a transcription still arriving (live_talk's
-        # _settle); what is already heard is recorded, as the yes counts on it.
+        # What is already heard is recorded, as the yes counts on it; a transcription
+        # still arriving is waited for by ``Consent`` itself.
         self._close_turn("user")
         try:
-            if self._delegation == "consult" and mcp_tools.awaiting(self._session):
-                # A question is already out and nobody has answered it: asking
-                # again would only repeat it (measured: the voice model re-called
-                # ten times a second). Say nothing, do nothing, wait.
-                output, scheduling = "Still waiting for the user's answer. Do nothing.", "SILENT"
-            elif self._delegation == "consult":
+            if self._delegation == "consult":
                 output = self._consult() if name == CONSULT_TOOL else "Error: unknown tool."
             else:
                 desk = self._session.desks.get(name)
@@ -379,7 +379,7 @@ class GeminiLive(LiveAudio):
                     output = "Error: unknown tool."
                 else:
                     message = desk.run_now(json.dumps(args))
-                    if message is not None:   # the writing pass has the facts too
+                    if message is not None and message["content"] != STILL_WAITING:   # the writing pass has the facts too
                         self._session.turns.append(message)
                         if desk.plugin.result_note:
                             from loquivox.managers.chat import ChatManager
@@ -388,6 +388,11 @@ class GeminiLive(LiveAudio):
         except Exception as e:
             print(f"⚠️  Function call {name} failed: {e}")
             output = f"Error: {e}"
+        if output == STILL_WAITING:
+            # A question is already out and nobody has answered it: asking again
+            # would only repeat it (measured: the voice model re-called ten times a
+            # second). The answer, when it comes, runs the action without this call.
+            scheduling = "SILENT"
         if self._stop:
             return   # the session is closing: nobody is left to hear it
         try:
@@ -408,7 +413,7 @@ class GeminiLive(LiveAudio):
         started = time.time()
         answer = self._session.consult()
         print(f"🧠 Consult ({time.time() - started:.1f}s): '{answer}'")
-        if answer and mcp_tools.awaiting(self._session):
+        if answer and answer != STILL_WAITING and self._session.desks.consent.awaiting:
             # Measured: told only the question, the voice model — which had just
             # heard a yes — called again at once, ten times a second, instead of asking.
             answer += HELD_HINT

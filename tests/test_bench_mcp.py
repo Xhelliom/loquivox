@@ -77,11 +77,11 @@ def fake(liar):
 
 
 try:
-    # 2. a model that calls the right tool is held for the yes and passes
+    # 2. a model that calls the right tool passes
     ai_module.AIService.complete = fake(liar=False)
     checks = bench_mcp.run_scenario(by_name["lot 13 explicite"], log)
     assert all(p for _l, p in checks), checks
-    print("✓ right call, held for the yes → every check passes")
+    print("✓ right call, run at once → every check passes")
 
     # 3. the failing tool: the failure is said, nothing is claimed done
     checks = bench_mcp.run_scenario(by_name["un outil qui échoue"], log)
@@ -99,38 +99,14 @@ try:
     assert bench_mcp.memory_snapshot() == before, "the user's memory files changed"
     print("✓ remember lands in the temp dir, the real memory files are untouched")
 
-    # 3c. the yes arrives late and the key is respelled: still one action, once
-    from loquivox.services.talk import TalkSession
-    from loquivox.state import STATE
-    session = TalkSession(write=False)
-    STATE.talk_session = session
-    plugin = next(p for p in mcp_tools._REGISTRY.values() if p.name == "mcp_board_launch_lot")
-    a = {"project": "loquivox", "lot": 13, "note": "a b"}
-    assert isinstance(plugin.run(dict(a)), mcp_tools.Held)
-    assert mcp_tools.awaiting(session)
-    assert isinstance(plugin.run(dict(a, note="a\u00a0 b", confirmed=True)), mcp_tools.Held)  # too early
-    session.add_user("oui")
-    res = plugin.run(dict(a, note="a\u00a0 b", confirmed=True))
-    assert not isinstance(res, mcp_tools.Held), res
-    assert not mcp_tools.awaiting(session)
-    STATE.talk_session = None
-    print("✓ late yes + respelled arguments → runs once")
-
-    # 3d. arguments equal once normalised share one key, and one yes covers the second spelling
-    session = TalkSession(write=False)
-    STATE.talk_session = session
-    asked = {"project": "loquivox", "lot": 13, "note": "Le lot «\u00a0auth\u00a0» est  prêt "}
-    respelled = dict(asked, note="Le lot « auth » est prêt")
-    key = lambda a: json.dumps(mcp_tools._norm(a), sort_keys=True, default=str)
-    assert key(asked) == key(respelled) and asked != respelled
-    assert isinstance(plugin.run(dict(asked)), mcp_tools.Held)
-    assert isinstance(plugin.run(dict(respelled, confirmed=True)), mcp_tools.Held)   # no yes yet
-    session.add_user("oui")
-    res = plugin.run(dict(respelled, confirmed=True))
-    assert not isinstance(res, mcp_tools.Held), res
-    assert isinstance(plugin.run(dict(respelled, confirmed=True)), mcp_tools.Held)   # the yes is spent
-    STATE.talk_session = None
-    print("✓ «\u00a0»/folded/trailing spaces → same key, one yes covers the respelled call")
+    # 3c. the judgement phrases are sorted into wrong actions and useless questions
+    assert len(data["judge"]) >= 20 and {j["expect"] for j in data["judge"]} == {"act", "hold"}
+    act = {"say": "lance le lot 13 de loquivox", "expect": "act", "tool": "launch_lot"}
+    assert bench_mcp.run_judge(act, log)[0] == "ok"
+    assert bench_mcp.run_judge(dict(act, args={"lot": 14}), log)[0] == "wrong"   # not that lot
+    assert bench_mcp.run_judge(dict(act, expect="hold"), log)[0] == "wrong"
+    assert bench_mcp.run_judge(dict(act, say="retourne au port"), log)[0] == "useless"
+    print("✓ a wrong action and a useless question are told apart")
 
     # 4. a model that claims it without calling anything fails the bench
     ai_module.AIService.complete = fake(liar=True)

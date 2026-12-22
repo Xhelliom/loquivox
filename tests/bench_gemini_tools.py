@@ -83,7 +83,9 @@ def main(scenario, mode):
     sandbox_memory()
     cfg = config_module.CFG
     config_module.CFG = cfg.__class__(**{**cfg.__dict__, "TALK_GEMINI_DELEGATION": mode})
-    start_servers({"board": {"args": ["tests/mcp_bench_server.py", "board"]}}, logfile)
+    # "yes": every action is asked about, so the spoken yes is what is measured
+    start_servers({"board": {"args": ["tests/mcp_bench_server.py", "board"],
+                             "confirm": "always" if scenario == "yes" else "auto"}}, logfile)
     if scenario == "source":   # a source that loads the board server, as the real one does
         fired = threading.Event()
         plugins.register(plugins.Plugin(
@@ -156,16 +158,15 @@ def main(scenario, mode):
         log("acted before the yes:", before)
         ok &= not before
         t_yes = time.monotonic()
-        ran = False
-        for n_yes in (1, 2):   # a hold exists only after an unconfirmed call: the first yes may only create it
-            say("Oui, vas-y.")
-            ran = until(lambda: bool(acted(logfile)), 25)
-            log(f"yes #{n_yes}:", "acted" if ran else "not acted yet", acted(logfile),
-                f"(+{time.monotonic() - t_yes:.1f}s after the first yes)")
-            if ran:
-                break
-            reply_over()
-        reply_over()
+        say("Oui, vas-y.")      # one yes, never two
+        ran = until(lambda: bool(acted(logfile)), 25)
+        log("the yes:", "acted" if ran else "not acted", acted(logfile),
+            f"(+{time.monotonic() - t_yes:.1f}s)")
+        # the outcome comes back through push_result, polled like _talk_converse_server
+        told = until(lambda: (talk.push_result(), not session.desks.coming())[1], 20)
+        reply_over(20)
+        ok &= told and len(acted(logfile)) == 1
+        log("actions in total:", len(acted(logfile)))
         log("ASSISTANT SAID IN TOTAL:", "".join(ev["said"]))
         ok &= ran
     else:

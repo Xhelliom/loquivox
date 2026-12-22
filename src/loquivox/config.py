@@ -496,8 +496,10 @@ class Config:
     #: The names it answers to inside a sentence (``name_anywhere``); never empty.
     COMPANION_NAMES: Tuple[str, ...] = ("Loquivox",)
     #: Every utterance the VAD keeps is transcribed locally and wakes the companion if one
-    #: of its names is in it, wherever. Off by default: it means permanent local transcription.
-    COMPANION_NAME_ANYWHERE: bool = False
+    #: of its names is in it, wherever. On by default: it means permanent local transcription.
+    COMPANION_NAME_ANYWHERE: bool = True
+    #: Experimental: guess, with a local judge, that a sentence without its name is for it.
+    COMPANION_ACTIVE_LISTENING: bool = False
     #: seconds after a session closes during which the next utterance is judged locally
     #: (whisper.cpp) and, if it is for the companion, reopens one. 0 = off.
     COMPANION_FOLLOW_UP_SEC: float = 10.0
@@ -561,7 +563,7 @@ class Config:
     # conversation looks again, for when it has changed. The capture runs in
     # parallel with your first turn, so it costs no startup delay.
     # OFF by default: it sends that window to the cloud, which is not a trade
-    # to make on someone's behalf. Settings → Conversation turns it on.
+    # to make on someone's behalf. Settings → Legacy turns it on (F6).
     TALK_SCREENSHOT: bool = False
     # What to capture. Cropping is the ONE thing that makes the text legible:
     # the provider gives an image a fixed token budget whatever its size, so a
@@ -1010,7 +1012,7 @@ def _build_config() -> Config:
     companion = data.get("companion", {})
     if "enabled" in companion:
         overrides["COMPANION_ENABLED"] = bool(companion["enabled"])
-    if str(companion.get("click_mode", "")).strip().lower() in ("active", "silent"):
+    if str(companion.get("click_mode", "")).strip().lower() in ("active", "silent", "talk"):
         overrides["COMPANION_CLICK_MODE"] = str(companion["click_mode"]).strip().lower()
     if str(companion.get("wake_word", "")).strip():
         overrides["COMPANION_WAKE_WORD"] = str(companion["wake_word"]).strip()
@@ -1049,6 +1051,8 @@ def _build_config() -> Config:
             overrides["COMPANION_NAMES"] = names
     if "name_anywhere" in companion:
         overrides["COMPANION_NAME_ANYWHERE"] = bool(companion["name_anywhere"])
+    if "active_listening" in companion:
+        overrides["COMPANION_ACTIVE_LISTENING"] = bool(companion["active_listening"])
     if "follow_up_sec" in companion:
         overrides["COMPANION_FOLLOW_UP_SEC"] = max(0.0, float(companion["follow_up_sec"]))
     if "listen_model" in companion:

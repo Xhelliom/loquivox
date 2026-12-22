@@ -52,7 +52,9 @@ import sounddevice as sd
 
 import loquivox.config as config_module
 from loquivox.i18n import _
-from loquivox.services import mcp_tools, media
+from loquivox.services import media
+from loquivox.services.consent import STILL_WAITING, TRANSCRIPT_WAIT
+from loquivox.services.plugins import ACT_DIRECTLY, NO_FALSE_DONE
 from loquivox.services.audio import resolve_input_device
 from loquivox.services.talk import _strip_marker, user_said_done, user_said_stop
 from loquivox.services.live_audio import (BLOCK, ECHO_HANGOVER, PREBUFFER,  # noqa: F401
@@ -150,7 +152,7 @@ def delegation_policy(tools: List[Dict[str, Any]],
         "Delegate to the backend when:",
         "- The request needs one of these backend capabilities, or facts you "
         "do not have.",
-        "- The user confirms or refuses an action the backend asked about.",
+        "- The user answers a question the backend asked.",
         "- A correction changes work already requested.",
         "Do not delegate when:",
         "- You can answer from the conversation or a still-current result.",
@@ -220,6 +222,7 @@ class LiveTalk(LiveAudio):
         #: delta for it arrived. There is no end-of-turn event, so this pair is
         #: the whole turn machinery (see ``tick``).
         session.settle = self._settle
+        session.desks.consent.wait = TRANSCRIPT_WAIT
         self._consulted_turns = 0
         self._init_audio()
         self._init_turns()
@@ -390,7 +393,7 @@ class LiveTalk(LiveAudio):
         """
         now = time.monotonic
         start = now()
-        first = self.SETTLE_FIRST_YES if mcp_tools.awaiting(self._session) else self.SETTLE_FIRST
+        first = self.SETTLE_FIRST_YES if self._session.desks.consent.awaiting else self.SETTLE_FIRST
         deadline = start + max(self.SETTLE_MAX, first)
         while now() < deadline:
             with self._lock:
@@ -549,6 +552,9 @@ class LiveTalk(LiveAudio):
                              "plainly rather than guessing, and carry on.",
                              delegation_id=delegation_id)
                 return
+            if answer == STILL_WAITING:     # silently: the question has been asked already
+                self._append("thinking", answer, delegation_id=delegation_id)
+                return
             print(f"🧠 Delegation ({took:.1f}s): '{answer}'")
             if self._session.desks.coming():
                 # Before the commentary, not after: thinking is silent, the
@@ -682,7 +688,7 @@ class LiveTalk(LiveAudio):
             # the rest of the session.
             print(f"⚠️  Plugin call {call_id} failed: {e}")
             message = None
-        if message is not None:
+        if message is not None and message["content"] != STILL_WAITING:
             self._session.turns.append(message)
             if desk.plugin.result_note:
                 ChatManager.add_message("note", _(desk.plugin.result_note))
@@ -781,7 +787,8 @@ class LiveTalk(LiveAudio):
         if self._delegation == "responses":
             responses: Dict[str, Any] = {
                 "model": self._backend_model,
-                "instructions": cfg.TALK_LIVE_BACKEND_PROMPT,
+                "instructions": "\n\n".join(
+                    [cfg.TALK_LIVE_BACKEND_PROMPT, NO_FALSE_DONE, ACT_DIRECTLY]),
             }
             # Native tools this backend is being given, as capability names.
             # The only one today, but the shape is what keeps the rule general:
@@ -1316,7 +1323,7 @@ if __name__ == "__main__":
     tooled = TalkSession()
     # A stand-in for the desks: `realtime_tools` is a property on the real one,
     # and the exclusion it applies is checked in services/plugins.py itself.
-    tooled.desks = _Event(
+    tooled.desks = _Event(consent=tooled.desks.consent,
         chat_tools=[], load_all=lambda: None,
         catalog=[], realtime_tools=[searcher, other],
         realtime_tools_except=lambda native: (

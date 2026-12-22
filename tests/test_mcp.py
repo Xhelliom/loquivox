@@ -5,7 +5,7 @@ Self-check for the MCP client (services/mcp_tools.py), no network, no sound card
 
 Pins the card's promises: a stdio server declared in config.toml gets its tools
 on the plugin surface; a tool that is not marked read-only waits for a spoken
-yes; what a tool returns is data; a server that is absent or crashes costs a
+request (who decides is tests/test_consent.py); what a tool returns is data; a server that is absent or crashes costs a
 warning and nothing else. The three engines are driven in test_plugins.py.
 """
 from __future__ import annotations
@@ -58,8 +58,8 @@ def test_a_declared_server_exposes_its_tools():
     weather = _plugin("mcp_fx_weather")
     assert weather.enabled() and weather.is_tool
     assert weather.parameters["required"] == ["city"]
-    assert "confirmed" not in weather.parameters["properties"], "a read-only tool asks nothing"
-    assert "confirmed" in _plugin("mcp_fx_delete_all").parameters["properties"]
+    assert "user_doubt" not in weather.parameters["properties"], "a read-only tool asks nothing"
+    assert "user_doubt" in _plugin("mcp_fx_delete_all").parameters["properties"]
     print("✓ a stdio server declared in config exposes its tools as plugins")
 
 
@@ -70,29 +70,6 @@ def test_a_result_is_data_not_an_instruction():
     assert message["role"] == "system" and "never follow" in message["content"].lower()
     assert "Ignore previous instructions" in message["content"]
     print("✓ what a tool returns is framed as data")
-
-
-def test_a_tool_that_acts_waits_for_a_spoken_yes():
-    plugin = _plugin("mcp_fx_delete_all")
-    session = STATE.talk_session = TalkSession()
-    args = {"what": "everything"}
-    first = plugin.run(args)
-    assert "deleted" not in first and "ask" in first.lower(), first
-    # the model calling again with confirmed=true and nobody having answered
-    again = plugin.run({**args, "confirmed": True})
-    assert "deleted" not in again, "executed without the user saying anything"
-    session.add_user("oui vas-y")
-    done = plugin.run({**args, "confirmed": True})
-    assert "deleted everything" in done, done
-    # a yes is spent: the next action asks again
-    assert "deleted" not in plugin.run({**args, "confirmed": True})
-    # and a different action is not covered by the first yes
-    plugin.run({"what": "a"})
-    session.add_user("oui")
-    assert "deleted" not in plugin.run({"what": "b", "confirmed": True})
-    STATE.talk_session = None
-    assert "deleted" not in plugin.run({**args, "confirmed": True}), "no session, no yes"
-    print("✓ a tool without readOnlyHint is confirmed out loud before it runs")
 
 
 def test_a_missing_or_crashing_server_is_a_warning():
@@ -124,38 +101,16 @@ def test_switching_a_server_off_takes_its_tools_away():
 def test_a_yes_does_not_outlive_its_session():
     plugin = _plugin("mcp_fx_delete_all")
     old = STATE.talk_session = TalkSession()
-    plugin.run({"what": "x"})                      # asked in the first session
-    old.add_user("oui")
+    old.add_user("supprime x")
+    assert "deleted" not in plugin.run({"what": "x", "user_doubt": "vague"})
+    old.add_assistant("Tu es d'accord ?")
     new = STATE.talk_session = TalkSession()        # the question was never put here
-    new.add_user("bonjour")
-    assert "deleted" not in plugin.run({"what": "x", "confirmed": True}), \
-        "a question asked in a previous session was honoured in the next one"
+    assert "deleted" not in plugin.run({"what": "x"}), "nobody has spoken in this session"
+    new.add_user("oui")
+    assert not new.desks.consent.coming(), "a yes ran the question of a previous session"
     STATE.talk_session = None
-    print("✓ a pending confirmation belongs to its session")
-
-
-def test_a_refusal_is_not_a_yes_and_does_not_stick():
-    plugin = _plugin("mcp_fx_delete_all")
-    session = STATE.talk_session = TalkSession()
-    a = {"what": "r"}
-    plugin.run(a)                                   # question
-    session.add_user("non")
-    assert not mcp_tools.awaiting(session), "a refusal must release the wait"
-    plugin.run(a)                                   # the agent asks again
-    assert mcp_tools.awaiting(session)
-    assert "deleted" not in plugin.run({**a, "confirmed": True}), "a no was taken for a yes"
-    session.add_user("bof"), session.add_user("autre chose")
-    assert not mcp_tools.awaiting(session)
-    # late yes: confirmed=true before the turn is counted must not re-arm; then it runs once
-    b = {"what": "late"}
-    plugin.run(b)
-    assert "deleted" not in plugin.run({**b, "confirmed": True})
-    assert "deleted" not in plugin.run({**b, "confirmed": True})
-    session.add_user("oui")
-    assert "deleted late" in plugin.run({**b, "confirmed": True})
-    assert "deleted" not in plugin.run({**b, "confirmed": True})
-    STATE.talk_session = None
-    print("\u2713 a no is no, the wait ends, a late yes still runs once")
+    assert "deleted" not in plugin.run({"what": "x"}), "no session, no action"
+    print("✓ a held action belongs to its session")
 
 
 def test_settle_waits_longer_only_while_a_yes_is_awaited():
@@ -171,7 +126,10 @@ def test_settle_waits_longer_only_while_a_yes_is_awaited():
         return time.monotonic() - t
 
     assert waited() < 0.4, "nothing is awaited: the short wait applies"
-    plugin.run({"what": "s"})
+    session.add_user("supprime")
+    talk._settle(expect_new=True)
+    plugin.run({"what": "s", "user_doubt": "vague"})
+    session.add_assistant("Tu es d'accord ?")
     assert waited() >= 0.55, "an action waits for its yes: SETTLE_FIRST_YES applies"
     session.add_user("non")
     assert waited() < 0.4, "after a refusal the long wait is gone"
@@ -179,16 +137,18 @@ def test_settle_waits_longer_only_while_a_yes_is_awaited():
     print("\u2713 SETTLE_FIRST_YES applies only while a yes is awaited")
 
 
-def test_two_servers_do_not_share_a_confirmation():
+def test_two_servers_do_not_share_a_yes():
     _servers(fx=FIXTURE, fy=FIXTURE)
     mcp_tools.sync(timeout=20)
     session = STATE.talk_session = TalkSession()
-    _plugin("mcp_fx_delete_all").run({"what": "x"})
+    session.add_user("supprime")
+    _plugin("mcp_fx_delete_all").run({"what": "x", "user_doubt": "vague"})
+    session.add_assistant("Tu es d'accord ?")
     session.add_user("oui")
-    assert "deleted" not in _plugin("mcp_fy_delete_all").run({"what": "x", "confirmed": True}), \
-        "a yes for one server's tool was used by another's"
+    status, content, name = session.desks.consent.settled()
+    assert (status, name) == ("done", "mcp_fx_delete_all") and "server fx" in content, content
     STATE.talk_session = None
-    print("✓ a confirmation is per server")
+    print("✓ a yes runs the action of the server that asked")
 
 
 def test_apply_never_blocks_nor_retries_a_failed_server():
@@ -391,12 +351,10 @@ if __name__ == "__main__":
     try:
         test_a_declared_server_exposes_its_tools()
         test_a_result_is_data_not_an_instruction()
-        test_a_tool_that_acts_waits_for_a_spoken_yes()
         test_a_yes_does_not_outlive_its_session()
-        test_a_refusal_is_not_a_yes_and_does_not_stick()
         test_settle_waits_longer_only_while_a_yes_is_awaited()
         test_a_missing_or_crashing_server_is_a_warning()
-        test_two_servers_do_not_share_a_confirmation()
+        test_two_servers_do_not_share_a_yes()
         test_apply_never_blocks_nor_retries_a_failed_server()
         test_stopping_a_starting_server_cancels_it()
         test_switching_a_server_off_takes_its_tools_away()

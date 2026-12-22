@@ -16,13 +16,12 @@ one asyncio loop in a daemon thread, and stop with ``stop()``. A server that is
 absent, slow or crashing is a printed warning and a ``failed`` row in
 Settings — never an exception out of here.
 
-**Acting needs a spoken yes.** A tool whose annotations do not say
+**Acting goes through ``consent.guarded``.** A tool whose annotations do not say
 ``readOnlyHint`` is assumed to act (a server that annotates nothing is a server
-we know nothing about). Its first call does nothing but tell the model to ask;
-the next call is honoured only if the user has *spoken since* — checked on the
-session's own turns, not on the model's word, so a model that sets
-``confirmed=true`` straight away still waits. A yes covers one action (same
-tool, same arguments), and is spent by it.
+we know nothing about). The model judges whether the action is what the user has
+just asked for; in doubt one question is asked, and the code runs the frozen
+action on the yes. ``[mcp.servers.<name>] confirm`` = ``auto`` | ``always`` |
+``never`` is read at every call, so a change applies at once.
 
 **Most tools wait.** A server with dozens of tools slows the voice and loses the
 model, so a tool is offered from the start only if the server lists it under
@@ -44,15 +43,14 @@ import re
 import tempfile
 import threading
 import time
-import unicodedata
-import weakref
 from asyncio import run_coroutine_threadsafe as _submit  # bound now: the engines' tests patch asyncio's
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 import loquivox.config as config_module
 from loquivox.i18n import _
-from loquivox.services.plugins import _REGISTRY, FAILED, Held, Plugin, register
+from loquivox.services import consent
+from loquivox.services.plugins import _REGISTRY, FAILED, Plugin, register
 
 #: seconds a server gets to start and list its tools (`connect_timeout` per
 #: server overrides it: uvx resolving `pkg@latest` can take 7-13 s alone), and
@@ -82,14 +80,6 @@ FAILED_FRAME = (
     "Say out loud, in ONE short sentence, that it failed and why. Never say "
     "it is done, sent or launched.")
 
-ASK = (
-    "NOTHING WAS DONE. {tool} ({server}) acts on the outside world and needs "
-    "the user's spoken yes first. Ask out loud, in ONE short sentence and in "
-    "the user's language, this very question: «{question}». Never say it is "
-    "done, launched or sent. Only after the user clearly says yes, call {tool} "
-    "again with the SAME arguments and confirmed=true.")
-
-
 FOUND = (
     "These tools are now loaded and callable: you can use them from your next "
     "turn on. Do not announce it. Carry on with what the user asked, calling "
@@ -116,28 +106,6 @@ class _Server:
 _servers: Dict[str, _Server] = {}
 _loop: Optional[asyncio.AbstractEventLoop] = None
 _lock = threading.Lock()
-#: session → {(server, tool, arguments): how many times the user had spoken
-#: when we asked}; a question belongs to the session that heard it
-_pending: "weakref.WeakKeyDictionary[Any, Dict[Any, int]]" = weakref.WeakKeyDictionary()
-
-
-def _norm(v: Any) -> Any:
-    """Arguments as the user would hear them: NFKC, runs of space folded — a
-    model that rewrites a text with a no-break space must not become a new action."""
-    if isinstance(v, str):
-        return " ".join(unicodedata.normalize("NFKC", v).split())
-    if isinstance(v, dict):
-        return {k: _norm(x) for k, x in v.items()}
-    if isinstance(v, list):
-        return [_norm(x) for x in v]
-    return v
-
-
-def awaiting(session: Any) -> bool:
-    """True while an acting call waits for a yes the user has not yet been counted as saying."""
-    return bool(session is not None and any(
-        session.user_turns == n for n in _pending.get(session, {}).values()))
-
 
 def _ensure_loop() -> asyncio.AbstractEventLoop:
     global _loop
@@ -343,52 +311,30 @@ def _plugin(s: _Server, tool: Any) -> Plugin:
     params = json.loads(json.dumps(tool.input_schema or {"type": "object"}))
     params.setdefault("properties", {})
     if acting:
-        params["properties"]["confirmed"] = {
-            "type": "boolean",
-            "description": "true only once the user has said yes out loud to this exact action"}
+        params = consent.with_params(params)
+    safe = re.sub(r"[^A-Za-z0-9_-]", "_", f"mcp_{s.name}_{tool.name}")[:64]
+
+    def framed(result: str) -> str:
+        frame = FAILED_FRAME if result.startswith(FAILED) else RESULT_FRAME
+        return frame.format(tool=tool.name, server=s.name, content=result)
 
     def run(args: Dict[str, Any]) -> str:
-        args = dict(args)
-        confirmed = bool(args.pop("confirmed", False))
-        if acting:
-            key = (s.name, tool.name, json.dumps(_norm(args), sort_keys=True, default=str))
-            from loquivox.state import STATE   # lazy: the rules CLI runs without GTK
-            session = STATE.talk_session
-            asked = _pending.setdefault(session, {}) if session is not None else {}
-            spoken = session.user_turns if session is not None else 0
-            if not (confirmed and session is not None and spoken > asked.get(key, spoken)):
-                fresh = key not in asked
-                # a new question (unconfirmed call) restarts the count: only a turn spoken
-                # after the LAST question is a yes. A too-early confirmed=true keeps it.
-                if not confirmed or fresh:
-                    asked[key] = spoken
-                print(f"🔧 MCP {s.name}.{tool.name}: not run, awaiting the user's yes "
-                      f"(confirmed={'yes' if confirmed else 'no'}, spoken={spoken}, "
-                      f"asked={asked[key]}, key={'new' if fresh else 'same'})")
-                question = _("Run {tool} ({server}) with {args}? Say yes to go ahead.").format(
-                    tool=tool.name, server=s.name,
-                    args=", ".join(f"{k}={v}" for k, v in args.items()) or _("no arguments"))
-                held = Held(ASK.format(tool=tool.name, server=s.name, question=question))
-                held.question = question
-                return held
-            del asked[key]
-        return _call(s, tool.name, args)
+        if not acting:
+            return _call(s, tool.name, args)
+        return consent.guarded(
+            safe, args, lambda frozen: _call(s, tool.name, frozen),
+            policy=confirm_policy(s.name), frame=framed, tool=tool.name, where=s.name)
 
     def message(args: Dict[str, Any], result: str) -> Dict[str, str]:
-        frame = FAILED_FRAME if result.startswith(FAILED) else RESULT_FRAME
-        content = result if isinstance(result, Held) else frame.format(
-            tool=tool.name, server=s.name, content=result)
-        return {"role": "system", "content": content}
+        return {"role": "system",
+                "content": str(result) if isinstance(result, consent.Notice) else framed(result)}
 
-    safe = re.sub(r"[^A-Za-z0-9_-]", "_", f"mcp_{s.name}_{tool.name}")[:64]
     always = s.cfg.get("always") or []
     if isinstance(always, str):     # `always = "x"` is `["x"]`, not a substring test
         always = [always]
     return Plugin(
         name=safe, group=s.name, deferred="*" not in always and tool.name not in always,
-        description=((tool.description or tool.name) + (
-            " This tool ACTS on the outside world: the user is asked to confirm first."
-            if acting else "")),
+        description=(tool.description or tool.name) + (" " + consent.ACTS if acting else ""),
         parameters=params,
         started="Working on it: say in a few words that you are on it, and "
                 "never claim it is done, launched or sent — the real outcome, or "
@@ -455,6 +401,16 @@ def _wanted(name: str) -> bool:
     return cfg is not None and bool(cfg.get("enabled", True))
 
 
+def confirm_policy(name: str) -> str:
+    """``confirm`` of a server as it is in config.toml *now*: auto, always or never."""
+    return consent.policy_of(config_module.CFG.MCP_SERVERS.get(name, {}).get("confirm"))
+
+
+def _same(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """Whether two declarations are the same process (``confirm`` is read at each call)."""
+    return {**a, "confirm": None} == {**b, "confirm": None}
+
+
 def sync(timeout: float = 0.0) -> None:
     """
     Make the running servers match config.toml: start what is enabled and new
@@ -471,7 +427,7 @@ def sync(timeout: float = 0.0) -> None:
     started = []
     for name, cfg in declared.items():
         s = _servers.get(name)
-        if not cfg.get("enabled", True) or (s and s.cfg == cfg):
+        if not cfg.get("enabled", True) or (s and _same(s.cfg, cfg)):
             continue
         if s:
             _stop(s)
@@ -554,11 +510,12 @@ def _settings(dialog, vbox, labels) -> None:
     body = dialog._group(
         vbox, _("MCP servers"),
         _("Servers declared under [mcp.servers.&lt;name&gt;] in config.toml give the "
-        "conversation their tools. A tool that is not marked read-only is "
-        "confirmed out loud before it runs. Needs the `mcp` extra. Under Live with "
+        "conversation their tools. A tool that is not marked read-only acts: "
+        "each server says below when a question is asked before it runs. Needs the `mcp` extra. Under Live with "
         "OpenAI's backend, the backend's tools are fixed when the session opens: "
         "every tool is declared, `always` sorting does not apply there."))
     checks = {}
+    confirms = {}
     shown = {}   # server name -> (its check, the line of tools/error beneath it)
     rows = status()
     if not rows:
@@ -566,12 +523,26 @@ def _settings(dialog, vbox, labels) -> None:
     for row in rows:
         check = Gtk.CheckButton()
         check.set_active(row["enabled"])
-        check.set_tooltip_text(_("⚡ = acts: confirmed out loud before it runs"))
+        check.set_tooltip_text(_("⚡ = acts on the outside world"))
         # The tools and the error wrap beneath: a window is never narrower than its widest child.
         side = Gtk.Label(xalign=0, wrap=True, selectable=True, max_width_chars=60,
                          wrap_mode=Pango.WrapMode.WORD_CHAR, no_show_all=True)
         side.get_style_context().add_class("dim-label")
         dialog._field(body, row["name"], check, labels)
+        confirm = Gtk.ComboBoxText()
+        for value, sentence in (
+                ("auto", _("Asks only when in doubt")),
+                ("always", _("Asks before every action")),
+                ("never", _("Never asks"))):
+            confirm.append(value, sentence)
+        confirm.set_active_id(confirm_policy(row["name"]))
+        confirm.set_tooltip_text(_(
+            "In doubt: the model judges whether the action is what you have just asked for. "
+            "Whatever the choice, nothing acts if you have not spoken since the conversation "
+            "opened or since the last notification."))
+        dialog._field(body, _("Before acting on {server}").format(server=row["name"]),
+                      confirm, labels)
+        confirms[row["name"]] = confirm
         body.pack_start(side, False, False, 0)
         checks[row["name"]] = check
         shown[row["name"]] = (check, side)
@@ -611,7 +582,10 @@ def _settings(dialog, vbox, labels) -> None:
 
         try:
             for name, check in checks.items():
-                update_section(f"mcp.servers.{name}", {"enabled": check.get_active()})
+                values = {"enabled": check.get_active()}
+                if confirms[name].get_active_id() != confirm_policy(name):
+                    values["confirm"] = confirms[name].get_active_id()
+                update_section(f"mcp.servers.{name}", values)
         except ConfigWriteError as e:
             status_label.set_markup(f"<small>❌ {e}</small>")
             return

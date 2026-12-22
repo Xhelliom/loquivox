@@ -34,7 +34,7 @@ def _cfg(**kw):
 
 
 def test_the_option_is_off_by_default_and_read_from_toml():
-    assert config_module.Config().COMPANION_NAME_ANYWHERE is False
+    assert config_module.Config().COMPANION_NAME_ANYWHERE is True
     path = Path(_hermetic.HOME) / ".config" / "loquivox" / "config.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("[companion]\nname_anywhere = true\n")
@@ -153,7 +153,7 @@ class _FPresence:
     def take_tail(self): return []
     def open_follow_up(self, sec, cb): pass
     def keep_tail(self, blocks): self.kept = blocks
-    def drop_utterance(self): self.dropped += 1
+    def drop_utterance(self, why=""): self.dropped += 1
 
 
 class _FBubble:
@@ -188,7 +188,9 @@ def test_the_name_wakes_with_the_whole_sentence_and_the_journal_never_quotes():
     assert woke == ["name"] and len(c.presence.kept) == 1, (woke, log)
     assert "demain" not in log.lower() and "rappel" not in log.lower()
     c, woke, _t = _companion("Je vais déjeuner avec Paul.")
-    assert _hear(c) == "" and woke == [] and c.presence.kept is None
+    log = _hear(c)
+    assert "nom non entendu" in log and "paul" not in log.lower(), log
+    assert woke == [] and c.presence.kept is None
 
 
 def test_nothing_is_transcribed_when_it_must_not_listen():
