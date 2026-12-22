@@ -114,20 +114,6 @@ def test_a_dictation_is_dropped_from_the_utterance():
     c.set_listening(False)
 
 
-def test_switching_it_on_from_silence_listens_and_the_bubble_menu_says_so():
-    c, _w, _t, _ = _companion()
-    companion._companion = c
-    try:
-        STATE.presence_mode = "silent"
-        labels = lambda: [e[1] for e in companion.bubble_menu()]
-        assert "Start active listening" in labels()
-        c.set_listening(True)
-        assert STATE.presence_mode == "active" and "Stop active listening" in labels()
-        c.set_listening(False)
-    finally:
-        companion._companion = None
-
-
 def test_the_tray_icon_shows_the_mode():
     from loquivox.ui.tray import TrayManager
     STATE.recording, STATE.presence_mode = False, "active"

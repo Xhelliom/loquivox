@@ -170,14 +170,20 @@ wake_word = "hey_jarvis"
 # While it listens, EVERYTHING the microphone hears is transcribed on this computer
 # (whisper.cpp, never the cloud); nothing is kept or logged. Not while another app
 # records (a call) or while you dictate. Costs CPU whenever people talk.
-# (Settings → Companion → General.)
-name_anywhere = false
+# On by default. (Settings → Companion → General.)
+name_anywhere = true
 # The names that wake it that way, any of them, anywhere in the sentence. An empty or
 # invalid list means ["Loquivox"]. A short or common name ("Toto", "Alex") is confused
 # more often, hence more false wakes. The wake word above does not change.
 names = ["Loquivox"]
-# Mode a single click on the bubble switches to ("silent" or "active").
+# A single click on the bubble: "silent" (silence on/off), "active" (listening
+# on/off) or "talk" (open the conversation, even in silence). During a
+# conversation a click always ends it.
 click_mode = "silent"
+# Experimental, off by default: guess that you are talking to it without its name.
+# A local judge decides (see listen_model); it gets it wrong often. A red dot on
+# the bubble while it is on. (Settings → Companion → Presence.)
+active_listening = false
 # Silence while the screen is locked; unlocking brings back the mode you had
 # (never written as a preference). Lock = logind Lock/Unlock signals only
 # (LockedHint is ignored: stuck at "yes" on niri + Noctalia). The chosen route

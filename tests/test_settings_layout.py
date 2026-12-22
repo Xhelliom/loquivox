@@ -364,7 +364,9 @@ def test_companion_settings_apply_without_editing_toml():
         try:
             cls._comp_enabled.set_active(False)
             cls._comp_wake.set_active_id("alexa")
-            cls._comp_click.set_active_id("active")
+            cls._comp_click.set_active_id("talk")
+            cls._comp_on.set_active(False)
+            cls._comp_guess.set_active(True)
             cls._comp_name.set_active(False)
             assert not cls._comp_names.get_sensitive()
             cls._comp_name.set_active(True)
@@ -375,6 +377,9 @@ def test_companion_settings_apply_without_editing_toml():
             seen, real_set, real_comp = [], companion.set_wake_word, companion._companion
             companion.set_wake_word = seen.append
             companion._companion = types.SimpleNamespace(bubble=types.SimpleNamespace(_kick=lambda: None, set_size=lambda px: None))  # "running": Apply reloads through set_wake_word
+            switched, guessed = [], []
+            companion._companion.set_mode = lambda mode: switched.append(mode != "off")
+            companion._companion.set_listening = guessed.append
 
             def settle():  # the reload runs on a thread
                 time.sleep(0.2)
@@ -397,7 +402,9 @@ def test_companion_settings_apply_without_editing_toml():
                 companion.set_wake_word, companion._companion = real_set, real_comp
             cfg = config_module.CFG
             assert (cfg.COMPANION_ENABLED, cfg.COMPANION_WAKE_WORD,
-                    cfg.COMPANION_CLICK_MODE) == (False, "alexa", "active"), cfg
+                    cfg.COMPANION_CLICK_MODE) == (False, "alexa", "talk"), cfg
+            assert cfg.COMPANION_ACTIVE_LISTENING
+            assert switched == [False] and guessed[-1] is True, (switched, guessed)
             assert cfg.COMPANION_NAMES == ("Toto", "Alex"), cfg.COMPANION_NAMES
             cls._comp_names.set_text("")
             cls._on_apply_companion(None)
@@ -407,7 +414,8 @@ def test_companion_settings_apply_without_editing_toml():
             config_module.CONFIG_FILE = config_io.CONFIG_FILE = real
             config_module.reload_config()
     example = (Path(__file__).resolve().parents[1] / "config.example.toml").read_text()
-    for key in ("enabled", "wake_word", "click_mode", "name_anywhere", "names"):
+    for key in ("enabled", "wake_word", "click_mode", "name_anywhere", "names",
+                "active_listening"):
         assert f"\n{key} = " in example, key
     print("✓ companion settings apply live and are documented")
 
