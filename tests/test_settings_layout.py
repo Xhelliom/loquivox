@@ -37,7 +37,7 @@ SUBTABS = {
     "Companion": ["General", "Voice & thinking", "Voice defaults", "Presence",
                   "Notifications", "Memory"],
     "Sound": ["Microphone & music", "Echo guard", "Spoken voice"],
-    "Tools": ["Search", "Writing & screen", "MCP servers", "Rules"],
+    "Tools": ["Search", "Writing & screen", "Desktop", "MCP servers", "Rules"],
     "Models & keys": ["Models by role", "Keys", "Presets"],
     "Appearance": None, "Hotkeys": None, "Support": None,
     "Legacy": ["Engine", "Flow"],
@@ -1024,6 +1024,8 @@ def test_no_stale_wording():
     french = re.compile(r"[àâçéèêëîïôûùü]|\b(le|la|les|des|une?|pour|quand|jamais|avec|sans|ou|et)\b")
     found = []
     for w in _widgets(SettingsDialog._instance.get_child()):
+        if hasattr(w, "app_id") or hasattr(w.get_parent(), "app_id"):
+            continue        # an application's own name, in the system's language
         texts = [w.get_tooltip_text() or ""]
         if isinstance(w, (Gtk.Label, Gtk.CheckButton, Gtk.Button)):
             texts.append(w.get_label() or "")
@@ -1506,7 +1508,9 @@ def test_rules_can_open_config_toml():
     from loquivox.services import rules
     calls = []
     real = rules.subprocess.Popen
-    rules.subprocess.Popen = lambda cmd, *a, **k: calls.append(cmd)
+    # the module is the process's own: only xdg-open is held back (subprocess.run uses it too)
+    rules.subprocess.Popen = lambda cmd, *a, **k: (
+        calls.append(cmd) if cmd[0] == "xdg-open" else real(cmd, *a, **k))
     try:
         SettingsDialog._instance.destroy()
         SettingsDialog.show()
@@ -1536,6 +1540,67 @@ def test_facts_dated_alike_keep_distinct_labels():
         SettingsDialog._instance.destroy()
         SettingsDialog.show()
     print("✓ two facts of the same day do not repeat a label")
+
+
+def test_the_desktop_card_allows_by_ticking_and_never_the_refused():
+    """Tools › Desktop: tick, Apply, done; a refused application cannot be ticked."""
+    import tempfile
+    from loquivox import config as config_module, config_io
+    from loquivox.services import desktop
+
+    names = {"org.gnome.Nautilus": "Files", "org.gnome.TextEditor": "Text Editor",
+             "libreoffice-writer": "Writer", "obsidian": "Obsidian", "Alacritty": "Alacritty",
+             "firefox": "Firefox", "org.keepassxc.KeePassXC": "KeePassXC", "loquivox": "Loquivox",
+             "org.example.Mine": "Mine"}
+    real = (desktop.installed_apps, desktop.open_apps, desktop.app_name, desktop.sha256,
+            config_module.CONFIG_FILE)
+    desktop.installed_apps = lambda: [a for a in names if a != "org.example.Mine"]
+    desktop.open_apps = lambda: ["org.example.Mine", "firefox"]
+    desktop.app_name = lambda a: names.get(a, a)
+    with tempfile.TemporaryDirectory() as d:
+        config_module.CONFIG_FILE = config_io.CONFIG_FILE = Path(d) / "config.toml"
+        try:
+            # a terminal written by hand in the file is neither ticked nor kept
+            config_io.update_section("desktop", {"apps": ["obsidian", "Alacritty"]})
+            config_module.reload_config()
+            SettingsDialog._instance.destroy()
+            SettingsDialog.show()
+            page = _sub("Tools", "Desktop")
+            boxes = {w.app_id: w for w in _widgets(page) if hasattr(w, "app_id")}
+            assert set(boxes) == set(names), set(boxes) ^ set(names)
+            refused = {"Alacritty", "firefox", "org.keepassxc.KeePassXC", "loquivox"}
+            for app_id, box in boxes.items():
+                assert box.get_sensitive() is (app_id not in refused), app_id
+                assert box.get_active() is (app_id == "obsidian"), app_id
+            assert "(terminal)" in boxes["Alacritty"].get_label()
+            texts = " ".join(w.get_label() or "" for w in _widgets(page) if isinstance(w, Gtk.Label))
+            for said in ("Suggested", "Open now", "Always refused", "ACCESSIBILITY_ENABLED=1",
+                         "--force-renderer-accessibility", "next version of niri", "--install"):
+                assert said in texts, said
+            boxes["org.gnome.Nautilus"].set_active(True)
+            search = next(w for w in _widgets(page) if isinstance(w, Gtk.SearchEntry))
+            search.set_text("writer")
+            search.emit("search-changed")
+            assert [a for a, b in boxes.items() if b.get_visible()] == ["libreoffice-writer"]
+            refresh = next(b for b in _buttons(page) if b.get_label() == "Refresh")
+            refresh.clicked()          # rebuilt: the ticks stay
+            boxes = {w.app_id: w for w in _widgets(page) if hasattr(w, "app_id")}
+            assert boxes["org.gnome.Nautilus"].get_active() and boxes["obsidian"].get_active()
+            _control("Tools", "Act on the desktop").set_active(True)
+            _control("Tools", "Ask before acting").set_active_id("always")
+            _control("Tools", "Pointer").set_active(False)
+            SettingsDialog._apply_all(None)
+            cfg = config_module.CFG
+            assert (cfg.DESKTOP, cfg.DESKTOP_APPS, cfg.DESKTOP_CONFIRM, cfg.DESKTOP_CURSOR) == (
+                True, ("obsidian", "org.gnome.Nautilus"), "always", False), cfg
+        finally:
+            (desktop.installed_apps, desktop.open_apps, desktop.app_name, desktop.sha256,
+             config_module.CONFIG_FILE) = real
+            config_io.CONFIG_FILE = real[-1]
+            config_module.reload_config()
+            SettingsDialog._instance.destroy()
+            SettingsDialog.show()
+    print("✓ applications are ticked in the card; the refused ones cannot be")
 
 
 if __name__ == "__main__":
@@ -1590,5 +1655,6 @@ if __name__ == "__main__":
     test_the_confirm_choice_applies_without_a_restart()
     test_rules_can_open_config_toml()
     test_facts_dated_alike_keep_distinct_labels()
+    test_the_desktop_card_allows_by_ticking_and_never_the_refused()
     SettingsDialog._instance.destroy()
     print("\nAll settings-layout checks passed.")

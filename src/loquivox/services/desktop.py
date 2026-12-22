@@ -62,7 +62,7 @@ def enabled() -> bool:
     if not os.environ.get("NIRI_SOCKET"):
         lack = "no niri session"
     elif not driver_path().is_file():
-        lack = ("Cua Driver is not installed (Settings → Tools → Writing & screen, or "
+        lack = ("Cua Driver is not installed (Settings → Tools → Desktop, or "
                 "python -m loquivox.services.desktop_driver --install)")
     else:
         return True
@@ -74,33 +74,45 @@ def enabled() -> bool:
 
 # -- what may be touched -----------------------------------------------------------
 _BLOCKED = (
-    ("password manager", r"keepass|bitwarden|1password|onepassword|lastpass|dashlane|enpass|"
+    # its own Settings hold this very list: the companion never widens it
+    # (the bench's fake applications, org.loquivox.bench.*, are not Loquivox)
+    (N_("Loquivox itself"), r"^(?!org\.loquivox\.bench\.).*loquivox"),
+    (N_("password manager"), r"keepass|bitwarden|1password|onepassword|lastpass|dashlane|enpass|"
                          r"proton[-_. ]?pass|seahorse|world\.secrets|passwordsafe|kwallet|gopass|buttercup"),
-    ("terminal", r"alacritty|kitty|wezterm|ghostty|terminal|konsole|ptyxis|xterm|rxvt|tilix|terminator|"
+    (N_("terminal"), r"alacritty|kitty|wezterm|ghostty|terminal|konsole|ptyxis|xterm|rxvt|tilix|terminator|"
                  r"termite|herdr|blackbox|tabby|warp|(^|[.\-_])(foot|footclient|term|console|st|rio|hyper)$"),
-    ("web browser", r"firefox|librewolf|chrom|brave|vivaldi|opera|epiphany|gnome\.web|msedge|microsoft-edge|"
+    (N_("web browser"), r"firefox|librewolf|chrom|brave|vivaldi|opera|epiphany|gnome\.web|msedge|microsoft-edge|"
                     r"qutebrowser|falkon|mullvad|tor[-_ ]?browser|floorp|waterfox|thorium|helium|"
                     r"(^|[.\-_])zen($|[.\-_])"),
-    ("authentication prompt", r"polkit|policykit|pinentry|gcr-?prompter|askpass|keyring|authentication"),
+    (N_("authentication prompt"), r"polkit|policykit|pinentry|gcr-?prompter|askpass|keyring|authentication"),
 )
 _CATEGORIES = {"TerminalEmulator": "terminal", "WebBrowser": "web browser"}
 
 
 def _desktop_entry(app_id: str) -> Tuple[str, str]:
     """``(Name, Categories)`` of the application's .desktop file, or empty."""
+    from gi.repository import GLib
+
     dirs = [os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")]
     dirs += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
     dirs.append("/var/lib/flatpak/exports/share")
     if "/" in app_id:
         return "", ""
     for base in dirs:
+        entry = GLib.KeyFile()          # skips the licence comments some files open with
         try:
-            text = Path(base, "applications", f"{app_id}.desktop").read_text(errors="replace")
-        except OSError:
+            entry.load_from_file(str(Path(base, "applications", f"{app_id}.desktop")),
+                                 GLib.KeyFileFlags.NONE)
+        except GLib.Error:
             continue
-        entry = text.split("\n[", 1)[0]
-        found = {k: m[1] for k in ("Name", "Categories") if (m := re.search(rf"^{k}=(.*)$", entry, re.M))}
-        return found.get("Name", ""), found.get("Categories", "")
+
+        def get(read: Callable[..., str], key: str, *more: Any) -> str:
+            try:
+                return read("Desktop Entry", key, *more)
+            except GLib.Error:
+                return ""
+        return (get(entry.get_locale_string, "Name", None),     # in the user's language
+                get(entry.get_string, "Categories"))
     return "", ""
 
 
@@ -120,6 +132,63 @@ def allowed(app_id: str) -> bool:
 
 def app_name(app_id: str) -> str:
     return _desktop_entry(app_id)[0] or app_id.rsplit(".", 1)[-1]
+
+
+# -- the applications offered in Settings ---------------------------------------------
+#: proposed first, never ticked for the user: Files, the text editor, LibreOffice
+_SUGGESTED = ("org.gnome.Nautilus", "org.gnome.TextEditor", "libreoffice", "org.libreoffice")
+
+
+def installed_apps() -> List[str]:
+    """The app_ids of the applications the desktop's menu would show."""
+    from gi.repository import Gio
+    found = []
+    for info in Gio.AppInfo.get_all():
+        app_id = (info.get_id() or "").removesuffix(".desktop")
+        # one that runs in a terminal has no window of its own
+        if app_id and info.should_show() and not (
+                isinstance(info, Gio.DesktopAppInfo) and info.get_boolean("Terminal")):
+            found.append(app_id)
+    return found
+
+
+def open_apps() -> List[str]:
+    """The app_ids of the open windows, ours left out; empty outside niri."""
+    try:
+        windows = niri("windows") or []
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return []
+    return [w["app_id"] for w in windows if w.get("app_id") and w.get("pid") != os.getpid()]
+
+
+def app_choices(installed: List[str], opened: List[str], chosen: Tuple[str, ...]
+                ) -> List[Tuple[str, List[Tuple[str, str, str]]]]:
+    """
+    ``[(section, [(app_id, name, why it is refused)])]`` for Settings, each
+    application once. The refused ones are shown, apart, so that the user sees
+    they cannot be allowed.
+    """
+    every = dict.fromkeys([*chosen, *opened, *installed])
+    why = {app_id: blocked(app_id) for app_id in every}
+    free = [a for a in every if not why[a]]
+
+    def rows_for(ids: List[str]) -> List[Tuple[str, str, str]]:
+        return sorted(((a, app_name(a), why[a]) for a in ids), key=lambda r: (r[1].lower(), r[0]))
+
+    sections = []
+    taken: set = set()
+    for title, ids in (
+            (N_("Allowed"), [a for a in free if a in chosen]),
+            (N_("Suggested"), [a for a in free if a.startswith(_SUGGESTED)]),
+            (N_("Open now"), [a for a in free if a in opened]),
+            # before the long list of the installed, so that it is met
+            (N_("Always refused"), [a for a in every if why[a]]),
+            (N_("Installed"), free)):
+        ids = [a for a in ids if a not in taken]
+        taken.update(ids)
+        if ids:
+            sections.append((title, rows_for(ids)))
+    return sections
 
 
 _MODIFIERS = ("ctrl", "shift", "alt")
@@ -783,7 +852,7 @@ class Pilot:
         return json.dumps([{"app": w["app_id"], "title": w.get("title"), "focused": w.get("is_focused")}
                            for w in self._windows()], ensure_ascii=False) + (
             "" if config_module.CFG.DESKTOP_APPS else " (the user has allowed no application yet: "
-            "Settings → Tools → Writing & screen)")
+            "Settings → Tools → Desktop)")
 
     def read(self, app: str) -> str:
         task = self._begin()
@@ -900,6 +969,8 @@ class Pilot:
               target: Optional[Tuple[str, str]]) -> Any:
         """Point at where it will act and wait for the tip to be down."""
         print(f"🖱️  Desktop: {gesture} in {win['app_id']}")      # never the content
+        if not config_module.CFG.DESKTOP_CURSOR:
+            return None                     # nothing drawn, so no capture to find the window
         cursor = make_cursor()
         if cursor is None:
             return None
@@ -1048,85 +1119,182 @@ for _name in TOOLS:
 
 
 # -- Settings -----------------------------------------------------------------------
+#: what an Electron application needs, both together, for its controls to be read
+ELECTRON = "ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility"
+
+
+def driver_state() -> str:
+    """``"ok"``, ``"missing"`` or ``"damaged"`` (not the pinned binary: never started)."""
+    path = driver_path()
+    if not path.is_file():
+        return "missing"
+    try:
+        return "ok" if sha256(path) == BINARY_SHA256 else "damaged"
+    except OSError:
+        return "damaged"
+
+
 def _settings(dialog, vbox, labels) -> None:
-    """The card in Settings → Tools → Writing & screen."""
-    from gi.repository import GLib, Gtk
+    """The « Desktop » card, Settings → Tools → Desktop."""
+    from gi.repository import GLib, Gtk, Pango
 
     cfg = config_module.CFG
     body = dialog._group(
-        vbox, _("Desktop control"),
-        _("In chat mode, the companion reads, clicks and types in the applications listed here, "
-          "and nowhere else. Terminals, browsers, password managers and authentication prompts "
-          "are always refused. Any key, any mouse movement or « stop » halts it. Needs niri."))
+        vbox, _("Desktop"),
+        _("In chat mode, the companion reads, clicks and types in the applications ticked "
+          "below, and nowhere else. Any key, any mouse movement or « stop » halts it. "
+          "Needs niri."))
     check = Gtk.CheckButton(label=_("Let the conversation act in my applications"))
     check.set_active(bool(cfg.DESKTOP))
     dialog._field(body, _("Act on the desktop"), check, labels)
-    apps = Gtk.Entry()
-    apps.set_text(", ".join(cfg.DESKTOP_APPS))
-    apps.set_placeholder_text("org.gnome.TextEditor, org.gnome.Nautilus")
-    dialog._field(body, _("Allowed applications"), apps, labels)
+    if not os.environ.get("NIRI_SOCKET"):
+        dialog._note(body, _("⚠️ This session is not niri: it stays off here."))
+
+    # the driver: its state, and the one gesture that fetches it
+    button = Gtk.Button(label=_("Install the driver"))
+    button.set_halign(Gtk.Align.START)
+    button.set_sensitive(False)
+    dialog._field(body, _("Cua Driver"), button, labels)
+    have = Gtk.Label(xalign=0, wrap=True, selectable=True, max_width_chars=60)
+    body.pack_start(have, False, False, 0)
+    dialog._note(body, _("Or, in a terminal: {command}").format(
+        command="<tt>python -m loquivox.services.desktop_driver --install</tt>"))
+
+    def show_state(state: str, error: str = "") -> bool:
+        button.set_sensitive(state != "ok")
+        said = {"ok": _("✓ Cua Driver {version} is installed."),
+                "missing": _("Cua Driver {version} is not installed: the button downloads it "
+                             "from GitHub and checks it. Nothing is installed system-wide."),
+                "damaged": _("⚠️ The file found is not Cua Driver {version}: it is never "
+                             "started. Install it again.")}[state]
+        have.set_text(error or said.format(version=VERSION))
+        return False
+
+    def in_background(work: Callable[[], None]) -> None:
+        def run() -> None:
+            error = ""
+            try:
+                work()
+            except Exception as e:
+                error = f"❌ {e}"
+            GLib.idle_add(show_state, driver_state(), error)
+        threading.Thread(target=run, daemon=True, name="desktop-driver").start()
+
+    def _install(_btn) -> None:
+        button.set_sensitive(False)
+        have.set_text(_("Downloading…"))
+        in_background(install)
+
+    button.connect("clicked", _install)
+    in_background(lambda: None)          # hashing the binary stays off the GTK thread
+
     confirm = Gtk.ComboBoxText()
     for value, label in (("auto", N_("Only when in doubt")), ("always", N_("Before every action")),
                          ("never", N_("Never ask"))):
         confirm.append(value, _(label))
     confirm.set_active_id(consent.policy_of(cfg.DESKTOP_CONFIRM))
     dialog._field(body, _("Ask before acting"), confirm, labels)
+    cursor = Gtk.CheckButton(label=_("Show a pointer where it is about to act"))
+    cursor.set_active(bool(cfg.DESKTOP_CURSOR))
+    dialog._field(body, _("Pointer"), cursor, labels)
 
-    have = Gtk.Label(xalign=0, wrap=True, max_width_chars=60)
-    button = Gtk.Button(label=_("Install the driver"))
-    button.set_halign(Gtk.Align.START)
+    # the applications: ticked here, never typed
+    apps = dialog._group(
+        vbox, _("Allowed applications"),
+        _("Nothing is ticked until you tick it. Terminals, web browsers, password managers, "
+          "authentication prompts and Loquivox itself are always refused. An application "
+          "missing from the list: open it, then refresh."))
+    search = Gtk.SearchEntry()
+    search.set_placeholder_text(_("Search an application"))
+    refresh = Gtk.Button(label=_("Refresh"))
+    bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    bar.pack_start(search, True, True, 0)
+    bar.pack_start(refresh, False, False, 0)
+    apps.pack_start(bar, False, False, 0)
+    listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scroll.set_min_content_height(280)
+    scroll.add(listing)
+    apps.pack_start(scroll, False, False, 0)
 
-    def refresh(error: str = "") -> bool:
-        there = driver_path().is_file()
-        button.set_sensitive(not there)
-        have.set_text(error or (_("Cua Driver {version} is installed.") if there else _(
-            "Cua Driver {version} is not installed: the button downloads it from GitHub and checks "
-            "it. Nothing is installed system-wide.")).format(version=VERSION))
-        return False
+    ticked = dict.fromkeys(a for a in cfg.DESKTOP_APPS if not blocked(a))   # in the file's order
+    sections: List[Tuple[Any, List[Tuple[Any, str]]]] = []      # (title, [(box, words)])
 
-    def _install(_btn) -> None:
-        button.set_sensitive(False)
-        have.set_text(_("Downloading…"))
+    def toggled(box: Any, app_id: str) -> None:
+        if box.get_active():
+            ticked[app_id] = None
+        else:
+            ticked.pop(app_id, None)
 
-        def work() -> None:
-            try:
-                install()
-                GLib.idle_add(refresh)
-            except Exception as e:
-                GLib.idle_add(refresh, f"❌ {e}")
-        threading.Thread(target=work, daemon=True).start()
+    def filter_list(*_args) -> None:
+        wanted = search.get_text().strip().lower()
+        for title, boxes in sections:
+            for box, words in boxes:
+                box.set_visible(wanted in words)
+            title.set_visible(any(wanted in words for _box, words in boxes))
 
-    button.connect("clicked", _install)
-    dialog._field(body, _("Driver"), button, labels)
-    body.pack_start(have, False, False, 0)
-    refresh()
+    def fill(*_args) -> None:
+        for child in listing.get_children():
+            child.destroy()
+        sections.clear()
+        for section, found in app_choices(installed_apps(), open_apps(), tuple(ticked)):
+            title = Gtk.Label(xalign=0)
+            title.set_markup(f"<b><small>{GLib.markup_escape_text(_(section))}</small></b>")
+            title.set_margin_top(6)
+            listing.pack_start(title, False, False, 0)
+            boxes = []
+            for app_id, name, why in found:
+                text = f"{name}  —  {app_id}" + (f"  ({_(why)})" if why else "")
+                box = Gtk.CheckButton(label=text)
+                box.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+                box.get_child().set_max_width_chars(52)
+                box.set_tooltip_text(text)
+                box.app_id = app_id
+                if why:
+                    box.set_sensitive(False)
+                else:
+                    box.set_active(app_id in ticked)
+                    box.connect("toggled", toggled, app_id)
+                listing.pack_start(box, False, False, 0)
+                boxes.append((box, text.lower()))
+            sections.append((title, boxes))
+        listing.show_all()
+        filter_list()
+
+    search.connect("search-changed", filter_list)
+    refresh.connect("clicked", fill)
+    fill()
+    dialog._note(apps, _(
+        "Electron applications (Obsidian, Discord…) can only be read when started with both "
+        "the variable ACCESSIBILITY_ENABLED=1 and the option --force-renderer-accessibility. "
+        "Tried on Obsidian:") + f"\n<tt>{ELECTRON}</tt>")
+    dialog._note(apps, _(
+        "It does not click from a picture of the screen yet: that will come with the next "
+        "version of niri. A control it cannot read, it cannot click."))
     status = Gtk.Label()
 
     def _apply(_btn=None) -> None:
         from loquivox.config_io import ConfigWriteError, update_section
 
-        chosen = [a.strip() for a in apps.get_text().split(",") if a.strip()]
         try:
-            update_section("desktop", {"enabled": check.get_active(), "apps": chosen,
-                                       "confirm": confirm.get_active_id()})
+            update_section("desktop", {
+                "enabled": check.get_active(), "apps": list(ticked),
+                "confirm": confirm.get_active_id(), "cursor": cursor.get_active()})
         except ConfigWriteError as e:
-            status.set_markup(f"<small>❌ {e}</small>")
+            status.set_markup(f"<small>❌ {GLib.markup_escape_text(str(e))}</small>")
             return
         config_module.reload_config()
         if not check.get_active():
             shutdown()
-        refused = [a for a in chosen if blocked(a)]
-        if refused:
-            status.set_text("⚠️ " + _("Always refused: {apps}").format(apps=", ".join(refused)))
-        else:
-            status.set_markup(_("<small>✓ Saved — used from the next session.</small>"))
+        status.set_markup(_("<small>✓ Saved — used from the next session.</small>"))
 
-    dialog._actions(body, _apply, status)
+    dialog._actions(apps, _apply, status)
 
 
 # A card, no tool: never offered to a session.
 register(Plugin(name="desktop_settings", enabled=lambda: False, settings=_settings,
-                tab="tools/writing"))
+                tab="tools/desktop"))
 
 
 # -- self-check ---------------------------------------------------------------------
@@ -1146,8 +1314,17 @@ if __name__ == "__main__":
                 "com.mitchellh.ghostty", "foot", "org.gnome.Console", "polkit-gnome-authentication-agent-1",
                 "Bitwarden", "org.gnome.Ptyxis", "cosmic-term"):
         assert blocked(app), app
-    for app in ("org.gnome.TextEditor", "org.gnome.Nautilus", "libreoffice-calc", "obsidian"):
+    for app in ("org.gnome.TextEditor", "org.gnome.Nautilus", "libreoffice-calc", "obsidian",
+                "org.loquivox.bench.Courrier"):
         assert not blocked(app), app
+    assert blocked("loquivox") and blocked("Loquivox")
+    import tempfile                                  # a .desktop that opens with its licence
+    with tempfile.TemporaryDirectory() as data:
+        Path(data, "applications").mkdir()
+        Path(data, "applications", "x.desktop").write_text(
+            "#\n# licence\n#\n[Desktop Entry]\nName=Shell\nCategories=System;TerminalEmulator;\n")
+        os.environ["XDG_DATA_HOME"] = data
+        assert app_name("x") == "Shell" and blocked("x") == "terminal"
     assert check_keys(["Ctrl", "Shift", "n"]) == ["ctrl", "shift", "n"]
     for bad in (["super", "t"], ["ctrl", "alt", "f2"], ["alt", "tab"], [], "enter", ["ctrl", "poweroff"]):
         try:

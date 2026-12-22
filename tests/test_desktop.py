@@ -574,4 +574,12 @@ quiet(ears[0]._run)
 assert heard == [11 * 800] and ("stop", "voice") in said, (heard, said)
 print("✓ in the cascade, « stop » is heard by the local whisper")
 quiet(desktop.shutdown)
+
+# -- the pointer switched off: nothing drawn, no capture to find the window -------------------
+cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False)
+made = []
+desktop.make_cursor = lambda: made.append(1) or Cursor()
+quiet(desktop.PILOT._show, None, {"app_id": EDITOR}, [], "click", "label", None)
+assert not made
+print("✓ with the pointer switched off, nothing is drawn")
 config_module.CFG = BASE

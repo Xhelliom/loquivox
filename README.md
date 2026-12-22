@@ -461,15 +461,24 @@ Off by default. In chat mode (F4, companion), "open a new tab and write…": the
 companion reads a window's controls, clicks them, types and presses shortcuts.
 It never clicks from a picture and sends none anywhere.
 
-1. Settings → Tools → Writing & screen → **Install the driver** (a pinned,
-   checksum-verified [Cua Driver](https://github.com/trycua/cua), telemetry off).
-2. Turn it on and list the applications it may use (the "App ID" of
-   `niri msg windows`). The list starts empty; terminals, browsers, password
-   managers and authentication prompts are refused even if listed.
+Everything is set in **Settings → Tools → Desktop**, without editing a file:
+
+1. **Install the driver** (a pinned, checksum-verified
+   [Cua Driver](https://github.com/trycua/cua), telemetry off). The card says whether it is there.
+2. Turn it on, tick the applications it may use, then **Apply**. The list is made of the open
+   windows and the installed applications; Files, the text editor and LibreOffice are proposed
+   first, none ticked. Terminals, browsers, password managers, authentication prompts and
+   Loquivox itself are shown greyed: they cannot be allowed.
+3. Choose when it asks before acting, and whether it shows its pointer.
+
+Electron applications (Obsidian, Discord…) can only be read when started with **both**
+`ACCESSIBILITY_ENABLED=1` and `--force-renderer-accessibility` (tried on Obsidian):
+`ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility`. Clicking from a picture of the
+screen is not there yet: it will come with the next version of niri.
 
 Any key, any mouse movement, "stop" or a click on the bubble halts it at once.
 At most 12 actions and 60 s per request. A pointer of its own shows where it is
-about to act.
+about to act (it can be switched off).
 
 What you ask for runs at once, even a deletion. It asks **one** question when it
 meets a step that cannot be undone and that you did not ask for, or when the
