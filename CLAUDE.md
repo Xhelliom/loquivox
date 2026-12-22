@@ -1007,7 +1007,8 @@ not confirmed, too short, start cut after `TAIL_MAX`, mic released), never the w
 (`tests/test_name_abandon.py`). `media.mic_busy` counts any program reading the mic: a browser tab
 that keeps it open (seen: Zen holding the Herdwise tab) makes the name deaf. The local
 transcription cuts whisper's window to the utterance (`audio_ctx`, ≥ 512 ≈ 10 s): several times
-faster on a CPU. The turn cap counts `vad.quiet_for`, which `rearm()` leaves alone.
+faster on a CPU. The pass that confirms a name keeps the whole window: cut too, it added a
+false wake. The turn cap counts `vad.quiet_for`, which `rearm()` leaves alone.
 
 **Active listening** (tray or bubble menu; `STATE.active_listening`, never persisted). The
 name-anywhere path (every utterance, whisper.cpp) plus a verdict: `services/addressee.py`

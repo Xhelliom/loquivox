@@ -255,10 +255,10 @@ def _transcribe_locally(audio) -> str:
     try:
         from loquivox.transcription.whispercpp_backend import WhisperCppBackend
         cfg = config_module.CFG
-        def run(hint: str) -> str:
+        def run(hint: str, audio_ctx: int = _audio_ctx(audio)) -> str:
             prompt = f"{cfg.VOCABULARY} {hint}".strip()
             backend = WhisperCppBackend(model=cfg.WHISPERCPP_MODEL, prompt=prompt,
-                                        audio_ctx=_audio_ctx(audio))
+                                        audio_ctx=audio_ctx)
             return backend.transcribe(audio, 16000, cfg.WHISPER_LANGUAGE) or ""
 
         with _whisper_lock:
@@ -267,7 +267,7 @@ def _transcribe_locally(audio) -> str:
             hint, confirm = _name_prompts()
             text = run(hint)
             if heard_name(text):
-                again = run(confirm)
+                again = run(confirm, 0)   # whole window: the short one adds false wakes
                 if not heard_name(again):
                     return _Unconfirmed(again)
             return text

@@ -162,6 +162,18 @@ def _talking(p):
     _push(p, 0.3, 6)
 
 
+def test_an_error_in_the_audio_callback_says_the_sentence_is_lost():
+    p = _presence()
+    _talking(p)
+    def boom(_level):
+        raise RuntimeError("boom")
+    p.on_level = boom
+    log = _log(lambda: _push(p, 0.3, 1))
+    assert log.count("énoncé abandonné : erreur audio") == 1, log
+    p.on_level = None
+    p.release()
+
+
 def test_every_reason_the_listener_gives_up_for():
     p = _presence()
     _talking(p)
@@ -231,6 +243,23 @@ def test_the_name_is_transcribed_with_a_short_window():
     cmd = WhisperCppBackend(model="base", audio_ctx=512)._build_cmd("w", Path("m"), "a", "o", "fr")
     assert cmd[cmd.index("-ac") + 1] == "512"
     assert "-ac" not in WhisperCppBackend(model="base")._build_cmd("w", Path("m"), "a", "o", "fr")
+
+
+def test_the_name_is_confirmed_on_the_whole_window():
+    """The short window only speeds up the first pass: it must not decide the wake alone."""
+    seen = []
+    real = WhisperCppBackend.transcribe
+    def transcribe(self, *a):
+        seen.append(self._audio_ctx)
+        return "Loki"
+    WhisperCppBackend.transcribe = transcribe
+    try:
+        _cfg()
+        _quiet_state()
+        companion._transcribe_locally(BLOCKS[0])
+    finally:
+        WhisperCppBackend.transcribe = real
+    assert seen == [512, 0], seen
 
 
 if __name__ == "__main__":
