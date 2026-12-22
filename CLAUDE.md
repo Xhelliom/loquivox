@@ -1069,6 +1069,38 @@ nothing at work the wait is bounded (`REPLY_WAIT`, 8 s). The cascade and
 Realtime never drive the companion's bubble, so they have no such state.
 `tests/test_companion_thinking.py`.
 
+### Chrome (`services/chrome.py`)
+
+`[chrome] enabled` (off): the pages of the user's Chrome, through Google's
+`chrome-devtools-mcp` (version pinned in `chrome.VERSION`, run by `npx`,
+`--autoConnect`, usage statistics off). The module **owns** that server
+(`mcp_tools.manage`): not an `[mcp.servers]` entry, its raw tools are never
+registered and `mcp_tools.call_tool` / `describe` refuse it, so no model and no
+event rule gets past the filter. What a model sees is an explicit list, deferred
+behind `find_tools` (group `chrome`): `chrome_tabs`, `chrome_read`, and with
+`access = "act"` `chrome_show` / `open` / `go` / `click` / `fill` / `key`
+(each through `consent.guarded` under `[chrome] confirm`; no JavaScript,
+screenshot, network or console).
+
+- **Sites** (`site_allowed`): `sites = "blocked"` or `"allowed"`, http(s) only,
+  checked at every call on `--experimentalStructuredContent` output: an excluded
+  tab is not listed and reads like a missing one, an excluded iframe is pruned.
+  Never pass the server's `--blockedUrlPattern` / `--allowedUrlPattern`: they
+  block the network of the user's own browsing.
+- **Text**: `page_text` renders the accessibility tree (the whole document), in
+  parts of `PART` characters; `MAX_RESULT` (4000) would have kept a sixth of a
+  long page. Framed with `RESULT_FRAME`.
+- **Acting** only on what was read in this conversation, on the address it was
+  read at; a link to an excluded site is refused.
+- The page "on screen" is matched on the focused window's title: the server does
+  not say which tab is in front.
+- Chrome closed: found on the `DevToolsActivePort` port before calling (no
+  permission prompt), one sentence. Nothing connects at start.
+
+`tests/test_chrome.py` (fake server), `tests/bench_chrome.py [--ask]` (real
+server, throwaway headless Chrome; the user's Chrome is never touched),
+scenarios « Chrome » of `tests/bench_mcp_scenarios.toml`.
+
 ### Desktop control (`services/desktop.py`)
 
 The plugin that acts in other applications: `[desktop] enabled` (off) and `apps`

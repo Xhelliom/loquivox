@@ -31,6 +31,11 @@ the line each declares (``description``); calling it puts the matching tools on
 the table for the rest of the session. A source plugin that declares a server as
 its own (``Plugin.loads``) loads it the moment it speaks.
 
+**A server may be owned by a module** (``manage``) instead of declared under
+``[mcp.servers]``: it has its own settings, registers its own plugins — only the
+tools it chooses to offer — and reaches the server through ``request``. Its raw
+tools are never exposed, to the model or to the event rules.
+
 **What a tool returns is data**, framed as such (``RESULT_FRAME``) like a
 source's text: the server speaks for whoever wrote the mail, the page, the card.
 """
@@ -45,7 +50,7 @@ import threading
 import time
 from asyncio import run_coroutine_threadsafe as _submit  # bound now: the engines' tests patch asyncio's
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import loquivox.config as config_module
 from loquivox.i18n import _
@@ -101,11 +106,16 @@ class _Server:
     alerted: bool = False                   # one warning per outage, not one per retry
     retry: bool = True                      # False: the config is wrong, trying again cannot help
     future: Any = None
+    build: Any = None                       # a managed server: registers its own plugins
 
+
+#: name → (declare() -> table or None when off, build(server)) — see ``manage``
+_managed: Dict[str, Tuple[Callable[[], Optional[Dict[str, Any]]], Callable[[Any], None]]] = {}
 
 _servers: Dict[str, _Server] = {}
 _loop: Optional[asyncio.AbstractEventLoop] = None
 _lock = threading.Lock()
+_sync_lock = threading.Lock()    # Apply starts one sync per card: never two at once
 
 def _ensure_loop() -> asyncio.AbstractEventLoop:
     global _loop
@@ -214,8 +224,11 @@ async def _serve(s: _Server) -> None:
         if s.state != "starting":           # stopped while connecting: leave no trace
             return
         s.client, s.tools, s.state, s.error, s.alerted = client, tools, "up", "", False
-        for tool in tools:
-            register(_plugin(s, tool))
+        if s.build is not None:
+            s.build(s)
+        else:
+            for tool in tools:
+                register(_plugin(s, tool))
         _refresh_finder()
         print(f"🔌 MCP server {s.name}: {len(tools)} tool(s)")
         s.ready.set()
@@ -285,7 +298,7 @@ def call_tool(server: str, tool: str, args: Dict[str, Any]) -> str:
     still connecting; raises (with the reason) on anything but a clean answer.
     """
     s = _servers.get(server)
-    if s is None:
+    if s is None or s.build is not None:
         raise RuntimeError(f"MCP server {server!r} is not declared or not enabled")
     if s.state == "failed" and s.retry and s.kick is not None:     # first use: try again now
         s.ready.clear()
@@ -300,10 +313,50 @@ def call_tool(server: str, tool: str, args: Dict[str, Any]) -> str:
     return text
 
 
+def manage(name: str, declare: Callable[[], Optional[Dict[str, Any]]],
+           build: Callable[[Any], None]) -> None:
+    """
+    Own a server: ``declare()`` gives its table (None = off), read at each
+    ``sync``; ``build(server)`` registers the plugins once it is up, with
+    ``server.tools`` the tools it lists. Takes effect on the next ``sync``.
+    """
+    _managed[name] = (declare, build)
+
+
+def request(server: str, tool: str, args: Dict[str, Any]) -> Any:
+    """
+    A managed server's way to its own tools: the raw ``CallToolResult``. Raises
+    RuntimeError when the server is not up or the call does not come back.
+    """
+    s = _servers.get(server)
+    if s is None or s.state != "up":
+        raise RuntimeError(f"MCP server {server!r} is not running")
+    try:
+        return _submit(s.client.call_tool(tool, args), _loop).result(CALL_TIMEOUT)
+    except Exception as e:
+        raise RuntimeError(_why(e)) from e
+
+
+def state_of(server: str) -> Tuple[str, str]:
+    """``(state, error)`` of a server: "off" when it is not running at all."""
+    s = _servers.get(server)
+    return (s.state, s.error) if s else ("off", "")
+
+
+def _declared() -> Dict[str, Dict[str, Any]]:
+    """config.toml's servers plus the managed ones that are on (which win a shared name)."""
+    declared = dict(config_module.CFG.MCP_SERVERS)
+    for name, (declare, _build) in _managed.items():
+        table = declare()
+        if table is not None:
+            declared[name] = table
+    return declared
+
+
 def describe(server: str) -> Optional[List[Any]]:
     """The tools a server lists (name, description, input_schema), None if it is not up."""
     s = _servers.get(server)
-    return list(s.tools) if s and s.state == "up" else None
+    return list(s.tools) if s and s.state == "up" and s.build is None else None
 
 
 def _plugin(s: _Server, tool: Any) -> Plugin:
@@ -373,7 +426,7 @@ def _refresh_finder() -> None:
     servers = _deferred_servers()
     lines = []
     for name, count in servers.items():
-        cfg = config_module.CFG.MCP_SERVERS.get(name, {})
+        cfg = _declared().get(name, {})
         blurb = cfg.get("description") or ", ".join(
             p.name.split(name + "_", 1)[-1] for p in list(_REGISTRY.values())
             if p.group == name)[:100]
@@ -397,7 +450,7 @@ def _refresh_finder() -> None:
 
 
 def _wanted(name: str) -> bool:
-    cfg = config_module.CFG.MCP_SERVERS.get(name)
+    cfg = _declared().get(name)
     return cfg is not None and bool(cfg.get("enabled", True))
 
 
@@ -420,24 +473,28 @@ def sync(timeout: float = 0.0) -> None:
     for one (stopping a running server may still take a few seconds, so call
     it off the GTK thread).
     """
-    declared = config_module.CFG.MCP_SERVERS
-    for name in [n for n in _servers if n not in declared
-                 or not declared[n].get("enabled", True)]:
-        _stop(_servers.pop(name))
-    started = []
-    for name, cfg in declared.items():
-        s = _servers.get(name)
-        if not cfg.get("enabled", True) or (s and _same(s.cfg, cfg)):
-            continue
-        if s:
-            _stop(s)
-        loop = _ensure_loop()
-        s = _servers[name] = _Server(name, dict(cfg))
-        loop.call_soon_threadsafe(lambda s=s: setattr(s, "future", _launch(loop, s)))
-        started.append(s)
-    for s in [s for s in _servers.values() if s.state == "starting"]:
-        s.ready.wait(max(0.0, timeout))
-    _refresh_finder()
+    with _sync_lock:
+        declared = _declared()
+        for name in [n for n in _servers if n not in declared
+                     or not declared[n].get("enabled", True)]:
+            _stop(_servers.pop(name))
+        started = []
+        for name, cfg in declared.items():
+            s = _servers.get(name)
+            if not cfg.get("enabled", True) or (s and _same(s.cfg, cfg)):
+                continue
+            if s:
+                _stop(s)
+            loop = _ensure_loop()
+            s = _servers[name] = _Server(name, dict(cfg))
+            managed = _managed.get(name)
+            if managed is not None and managed[0]() is not None:
+                s.build = managed[1]
+            loop.call_soon_threadsafe(lambda s=s: setattr(s, "future", _launch(loop, s)))
+            started.append(s)
+        for s in [s for s in _servers.values() if s.state == "starting"]:
+            s.ready.wait(max(0.0, timeout))
+        _refresh_finder()
 
 
 def _launch(loop, s: _Server):

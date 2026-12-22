@@ -793,9 +793,9 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [ ] La bulle ne se déplace pas et son état reste lisible dans chaque style
   - [ ] Aucun coût au repos
 
-### Lot — Lot 48 — Plugin Chrome (planned, one at a time)
+### Lot — Lot 48 — Plugin Chrome (launched, one at a time)
 
-- **Plugin Chrome : le compagnon lit la page et peut agir dans le navigateur** — backlog
+- **Plugin Chrome : le compagnon lit la page et peut agir dans le navigateur** — done
   - after: Confirmation à voix haute : le modèle juge, un seul oui suffit, plus de boucle
 
   Direction de l'opérateur (22/12) : le compagnon doit mieux savoir de quoi on parle, et Chrome doit être un plugin avec SES réglages dans l'app.
@@ -809,16 +809,23 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   Fichiers : un nouveau module src/loquivox/services/chrome.py, src/loquivox/services/plugins.py (_MODULES), src/loquivox/services/mcp_tools.py, src/loquivox/locale_fr.py, config.example.toml, README.md, tests. Ajouter les scénarios au banc (tests/bench_mcp_scenarios.toml).
   L'essai sur le vrai Chrome de l'opérateur se fait avec son accord : ne pas activer le débogage ni lire ses onglets sans lui ; utiliser un profil de test isolé.
 
-  - [ ] Sur un profil de test, le compagnon résume une page à partir de son texte, même au-delà de l'écran
-  - [ ] En lecture seule, aucun outil d'action n'est proposé au modèle
-  - [ ] Un site bloqué, ou hors de la liste autorisée, ne peut être ni lu ni listé
-  - [ ] Accès, sites et confirmation se règlent dans l'app
-  - [ ] Les statistiques d'usage sont coupées
-  - [ ] Chrome fermé : message clair et démarrage normal
-  - [ ] Recette écrite pour l'essai sur le vrai Chrome
+  - [x] Sur un profil de test, le compagnon résume une page à partir de son texte, même au-delà de l'écran
+  - [x] En lecture seule, aucun outil d'action n'est proposé au modèle
+  - [x] Un site bloqué, ou hors de la liste autorisée, ne peut être ni lu ni listé
+  - [x] Accès, sites et confirmation se règlent dans l'app
+  - [x] Les statistiques d'usage sont coupées
+  - [x] Chrome fermé : message clair et démarrage normal
+  - [x] Recette écrite pour l'essai sur le vrai Chrome
 
 ### Not in a lot
 
+- **Plugin Bureau : un « stop » dit avant la première action doit compter** — backlog
+
+  Limite relevée par le lead à la relecture du plugin Bureau et confirmée dans le code (main bdf6dd6), non reproduite en vrai : dans src/loquivox/services/desktop.py, Pilot.stop() ne fait rien quand self.task est None. La tâche n'est créée qu'au premier appel d'outil (_begin) ; un « stop », une touche ou un clic sur la bulle entre la demande et ce premier appel est donc perdu, et l'action part quand même. Garder l'arrêt jusqu'au prochain tour de l'utilisateur, même sans tâche ouverte. Attention : le guetteur clavier/souris (Watcher) n'est ouvert qu'avec la tâche ; une frappe normale d'avant la demande ne doit pas bloquer la suivante. Fichiers : src/loquivox/services/desktop.py, src/loquivox/services/interrupt.py si nécessaire, tests/test_desktop.py. Essais hors ligne ou dans la session niri isolée, jamais sur le vrai bureau.
+
+  - [ ] Un « stop » dit ou un clic sur la bulle entre la demande et le premier outil : aucune action ne part (test hors ligne qui échoue sur le code actuel)
+  - [ ] La demande suivante de l'utilisateur fonctionne normalement
+  - [ ] Les tests d'arrêt existants passent toujours
 - **Plugin Bureau : voir le résultat à l’écran quand le texte ne suffit pas** — backlog
   - after: Réglages du plugin Bureau : applications autorisées et mode d'emploi
 

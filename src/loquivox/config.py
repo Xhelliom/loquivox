@@ -650,6 +650,21 @@ class Config:
     #: show the companion's pointer (and the action's text) where it is about to act
     DESKTOP_CURSOR: bool = True
 
+    #: let a chat (F4, companion) read the pages open in the user's Chrome
+    #: (services/chrome.py, through chrome-devtools-mcp)
+    CHROME: bool = False
+    #: "read" = tabs and page text only; "act" = also open, click, type
+    CHROME_ACCESS: str = "read"
+    #: which sites exist for it: "blocked" = all but CHROME_BLOCKED,
+    #: "allowed" = CHROME_ALLOWED only. The others cannot be read or listed.
+    CHROME_SITES: str = "blocked"
+    CHROME_BLOCKED: Tuple[str, ...] = ()
+    CHROME_ALLOWED: Tuple[str, ...] = ()
+    #: when a question is asked before it acts (services/consent.py)
+    CHROME_CONFIRM: str = "auto"
+    #: another Chrome profile than the everyday one (a test profile); "" = default
+    CHROME_USER_DATA_DIR: str = ""
+
     #: MCP servers whose tools join the conversation (services/mcp_tools.py),
     #: ``[mcp.servers.<name>]`` in config.toml: name → its table
     #: (command/args/env or url, enabled). Empty: Loquivox is no MCP client.
@@ -1259,6 +1274,21 @@ def _build_config() -> Config:
         overrides["DESKTOP_CONFIRM"] = str(desktop["confirm"])
     if "cursor" in desktop:
         overrides["DESKTOP_CURSOR"] = desktop["cursor"] is not False
+    chrome = data.get("chrome", {})
+    if "enabled" in chrome:
+        overrides["CHROME"] = chrome["enabled"] is True
+    if "access" in chrome:      # anything but "act" reads only
+        overrides["CHROME_ACCESS"] = "act" if chrome["access"] == "act" else "read"
+    if "sites" in chrome:       # an unknown mode shows the allowed list only
+        overrides["CHROME_SITES"] = "blocked" if chrome["sites"] == "blocked" else "allowed"
+    for key, name in (("blocked", "CHROME_BLOCKED"), ("allowed", "CHROME_ALLOWED")):
+        if key in chrome:
+            value = chrome[key] if isinstance(chrome[key], list) else [chrome[key]]
+            overrides[name] = tuple(str(v).strip() for v in value if str(v).strip())
+    if "confirm" in chrome:
+        overrides["CHROME_CONFIRM"] = str(chrome["confirm"])
+    if "user_data_dir" in chrome:
+        overrides["CHROME_USER_DATA_DIR"] = str(chrome["user_data_dir"]).strip()
     if "board" in talk:
         overrides["TALK_BOARD"] = bool(talk["board"])
     if "board_pushed_only" in talk:

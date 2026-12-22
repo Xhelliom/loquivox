@@ -455,6 +455,21 @@ blue while the companion speaks, and goes back afterwards) are in `config.exampl
 `loquivox --rules-catalog` lists the events and each server's tools; `loquivox --rules-check`
 validates your rules (exit code 1 if one is wrong). Settings → Tools → Rules shows each rule's last result.
 
+### Chrome (read the page, and act in it)
+
+The companion and F4 can read the pages open in your Chrome — the whole page, not what fits on
+screen — to summarise it or find something in it. Off by default; needs Node.js (`npx` downloads
+Google's `chrome-devtools-mcp`, pinned, with usage statistics off) and the `.[mcp]` extra.
+
+1. **Settings → Tools → Chrome**: tick « Let the conversation use my Chrome », then Apply.
+2. In Chrome (144+), open `chrome://inspect/#remote-debugging` and turn remote debugging on.
+3. Ask (« résume cette page »); accept the prompt Chrome shows the first time.
+
+The same card sets what it may do — **read only** (default) or read and act (click, type, open
+pages) —, which sites exist for it (all but a blocked list, or an allowed list only: an excluded
+page is neither read nor listed) and when it asks before acting. It can reach every window of the
+profile, private ones included, within those sites.
+
 ### Desktop control (act in your applications, niri only)
 
 Off by default. In chat mode (F4, companion), "open a new tab and write…": the

@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import loquivox.config as config_module  # noqa: E402
 import loquivox.managers.chat as chat_module  # noqa: E402
-from loquivox.services import mcp_tools, memory, plugins  # noqa: E402
+from loquivox.services import chrome, mcp_tools, memory, plugins  # noqa: E402
 from loquivox.services.ai import AIService  # noqa: E402
 from loquivox.services.talk import TalkSession  # noqa: E402
 from loquivox.state import STATE  # noqa: E402
@@ -59,13 +59,29 @@ def load(path: Path = SCENARIOS) -> Dict[str, Any]:
 
 
 def start_servers(servers: Dict[str, Any], log: Path) -> None:
-    """Declare the fake servers as the only MCP servers, all tools on the table."""
+    """
+    Declare the fake servers as the only MCP servers, all tools on the table.
+    ``chrome`` is the exception: the Chrome plugin owns that server, so its fake
+    stands behind the real plugin (acting allowed, tools found by the model).
+    """
     cfg = config_module.CFG
+    fake_chrome = servers.get("chrome")
+    servers = {n: s for n, s in servers.items() if n != "chrome"}
     declared = {name: {"command": sys.executable,
                        "args": [str(ROOT / a) if a.endswith(".py") else a for a in s["args"]],
                        "env": {"PYTHONPATH": os.environ.get("PYTHONPATH", ""), "BENCH_LOG": str(log)},
                        "confirm": s.get("confirm", "auto"), "always": ["*"]} for name, s in servers.items()}
-    config_module.CFG = cfg.__class__(**{**cfg.__dict__, "MCP_SERVERS": declared})
+    config_module.CFG = cfg.__class__(**{
+        **cfg.__dict__, "MCP_SERVERS": declared, "CHROME": fake_chrome is not None,
+        "CHROME_ACCESS": "act", "CHROME_SITES": "blocked", "CHROME_BLOCKED": ("example.org",),
+        "CHROME_CONFIRM": "auto"})
+    if fake_chrome:
+        command = {"command": sys.executable,
+                   "args": [str(ROOT / a) if a.endswith(".py") else a for a in fake_chrome["args"]],
+                   "env": {"PYTHONPATH": os.environ.get("PYTHONPATH", ""), "BENCH_LOG": str(log)}}
+        chrome.reachable = lambda: True
+        chrome._focused_title = lambda: "Rapport de livraison"
+        mcp_tools.manage("chrome", lambda: command, chrome._build)
     mcp_tools.sync(timeout=30)
 
 
