@@ -1060,6 +1060,20 @@ nothing at work the wait is bounded (`REPLY_WAIT`, 8 s). The cascade and
 Realtime never drive the companion's bubble, so they have no such state.
 `tests/test_companion_thinking.py`.
 
+### The companion's cursor (`ui/companion_cursor.py`)
+
+Shows where the companion is about to act; **nothing calls it yet** (the desktop
+plugin will). It clicks nothing and looks for nothing: `act(position, gesture,
+text)` → `Gesture.wait()` = `posed` (click now) / `absent` (no cursor: unknown
+position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
+`stop()` is immediate; `erase()` before a whole-screen capture. Positions are
+niri's global logical coordinates. One small click-through surface moved by its
+margins, no timer at rest; the motion is pure (`Motion` / `aim` / `advance`,
+`tests/test_companion_cursor.py`). Colours are read from the bubble's theme.
+**Never marshal it at `PRIORITY_HIGH`**: an idle above GDK's Wayland source that
+does a round trip (`display.sync`, `GtkLayerShell.is_supported`) deadlocks the
+GTK loop. Demo: `python -m loquivox.ui.companion_cursor --demo`.
+
 ### The talk bubble (`ui/chat_overlay.py`, `managers/chat.py`)
 
 The chat overlay IS the bubble — `ChatOverlay(talk=True)` / `set_talk_mode()`
