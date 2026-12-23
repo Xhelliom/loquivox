@@ -63,7 +63,7 @@ def test_the_instructions_say_when_to_delegate():
 SERVERS = {
     "homeassistant": "Smart home: lights, heating, blinds, presence sensors and "
                      "scenes of the flat, readable and switchable by room",
-    "board": "Collie Board kanban: projects, cards, lots, deliverables and the "
+    "board": "Herdwise (formerly Collie Board) kanban: projects, cards, lots, deliverables and the "
              "agents working on them, plus what is blocked and why",
     "calendar": "Personal and work calendars: upcoming events, free slots, "
                 "invitations, and creating or moving a meeting",

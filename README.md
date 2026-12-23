@@ -432,7 +432,7 @@ always = ["turn_on"]                 # offered from the start; ["*"] = all of th
 
 Tools are **loaded on demand**: only the `always` ones (and a `find_tools` tool listing the servers)
 are offered at first, so dozens of tools do not slow the voice. The model calls `find_tools` with a
-server name or a few words, and the matching tools are callable from its next turn. The Collie Board
+server name or a few words, and the matching tools are callable from its next turn. The Herdwise (formerly Collie Board)
 source loads the MCP server named `board` as soon as it announces something.
 
 A tool that is not marked read-only by its server (no `readOnlyHint`, or none at all) **acts**. A clear

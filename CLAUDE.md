@@ -616,7 +616,7 @@ What differs from gpt-live-1, each a reason it is not a subclass:
   `tests/test_gemini_look.py` (offline); `tests/bench_gemini_look.py [--look]` is
   the real one. **Real trial 17/11/2026**: « regarde ça » (3 frames of the real
   window, 190 KB JPEG each, framed by `take_window_screenshot`) then « décris-moi ce
-  que tu vois » — the reply named the Collie Board CrewDesign project page, which
+  que tu vois » — the reply named the Herdwise CrewDesign project page, which
   is what the frame shows. **Cost, two 5 min sessions, same cadence** (one spoken
   sentence a minute, `gemini-3.8-live`, `low`): without a look the last turn's
   prompt was 1971 tokens (942 text, 929 audio, no image); with one look it was 2847
@@ -860,9 +860,9 @@ thread with OpenAI Responses + `web_search` or a Groq compound model
 gated by `CFG.TALK_RESEARCH`.
 
 `board` (`services/board.py`) is the first source, and the first integration
-with another program: Collie Board, the kanban whose cards are started as real
+with another program: Herdwise (formerly Collie Board), the kanban whose cards are started as real
 agents. Its ADR 0013 settles where the code lives — **the bridge never learns
-loquivox exists**, so this is a reader and nothing is added there. It polls
+loquivox exists**, so this is a reader and nothing is added there. It polls (port `HERDWISE_PORT`, else `COLLIE_BOARD_PORT`, else 8788)
 `GET /api/notifications/log` with a cursor on `ts` (epoch ms), **not** on `id`
 — ADR 0013 calls the id a cursor, but it is `nextId = 1` on a process-local
 ring of 50, so it restarts with the bridge and an id cursor goes deaf. The
