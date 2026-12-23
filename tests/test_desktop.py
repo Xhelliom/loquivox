@@ -198,9 +198,88 @@ nodes[0] = ["button", "Nouvel onglet", 90, 0, 12, 12]     # too small to point a
 tool("desktop_read", app=EDITOR)
 acted.clear()
 tool("desktop_click", app=EDITOR, row=1)
-assert [a[1] for a in acted] == ["label"], acted          # words only, no pointer
+assert [a[1] for a in acted if a[0] == "point"] == ["label"], acted       # words only, no pointer
 nodes[0] = ["button", "Nouvel onglet", 90, 0, 34, 34]
 print("✓ the pointer is down before the click; position unknown: the text alone")
+
+# -- two tiles of one size side by side: niri gives no position, the capture is searched -----------
+import numpy as np  # noqa: E402
+
+real_run, real_which, real_windows = desktop.subprocess.run, desktop.shutil.which, list(windows)
+LEFT, RIGHT, BEYOND = 10, 970, 1930
+
+
+def screen(shown, ringed):
+    """A 1920×1080 screen: 940×1060 tiles at ``shown``, a gradient band around ``ringed``."""
+    image = np.full((1080, 1920, 3), 40, np.uint8)
+    for x in ringed:
+        ramp = np.linspace(0, 1, 948)[None, :, None]
+        image[6:1074, x - 4:x + 944] = (238, 135, 202) + ramp * np.array([-151, 69, 27])
+    for x in shown:
+        image[10:1070, x:x + 940] = 250
+    return image
+
+
+def tiles(columns, focused, shown, ringed):
+    """Editor in column ``focused``, the others beside it; what grim would see."""
+    layout = {"window_size": [940, 1060], "tile_pos_in_workspace_view": None}
+    windows[:] = [{"id": n, "pid": 11, "app_id": EDITOR if n == focused else "org.gnome.Nautilus",
+                   "title": "doc", "is_focused": n == focused, "workspace_id": 1,
+                   "layout": {**layout, "pos_in_scrolling_layout": [n, 1]}} for n in range(1, columns + 1)]
+    ppm = b"P6\n1920 1080\n255\n" + screen(shown, ringed).tobytes()
+    desktop.subprocess.run = lambda argv, **k: (NS(returncode=0, stdout=ppm) if argv[0] == "grim"
+                                                else real_run(argv, **k))
+
+
+def click():
+    fresh()
+    tool("desktop_read", app=EDITOR)
+    acted.clear()
+    log = io.StringIO()
+    with contextlib.redirect_stdout(log):
+        got = desktop.perform("desktop_click", {"app": EDITOR, "row": 1})
+    lines = [line for line in log.getvalue().splitlines() if "🖱️" in line]
+    assert len(lines) == 1 and "Nouvel onglet" not in log.getvalue(), log.getvalue()
+    return got, [a for a in acted if a[0] == "point"][0], lines[0]
+
+
+desktop.shutil.which = lambda name, **k: "/usr/bin/grim" if name == "grim" else real_which(name, **k)
+for columns, focused, shown, ringed, x in (
+        (2, 2, (LEFT, RIGHT), (RIGHT,), RIGHT),          # the ring tells which of the two
+        (2, 1, (LEFT, RIGHT), (LEFT,), LEFT),
+        (3, 2, (LEFT, RIGHT), (LEFT,), LEFT),            # middle column: only the ring can tell
+        (2, 2, (LEFT, RIGHT), (LEFT, RIGHT), RIGHT)):    # borders on all, both shown: the column
+    tiles(columns, focused, shown, ringed)
+    _got, point, line = click()
+    assert point[1] == "click" and point[2] == (x + 107, 10 + 17), (columns, focused, point, line)
+    assert line.endswith("pointer shown"), line
+print("✓ two tiles of one size: the pointer goes to the focused one, by its ring or its column")
+
+held = []
+for columns, focused, shown, ringed in (
+        (3, 2, (LEFT, RIGHT), (LEFT, RIGHT)),            # borders, one column off screen
+        (2, 2, (LEFT,), ())):                            # the focused one is covered
+    tiles(columns, focused, shown, ringed)
+    began = time.monotonic()
+    got, point, line = click()
+    held.append(time.monotonic() - began)
+    assert point[1] == "label" and "text only: " in line and "places fit for" in line, (point, line)
+    assert not got.startswith(plugins.FAILED), got
+assert min(held) >= desktop.LABEL_SEC >= 1.0, held
+print("✓ when it cannot tell: no pointer, the text stays at least 1 s, and the journal says why")
+
+for kind, why in (("key", "a key"), ("mouse", "the mouse"), ("stop", "voice")):
+    tiles(2, 2, (LEFT,), ())
+    fresh()
+    tool("desktop_read", app=EDITOR)
+    began, done = time.monotonic(), []
+    halt = threading.Timer(0.2, lambda: quiet(desktop.PILOT.on_interrupt, kind, why))
+    halt.start()
+    got = tool("desktop_click", app=EDITOR, row=1)
+    took = time.monotonic() - began
+    assert got.startswith(plugins.FAILED) and took < 0.2 + desktop.SETTLE, (kind, took, got)
+print("✓ a halt while the text is up cuts it at once: nothing sent")
+desktop.subprocess.run, desktop.shutil.which, windows[:] = real_run, real_which, real_windows
 
 # -- bounds ------------------------------------------------------------------------------------------
 fresh()
