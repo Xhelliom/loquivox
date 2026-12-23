@@ -1575,7 +1575,7 @@ def test_the_desktop_card_allows_by_ticking_and_never_the_refused():
             assert "(terminal)" in boxes["Alacritty"].get_label()
             texts = " ".join(w.get_label() or "" for w in _widgets(page) if isinstance(w, Gtk.Label))
             for said in ("Suggested", "Open now", "Always refused", "ACCESSIBILITY_ENABLED=1",
-                         "--force-renderer-accessibility", "next version of niri", "--install"):
+                         "--force-renderer-accessibility", "with pictures switched on", "clipboard history", "--install"):
                 assert said in texts, said
             boxes["org.gnome.Nautilus"].set_active(True)
             search = next(w for w in _widgets(page) if isinstance(w, Gtk.SearchEntry))
@@ -1589,10 +1589,13 @@ def test_the_desktop_card_allows_by_ticking_and_never_the_refused():
             _control("Tools", "Act on the desktop").set_active(True)
             _control("Tools", "Ask before acting").set_active_id("always")
             _control("Tools", "Pointer").set_active(False)
+            assert not _control("Tools", "Pictures").get_active()     # off until asked
+            _control("Tools", "Pictures").set_active(True)
             SettingsDialog._apply_all(None)
             cfg = config_module.CFG
             assert (cfg.DESKTOP, cfg.DESKTOP_APPS, cfg.DESKTOP_CONFIRM, cfg.DESKTOP_CURSOR) == (
                 True, ("obsidian", "org.gnome.Nautilus"), "always", False), cfg
+            assert cfg.DESKTOP_IMAGES, cfg
         finally:
             (desktop.installed_apps, desktop.open_apps, desktop.app_name, desktop.sha256,
              config_module.CONFIG_FILE) = real

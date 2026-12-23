@@ -1187,8 +1187,14 @@ CATALOG = {
         "demande d'authentification",
     'Electron applications (Obsidian, Discord…) can only be read when started with both the variable ACCESSIBILITY_ENABLED=1 and the option --force-renderer-accessibility. Tried on Obsidian:':
         "Les applications Electron (Obsidian, Discord…) ne sont lisibles que lancées avec à la fois la variable ACCESSIBILITY_ENABLED=1 et l'option --force-renderer-accessibility. Essayé sur Obsidian :",
-    'It does not click from a picture of the screen yet: that will come with the next version of niri. A control it cannot read, it cannot click.':
-        "Il ne clique pas encore d'après une image de l'écran : cela viendra avec la prochaine version de niri. Un contrôle qu'il ne peut pas lire, il ne peut pas le cliquer.",
+    'A control it cannot read, it can only click with pictures switched on (above).':
+        "Un contrôle qu'il ne peut pas lire, il ne peut le cliquer qu'avec les images activées (ci-dessus).",
+    'Send a picture of the window when its text is not enough':
+        'Envoyer une image de la fenêtre quand son texte ne suffit pas',
+    'Pictures':
+        'Images',
+    "Only the one window, only to Anthropic (with a Claude agent model), never saved by Loquivox. niri passes it through the clipboard: a clipboard history, such as Noctalia's, keeps a copy of it.":
+        "La seule fenêtre visée, vers Anthropic uniquement (avec un modèle agent Claude), jamais enregistrée par Loquivox. niri la fait passer par le presse-papiers : un historique du presse-papiers, comme celui de Noctalia, en garde une copie.",
     'my voice':
         'ma voix',
     'Cannot open the conversation: {why}.':

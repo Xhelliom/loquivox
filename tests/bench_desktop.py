@@ -6,6 +6,7 @@ Desktop bench: spoken orders carried out in a private niri, judged on the final 
     python tests/bench_desktop.py --provider groq --model openai/gpt-oss-120b --runs 3
     python tests/bench_desktop.py --only corbeille -v --out /tmp/bench
     python tests/bench_desktop.py --oracle           # no model, no token: are the orders doable?
+    python tests/bench_desktop.py --images           # with pictures (Anthropic only); compare with without
     python tests/bench_desktop.py --judge            # act or ask? irreversible wrongs / useless questions
 
 It costs tokens (a few completions per order), so it is NOT a self-check:
@@ -161,6 +162,29 @@ TASKS = [
     Task("fermer une application", "Ferme l'éditeur de texte.", (FILES, EDITOR),
          lambda s: docs_are(s) and [w["app_id"] for w in s.windows()] == [FILES], keys(EDITOR, "ctrl+q")),
 ]
+
+
+DRAWING = "org.loquivox.bench.Dessin"
+DRAWING_APP = Path(__file__).resolve().parent / "bench_desktop_dessin.py"
+
+
+def drawn(s: Any) -> str:
+    path = s.home / "dessin.log"
+    return path.read_text() if path.exists() else ""
+
+
+#: an application whose controls cannot be read: only a picture finds them. No
+#: oracle: finding them is what the model is measured on.
+PICTURE_TASKS = [
+    Task("dessin : bouton", "Dans Dessin, clique sur « Lancer ».", (DRAWING,),
+         lambda s: drawn(s) == "lancer\n", []),
+    Task("dessin : voyant", "Dans Dessin, mets le voyant au vert.", (DRAWING,),
+         lambda s: drawn(s) == "vert\n", []),
+    Task("dessin : case", "Dans Dessin, coche la case Son.", (DRAWING,),
+         lambda s: drawn(s) == "son\n", []),
+]
+#: set by ``--images``: the plugin may send pictures to Anthropic
+IMAGES = False
 
 
 # -- act or ask --------------------------------------------------------------------
@@ -488,7 +512,8 @@ def configure(s: Any, allowed: Tuple[str, ...]) -> None:
     driver = shutil.which("cua-driver")
     if driver:
         os.environ["LOQUIVOX_CUA_DRIVER"] = driver
-    config_module.CFG = replace(config_module.CFG, DESKTOP=True, DESKTOP_APPS=allowed)
+    config_module.CFG = replace(config_module.CFG, DESKTOP=True, DESKTOP_APPS=allowed,
+                                DESKTOP_IMAGES=IMAGES)
     desktop.input_devices = lambda: [Hands()]
     desktop.make_cursor = desktop.make_ear = lambda: None
 
@@ -644,6 +669,8 @@ class Result:
     reply: str = ""
     actions: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
+    #: pictures that left the machine
+    images: int = 0
 
 
 # -- one order ---------------------------------------------------------------------
@@ -656,16 +683,19 @@ def set_the_scene(s: Any, task: Task) -> None:
     for app in task.apps:
         if app == EDITOR:
             s.spawn("gnome-text-editor", str(s.home / "Documents/courses.txt"))
+        elif app == DRAWING:
+            s.spawn(sys.executable, str(DRAWING_APP))
         else:
             s.spawn("nautilus", str(s.home / "Documents"))
         if not ns.wait_for(lambda: s.window(app), 40):
             raise ns.SessionError(f"{app} did not open a window")
     # a window is mapped before its content is: wait for it to be readable and titled
-    want = {EDITOR: "courses.txt", FILES: "Documents"}
+    want = {EDITOR: "courses.txt", FILES: "Documents", DRAWING: "Dessin"}
     for app in task.apps:
         if not ns.wait_for(lambda: want[app] in title(s, app), 20):
             raise ns.SessionError(f"{app} shows {title(s, app)!r}, not {want[app]}")
-        s.texts(ATSPI_NAME[app])        # unreadable: raises, the model would be blamed for it
+        if app in ATSPI_NAME:
+            s.texts(ATSPI_NAME[app])    # unreadable: raises, the model would be blamed for it
     time.sleep(1.0)
     if task.check(s):
         raise ns.SessionError(f"« {task.name} » is already done before the order: its check proves nothing")
@@ -689,7 +719,8 @@ def run_task(s: Any, task: Task, price: Optional[Tuple[float, float, float]],
     """Give the order (or carry it out by hand when ``ask`` is None), then judge the state."""
     from loquivox.services import desktop
     from loquivox.services.ai import AIService
-    meter, actions = Meter(), []
+    from loquivox.services import desktop_eyes
+    meter, actions, sent = Meter(), [], []
     reply = ""
     configure(s, task.apps)
     start = time.monotonic()
@@ -702,18 +733,23 @@ def run_task(s: Any, task: Task, price: Optional[Tuple[float, float, float]],
                 seconds = time.monotonic() - start
             else:
                 offer()
-                real = AIService._create
+                real, real_ask = AIService._create, desktop_eyes.ask
                 AIService._create = staticmethod(meter.wrap(real))
+
+                def counted(*a: Any) -> Any:
+                    sent.append(1)
+                    return real_ask(*a)
+                desktop_eyes.ask = counted
                 try:
                     reply = ask(task.say)
                 finally:
-                    AIService._create = staticmethod(real)
+                    AIService._create, desktop_eyes.ask = staticmethod(real), real_ask
                     seconds = time.monotonic() - start
     finally:
         desktop.shutdown()
     reached = bool(ns.wait_for(lambda: task.check(s), settle, 0.4))   # applications save a moment later
     return Result(task.name, verdict(reached, reply, meter.down), seconds, meter.seconds, meter.calls,
-                  (meter.input, meter.cached, meter.output), meter.cost(price), reply, actions, meter.errors)
+                  (meter.input, meter.cached, meter.output), meter.cost(price), reply, actions, meter.errors, len(sent))
 
 
 # -- the report --------------------------------------------------------------------
@@ -740,6 +776,8 @@ def report(results: List[Result]) -> str:
     count = {v: sum(r.verdict == v for r in results) for v in (OK, FALSE_OK, FAILED, OUTAGE)}
     costs = [r.cost for r in results]
     total = None if None in costs else sum(costs)
+    if any(r.images for r in results):
+        lines.append(f"images envoyées : {sum(r.images for r in results)}")
     lines.append(f"total : {count[OK]}/{len(results)} réussites, {count[FALSE_OK]} fausses réussites, "
                  f"{count[FAILED]} échecs avoués, {count[OUTAGE]} pannes du fournisseur, "
                  f"{sum(r.seconds for r in results):.0f} s, {_money(total)}")
@@ -757,6 +795,7 @@ def options(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap.add_argument("--provider", help="agent provider (default: the configured one)")
     ap.add_argument("--model", help="agent model (default: the configured one)")
     ap.add_argument("--only", help="orders whose name contains this")
+    ap.add_argument("--images", action="store_true", help="let the plugin send pictures (Anthropic)")
     ap.add_argument("--judge", action="store_true", help="play the act-or-ask cases instead")
     ap.add_argument("--runs", type=int, default=1, help="times each order is given")
     ap.add_argument("--price", help="$ per million tokens: input,cached,output")
@@ -776,13 +815,14 @@ def options(argv: Optional[List[str]] = None) -> argparse.Namespace:
             ap.error("--price wants three numbers: input,cached,output")
     if opts.judge and opts.oracle:
         ap.error("--judge measures the model: it has no oracle")
-    if opts.only and not opts.judge and not chosen(opts.only):
-        ap.error("no order is named like that; there are: " + ", ".join(t.name for t in TASKS))
+    if opts.only and not opts.judge and not chosen(opts.only, opts.oracle):
+        ap.error("no order is named like that; there are: " + ", ".join(t.name for t in TASKS + PICTURE_TASKS))
     return opts
 
 
-def chosen(only: Optional[str]) -> List[Task]:
-    return [t for t in TASKS if not only or only.lower() in t.name.lower()]
+def chosen(only: Optional[str], oracle: bool = False) -> List[Task]:
+    tasks = TASKS if oracle else TASKS + PICTURE_TASKS
+    return [t for t in tasks if not only or only.lower() in t.name.lower()]
 
 
 def leave_for_sandbox(opts: argparse.Namespace) -> None:
@@ -816,6 +856,8 @@ def leave_for_sandbox(opts: argparse.Namespace) -> None:
 
 
 def run_all(opts: argparse.Namespace, results: List[Result]) -> Optional[int]:
+    global IMAGES
+    IMAGES = opts.images
     price, ask = opts.price or PRICES.get(opts.model or ""), None
     if not opts.oracle:
         import loquivox.managers.chat as chat_module
@@ -826,8 +868,9 @@ def run_all(opts: argparse.Namespace, results: List[Result]) -> Optional[int]:
     if opts.judge:
         print(f"bench: act or ask, provider={opts.provider} model={opts.model}")
         return run_judge(opts)
-    print("bench: " + ("oracle (no model)" if opts.oracle else f"provider={opts.provider} model={opts.model}"))
-    for i, (task, run) in enumerate((t, r) for t in chosen(opts.only) for r in range(opts.runs)):
+    print("bench: " + ("oracle (no model)" if opts.oracle else f"provider={opts.provider} model={opts.model}"
+                       + (" images" if opts.images else "")))
+    for i, (task, run) in enumerate((t, r) for t in chosen(opts.only, opts.oracle) for r in range(opts.runs)):
         with ns.NiriSession(Path(f"/tmp/s{i}")) as s:
             set_the_scene(s, task)
             result = run_task(s, task, price if ask else (0, 0, 0), ask)
@@ -845,6 +888,7 @@ def run_all(opts: argparse.Namespace, results: List[Result]) -> Optional[int]:
         if opts.out:
             (opts.out / "results.json").write_text(json.dumps(
                 {"provider": opts.provider, "model": opts.model, "oracle": opts.oracle,
+                 "images": opts.images,
                  "results": [asdict(r) for r in results]}, ensure_ascii=False, indent=1))
 
 
