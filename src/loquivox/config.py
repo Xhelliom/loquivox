@@ -630,7 +630,7 @@ class Config:
     #: let a chat (F4, companion) call ``look_at_screen`` (services/look.py):
     #: "regarde ça" re-captures the active window. Only on request.
     TALK_LOOK_TOOL: bool = True
-    #: let Collie Board's notifications reach a conversation in progress
+    #: let Herdwise's notifications reach a conversation in progress
     #: (services/board.py). Off by default: it polls a local service most
     #: installations do not run.
     TALK_BOARD: bool = False

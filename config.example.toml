@@ -356,9 +356,9 @@ finish_by_model = false    # the assistant ends it once it has enough context
 # model answers from what it knows.
 research = true
 
-# Let Collie Board's notifications reach a conversation in progress: the
+# Let Herdwise's (formerly Collie Board) notifications reach a conversation in progress: the
 # assistant interrupts itself to say which card needs you and asks what to do.
-# Reads the local board (127.0.0.1:8788, COLLIE_BOARD_PORT) and nothing else.
+# Reads the local board (127.0.0.1:8788, HERDWISE_PORT) and nothing else.
 # Off by default — most installations do not run that service.
 board = false
 # Let a chat (F4) write a text without ending: ask for it out loud ("écris
@@ -554,7 +554,7 @@ height = 60
 chat_auto_hide = 3
 
 # MCP servers: Loquivox is an MCP *client*, so any server gives the
-# conversation its tools with no code of ours (Collie Board, Gmail, Home
+# conversation its tools with no code of ours (Herdwise, Gmail, Home
 # Assistant…). Needs the extra: pip install -e '.[mcp]'. Servers start with the
 # app (or at the first conversation); one that is missing or crashes is a
 # warning in the log and a ❌ in Settings → Tools, never a failed start.
@@ -571,7 +571,7 @@ chat_auto_hide = 3
 # connect_timeout = 30           # seconds to start and list tools (default 30). A server
 #                                # that fails to start is retried (30 s, doubling to 5 min,
 #                                # or at once when a rule calls it).
-# description = "Kanban cards"   # the line the model sees about this server
+# description = "Herdwise (formerly Collie Board): kanban cards"   # the line the model sees
 # confirm = "auto"               # before an action: "auto" = the model judges whether it is
 #                                # what you have just asked for, and asks only in doubt;
 #                                # "always" = asks every time; "never" = never asks. Any
