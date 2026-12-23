@@ -1110,12 +1110,15 @@ scenarios « Chrome » of `tests/bench_mcp_scenarios.toml`.
 
 ### Desktop control (`services/desktop.py`)
 
-The plugin that acts in other applications: `[desktop] enabled` (off) and `apps`
-(app_id allow list, empty), `confirm`, `cursor` (off: nothing drawn, no capture
+The plugin that acts in other applications: `[desktop] enabled` (off), `mode`
+(`except`, the default: all but `excluded`; `only`: `apps`; any other value is
+`only`), `editors_allowed`, `confirm`, `cursor` (off: nothing drawn, no capture
 to find the window). niri only. Its card is Settings → Tools → Desktop
 (`_settings`, `tab="tools/desktop"`): applications are ticked from
 `app_choices` (open windows + the menu's applications, refused ones shown
-greyed), never typed. Six `chat_only` tools (`desktop_windows`,
+greyed), never typed; in `except` mode the excluded ones are listed first
+(`excluded_rows`) with a field to add one. Each mode has its own list: `apps`
+is never read as an exclusion. Six `chat_only` tools (`desktop_windows`,
 `focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
 are on (below). Text and controls are the normal way. The engine is Cua Driver, pinned
 (`services/desktop_driver.py`: version + two checksums, the binary re-checked
@@ -1123,10 +1126,24 @@ before every launch; `--install` or the Settings button is the only way in),
 `mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
 It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 
-- **Refused whatever the list says**: Loquivox itself (its Settings hold the
-  list), password managers, terminals, browsers,
+- **Refused whatever the lists say** (`never`): Loquivox itself (by id and by
+  pid; its Settings hold the lists), password managers, terminals,
   authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
-  holding a `password text` control, any `Exclusive` layer (a shell prompt).
+  without an app_id, a window holding a `password text` control, any `Exclusive`
+  layer (a shell prompt), and Chrome while `[chrome] enabled` (`chrome_kept`:
+  its excluded sites would not hold here). Editors with a terminal (`editor`,
+  regex or category `IDE`) are excluded in `except` mode until lifted. An entry
+  also matches its .desktop `StartupWMClass` (`listed`). Not detectable: a
+  terminal inside a web page.
+- **Browsers** (`browser`): the probe walks the whole tree (a password field far
+  down a page counts, `VISIBLE` there is enough), and a page with no `document
+  web`, or too large to check, is refused, pictures too (Chrome needs
+  `--force-renderer-accessibility`; Zen needs nothing). Zen lists **every tab's**
+  page: `on_screen` drops the hidden ones from the driver's tree, matching the
+  documents in order, and refuses if they disagree. `tests/bench_desktop_browser.py`
+  (real Zen and Chrome, no network; `--model`: a page that gives an order).
+  Firefox not tried. Just after a tab switch Zen may still report the old page:
+  refused, not wrong.
   The focused window is checked again just before every send. No Super chord:
   niri's own shortcuts would leave the list.
 - **Halt** = `services/interrupt.py`, a generic bus that names no plugin: the

@@ -1135,8 +1135,6 @@ CATALOG = {
         'appuyer sur {what} dans {app}',
     'Desktop':
         'Bureau',
-    'In chat mode, the companion reads, clicks and types in the applications ticked below, and nowhere else. Any key, any mouse movement or « stop » halts it. Needs niri.':
-        "En mode discussion, le compagnon lit, clique et tape dans les applications cochées ci-dessous, et nulle part ailleurs. Toute touche, tout mouvement de souris ou « stop » l'arrête. Demande niri.",
     '⚠️ This session is not niri: it stays off here.':
         "⚠️ Cette session n'est pas niri : il reste éteint ici.",
     'Install the driver':
@@ -1157,10 +1155,38 @@ CATALOG = {
         'Montrer un curseur là où il va agir',
     'Pointer':
         'Curseur',
-    'Allowed applications':
-        'Applications autorisées',
-    'Nothing is ticked until you tick it. Terminals, web browsers, password managers, authentication prompts and Loquivox itself are always refused. An application missing from the list: open it, then refresh.':
-        "Rien n'est coché tant que vous ne le cochez pas. Les terminaux, les navigateurs web, les gestionnaires de mots de passe, les demandes d'authentification et Loquivox lui-même sont toujours refusés. Une application absente de la liste : ouvrez-la, puis actualisez.",
+    'In chat mode, the companion reads, clicks and types in the applications chosen below. Any key, any mouse movement or « stop » halts it. Needs niri.':
+        "En mode discussion, le compagnon lit, clique et tape dans les applications choisies ci-dessous. Toute touche, tout mouvement de souris ou « stop » l'arrête. Demande niri.",
+    'Applications it may use':
+        "Applications qu'il peut utiliser",
+    'Loquivox itself, password managers, authentication prompts, terminals and any window showing a password field (a sign-in page included) are refused in both cases.':
+        "Loquivox lui-même, les gestionnaires de mots de passe, les demandes d'authentification, les terminaux et toute fenêtre affichant un champ de mot de passe (page de connexion comprise) sont refusés dans les deux cas.",
+    'All applications, except…':
+        'Toutes les applications, sauf…',
+    'Only the ticked applications':
+        'Seulement les applications cochées',
+    'Which applications':
+        'Quelles applications',
+    'Application to exclude':
+        'Application à exclure',
+    'Exclude':
+        'Exclure',
+    'Editors with a built-in terminal (VS Code, Cursor, Android Studio, Zed…) are excluded from the start: « Allow » lifts one.':
+        "Les éditeurs avec terminal intégré (VS Code, Cursor, Android Studio, Zed…) sont exclus d'avance : « Autoriser » en lève un.",
+    'Allow':
+        'Autoriser',
+    'Nothing is excluded.':
+        "Rien n'est exclu.",
+    'Nothing is ticked until you tick it. An application missing from the list: open it, then refresh.':
+        "Rien n'est coché tant que vous ne le cochez pas. Une application absente de la liste : ouvrez-la, puis actualisez.",
+    'With the Chrome plugin on, Chrome windows are left to it. The sites excluded there only apply to that plugin: in Zen or Firefox every site can be reached.':
+        'Quand le plugin Chrome est activé, les fenêtres Chrome lui sont laissées. Les sites exclus là-bas ne valent que pour ce plugin : dans Zen ou Firefox, tous les sites restent accessibles.',
+    'left to the Chrome plugin':
+        'laissé au plugin Chrome',
+    'Refused':
+        'Refusées',
+    'Zen and Firefox can be read as they are. Chrome only when started with the option {flag}: without it, nothing is done in it.':
+        "Zen et Firefox se lisent tels quels. Chrome seulement lancé avec l'option {flag} : sans elle, rien n'y est fait.",
     'Search an application':
         'Chercher une application',
     'Refresh':
@@ -1173,16 +1199,12 @@ CATALOG = {
         'Ouvertes en ce moment',
     'Installed':
         'Installées',
-    'Always refused':
-        'Toujours refusées',
     'Loquivox itself':
         'Loquivox lui-même',
     'password manager':
         'gestionnaire de mots de passe',
     'terminal':
         'terminal',
-    'web browser':
-        'navigateur web',
     'authentication prompt':
         "demande d'authentification",
     'Electron applications (Obsidian, Discord…) can only be read when started with both the variable ACCESSIBILITY_ENABLED=1 and the option --force-renderer-accessibility. Tried on Obsidian:':

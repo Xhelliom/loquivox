@@ -1543,7 +1543,7 @@ def test_facts_dated_alike_keep_distinct_labels():
 
 
 def test_the_desktop_card_allows_by_ticking_and_never_the_refused():
-    """Tools › Desktop: tick, Apply, done; a refused application cannot be ticked."""
+    """Tools › Desktop: two modes, two lists; a refused application cannot be ticked."""
     import tempfile
     from loquivox import config as config_module, config_io
     from loquivox.services import desktop
@@ -1551,7 +1551,7 @@ def test_the_desktop_card_allows_by_ticking_and_never_the_refused():
     names = {"org.gnome.Nautilus": "Files", "org.gnome.TextEditor": "Text Editor",
              "libreoffice-writer": "Writer", "obsidian": "Obsidian", "Alacritty": "Alacritty",
              "firefox": "Firefox", "org.keepassxc.KeePassXC": "KeePassXC", "loquivox": "Loquivox",
-             "org.example.Mine": "Mine"}
+             "org.example.Mine": "Mine", "cursor": "Cursor"}
     real = (desktop.installed_apps, desktop.open_apps, desktop.app_name, desktop.sha256,
             config_module.CONFIG_FILE)
     desktop.installed_apps = lambda: [a for a in names if a != "org.example.Mine"]
@@ -1561,20 +1561,21 @@ def test_the_desktop_card_allows_by_ticking_and_never_the_refused():
         config_module.CONFIG_FILE = config_io.CONFIG_FILE = Path(d) / "config.toml"
         try:
             # a terminal written by hand in the file is neither ticked nor kept
-            config_io.update_section("desktop", {"apps": ["obsidian", "Alacritty"]})
+            config_io.update_section("desktop", {"mode": "only", "apps": ["obsidian", "Alacritty"]})
             config_module.reload_config()
             SettingsDialog._instance.destroy()
             SettingsDialog.show()
             page = _sub("Tools", "Desktop")
             boxes = {w.app_id: w for w in _widgets(page) if hasattr(w, "app_id")}
             assert set(boxes) == set(names), set(boxes) ^ set(names)
-            refused = {"Alacritty", "firefox", "org.keepassxc.KeePassXC", "loquivox"}
+            refused = {"Alacritty", "org.keepassxc.KeePassXC", "loquivox"}
             for app_id, box in boxes.items():
                 assert box.get_sensitive() is (app_id not in refused), app_id
                 assert box.get_active() is (app_id == "obsidian"), app_id
             assert "(terminal)" in boxes["Alacritty"].get_label()
             texts = " ".join(w.get_label() or "" for w in _widgets(page) if isinstance(w, Gtk.Label))
-            for said in ("Suggested", "Open now", "Always refused", "ACCESSIBILITY_ENABLED=1",
+            for said in ("Suggested", "Open now", "Refused", "showing a password field", "only apply to that plugin",
+                         "ACCESSIBILITY_ENABLED=1",
                          "--force-renderer-accessibility", "with pictures switched on", "clipboard history", "--install"):
                 assert said in texts, said
             boxes["org.gnome.Nautilus"].set_active(True)
@@ -1595,7 +1596,40 @@ def test_the_desktop_card_allows_by_ticking_and_never_the_refused():
             cfg = config_module.CFG
             assert (cfg.DESKTOP, cfg.DESKTOP_APPS, cfg.DESKTOP_CONFIRM, cfg.DESKTOP_CURSOR) == (
                 True, ("obsidian", "org.gnome.Nautilus"), "always", False), cfg
-            assert cfg.DESKTOP_IMAGES, cfg
+            assert cfg.DESKTOP_IMAGES and cfg.DESKTOP_MODE == "only", cfg
+
+            # « all, except… »: the editors are there already; exclude, allow, add back
+            page = _sub("Tools", "Desktop")
+            mode = _control("Tools", "Which applications")
+            mode.set_active_id("except")
+            adder = next(w for w in _widgets(page) if isinstance(w, Gtk.ComboBoxText) and w.get_has_entry())
+
+            def press(text):
+                next(b for b in _buttons(page) if b.get_label() == text).clicked()
+
+            def rows():
+                return {w.get_tooltip_text().split("  —  ")[1]: w for w in _widgets(page)
+                        if isinstance(w, Gtk.Label) and "  —  " in (w.get_tooltip_text() or "")
+                        and not isinstance(w.get_parent(), Gtk.CheckButton)}
+            assert set(rows()) == {"cursor"}, set(rows())
+            adder.get_child().set_text("Obsidian")          # by its name
+            press("Exclude")
+            adder.get_child().set_text("org.example.Other")  # or by an id typed
+            press("Exclude")
+            assert set(rows()) == {"cursor", "obsidian", "org.example.Other"}, set(rows())
+            for app_id in ("cursor", "org.example.Other"):
+                next(b for b in _buttons(rows()[app_id].get_parent()) if b.get_label() == "Allow").clicked()
+            assert set(rows()) == {"obsidian"}, set(rows())
+            SettingsDialog._apply_all(None)
+            cfg = config_module.CFG
+            assert (cfg.DESKTOP_MODE, cfg.DESKTOP_EXCLUDED, cfg.DESKTOP_EDITORS_ALLOWED) == (
+                "except", ("obsidian",), ("cursor",)), cfg
+            assert cfg.DESKTOP_APPS == ("obsidian", "org.gnome.Nautilus"), "the ticked list is kept"
+            mode.set_active_id("only")
+            SettingsDialog._apply_all(None)
+            cfg = config_module.CFG
+            assert (cfg.DESKTOP_MODE, cfg.DESKTOP_APPS, cfg.DESKTOP_EXCLUDED, cfg.DESKTOP_EDITORS_ALLOWED) == (
+                "only", ("obsidian", "org.gnome.Nautilus"), ("obsidian",), ("cursor",)), cfg
         finally:
             (desktop.installed_apps, desktop.open_apps, desktop.app_name, desktop.sha256,
              config_module.CONFIG_FILE) = real
