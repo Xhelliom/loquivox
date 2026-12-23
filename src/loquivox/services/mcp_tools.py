@@ -1,8 +1,8 @@
 """
 Loquivox as an MCP *client*: every tool of every declared server is a plugin.
 
-The decision (brainstorm plugins, 14/10): MCP is how Loquivox **acts** — Collie
-Board, Gmail, Home Assistant… each server is a source of tools with no code of
+The decision (brainstorm plugins, 14/10): MCP is how Loquivox **acts** —
+Herdwise, Gmail, Home Assistant… each server is a source of tools with no code of
 ours — while real time stays with the source plugins. So nothing here talks to
 a conversation engine: each tool becomes one ``Plugin`` (``register()``), and
 ``Desks`` hands it to the cascade, Realtime and Live (both delegations) exactly

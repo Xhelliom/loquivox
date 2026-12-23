@@ -1,7 +1,7 @@
 """
-The board plugin: what Collie Board has just pinged about, said out loud.
+The board plugin: what Herdwise has just pinged about, said out loud.
 
-Collie Board is a kanban whose cards are started as real agents in worktrees;
+Herdwise (formerly Collie Board) is a kanban whose cards are started as real agents in worktrees;
 when one of them stops and wants something, the board notifies — a push, a
 bell, a digest. This makes a talk session a fourth surface for the same facts:
 the assistant tells you, mid-conversation, that a card needs you, and asks what
@@ -60,7 +60,8 @@ POLL_SEC = 5.0
 
 def base_url() -> str:
     """The bridge, on loopback. Follows the board's own port override."""
-    return f"http://127.0.0.1:{os.environ.get('COLLIE_BOARD_PORT', '8788')}"
+    port = os.environ.get("HERDWISE_PORT") or os.environ.get("COLLIE_BOARD_PORT") or "8788"
+    return f"http://127.0.0.1:{port}"
 
 
 def _get(path: str) -> Optional[Dict[str, Any]]:
@@ -278,7 +279,7 @@ def _settings(dialog, vbox, labels) -> None:
 
     body = dialog._group(
         vbox, _("Board"),
-        _("Collie Board notifies when one of its cards stops and needs you. "
+        _("Herdwise (formerly Collie Board) notifies when one of its cards stops and needs you. "
           "With this on, a conversation in progress is told too: the assistant "
           "interrupts itself, says which card wants what, and asks what to do. "
           "It only reads the local board ({url}) — nothing is sent, and "
