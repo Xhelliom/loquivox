@@ -181,7 +181,8 @@ def fake_model(*script):
     def played(step, extra):
         if isinstance(step, Exception):
             raise step
-        assert {t["function"]["name"] for t in extra["tools"]} == set(desktop.TOOLS), "other tools were offered"
+        assert {t["function"]["name"] for t in extra["tools"]} == set(desktop.TOOLS) - {
+            "desktop_click_seen"}, "other tools were offered"
         call = None if isinstance(step, str) else [NS(index=0, id="c", function=NS(
             name=step[0], arguments=json.dumps(step[1])))]
         yield NS(choices=[NS(delta=NS(content=step if call is None else None, tool_calls=call))])

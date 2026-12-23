@@ -304,3 +304,62 @@ Le glissement ajoute environ 0,5 s par action, et la recherche 0,25 à 0,75 s su
 - Skydive : [TechRadar](https://techradar.com/ai-platforms-assistants/openais-skydive-is-so-much-more-than-voice-control-for-your-mac-and-its-demo-nearly-brought-me-to-tears),
   [Fast Company](https://fastcompany.com/91658001/openai-skydive-ai-model-release) (résultats de recherche, pages non ouvertes).
 - Prix du 22/12/2026 : pages de tarifs d'OpenAI et de Google, fiches des modèles sur `console.groq.com`.
+
+## 7. Des images quand le texte ne suffit pas — mesures avec Claude
+
+*Ajout du 23/12/2026, carte 4bf80496. `claude-sonnet-5-6`, par le client de l'application (API compatible OpenAI
+d'Anthropic), mesuré avant d'écrire le plugin. Captures de Fichiers et de l'Éditeur de texte dans la session niri
+isolée.*
+
+### Pointer : 14 cibles, une requête par cible
+
+La méthode du § 3, avec des cibles relevées à nouveau sur l'image (celles du § 3 ne sont pas dans le dépôt : les
+écarts avec les autres modèles sont donc indicatifs).
+
+| Image envoyée | Réussites | Écart médian | Temps médian | Coût par clic |
+|---|---|---|---|---|
+| Cadre 480×360 (cible décentrée au hasard) | 14/14 | 0 px | 0,6 s | 0,0007 $ |
+| Fenêtre seule (976×1088) | 14/14 | 0 px | 0,8 s | 0,0029 $ |
+| Écran 1080p | 14/14 | 1 px | 0,8 s | 0,0057 $ |
+| 4K (réduite à la taille lue par le modèle) | 13/14 | 2 px | 0,8 s | 0,0099 $ |
+
+Face au § 3 : plus précis que Qwen, au niveau de gpt-6-luna et terra, **deux fois plus rapide**, mais 10 à 30 fois
+plus cher que luna. Claude suffit : aucun autre fournisseur n'est proposé.
+
+### Vérifier : 12 affirmations (dont 5 fausses), images avant et après
+
+| Images | Justes | Faux « oui » | Temps médian | Coût |
+|---|---|---|---|---|
+| Cadre 400×300 | 12/12 (dont 1 « ailleurs », à raison) | 0 | 0,7 s | 0,0014 $ |
+| Fenêtre | 12/12 | 0 | 0,6 s | 0,0058 $ |
+
+L'effort de réflexion (`low` ou défaut) ne change rien. D'où : petit cadre d'abord, fenêtre quand il ne tranche pas.
+
+### Capturer une seule fenêtre sur niri 26.04
+
+- `grim -T` : refusé, le protocole n'existe pas dans cette version.
+- `Mutter.ScreenCast` / `RecordWindow` : rendrait la fenêtre sans presse-papiers, mais le niri imbriqué du banc n'a pas
+  de device GBM. **Non essayé** sur un vrai écran.
+- `niri msg action screenshot-window -d false` : **retenu**. La fenêtre seule (essayé : une fenêtre posée dessus n'y
+  est pas), menus compris, rien sur disque. niri la copie **toujours** dans le presse-papiers et notifie « capture
+  d'écran » ; un historique du presse-papiers (celui de Noctalia) en garde une copie. D'où le réglage éteint par défaut.
+- Cliquer un point d'une tuile : par l'écran entier (§ 1), après avoir vérifié localement que l'écran autour du point
+  est identique à l'image de la fenêtre (rien ne la recouvre, la position est juste).
+
+### Le banc du bureau, avec et sans images
+
+`tests/bench_desktop.py --runs 2`, avec et sans `--images` : les 11 consignes, plus 3 dans une application aux
+boutons seulement dessinés. `claude-sonnet-5-6`, session isolée.
+
+| 28 consignes | Sans images | Avec images |
+|---|---|---|
+| Réussites | 16 | **26** |
+| Fausses réussites | 0 | 0 |
+| Temps total | 259 s | 337 s |
+| Coût total | 1,66 $ | 2,05 $ |
+| Images envoyées | 0 | 22 |
+
+Gains : les 3 consignes dessinées (0/6 → 6/6), `jeter un fichier` et `ouvrir un dossier` (0/4 → 4/4). `renommer`
+échoue toujours (0/2) : la boucle d'agent atteint ses 8 tours. Les consignes que le texte suffit à vérifier n'envoient
+aucune image ; elles coûtent un peu plus (un outil de plus est décrit au modèle). Les chiffres « avec » des trois
+consignes de Fichiers viennent d'un second passage, après correction d'un garde-fou.

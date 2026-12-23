@@ -474,7 +474,7 @@ profile, private ones included, within those sites.
 
 Off by default. In chat mode (F4, companion), "open a new tab and write…": the
 companion reads a window's controls, clicks them, types and presses shortcuts.
-It never clicks from a picture and sends none anywhere.
+It works from the text and the controls; pictures are a separate switch, off (below).
 
 Everything is set in **Settings → Tools → Desktop**, without editing a file:
 
@@ -484,12 +484,20 @@ Everything is set in **Settings → Tools → Desktop**, without editing a file:
    windows and the installed applications; Files, the text editor and LibreOffice are proposed
    first, none ticked. Terminals, browsers, password managers, authentication prompts and
    Loquivox itself are shown greyed: they cannot be allowed.
-3. Choose when it asks before acting, and whether it shows its pointer.
+3. Choose when it asks before acting, whether it shows its pointer, and whether it may send
+   pictures.
+
+**Pictures** (off by default; only with a Claude agent model). When the text is not enough, a
+picture of the **one** target window goes to Anthropic: to see the effect of an action the reading
+does not show, and to find a control the reading does not list, then click it. Never a stream, never
+saved by Loquivox, one line in the journal per picture. The catch: niri hands a window capture over
+through the clipboard, so your clipboard is restored afterwards but a **clipboard history**
+(Noctalia's, for one) keeps a copy of the picture, and niri shows its "screenshot" notification.
+A click from a picture needs a single screen; if anything covers the point, nothing is clicked.
 
 Electron applications (Obsidian, Discord…) can only be read when started with **both**
 `ACCESSIBILITY_ENABLED=1` and `--force-renderer-accessibility` (tried on Obsidian):
-`ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility`. Clicking from a picture of the
-screen is not there yet: it will come with the next version of niri.
+`ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility`.
 
 Any key, any mouse movement, "stop" or a click on the bubble halts it at once.
 At most 12 actions and 60 s per request. A pointer of its own shows where it is

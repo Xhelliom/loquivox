@@ -1109,8 +1109,8 @@ to find the window). niri only. Its card is Settings → Tools → Desktop
 (`_settings`, `tab="tools/desktop"`): applications are ticked from
 `app_choices` (open windows + the menu's applications, refused ones shown
 greyed), never typed. Six `chat_only` tools (`desktop_windows`,
-`focus`, `read`, `click`, `type`, `keys`), **no click from a picture and no
-picture sent anywhere**. The engine is Cua Driver, pinned
+`focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
+are on (below). Text and controls are the normal way. The engine is Cua Driver, pinned
 (`services/desktop_driver.py`: version + two checksums, the binary re-checked
 before every launch; `--install` or the Settings button is the only way in),
 `mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
@@ -1169,6 +1169,29 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   note on the result.
 - `desktop_read` adds the window's labels: the driver omits them, and a dialog's
   question is one.
+
+**Pictures** (`services/desktop_eyes.py`, `[desktop] images`, off). Sent only
+when on AND the agent's provider is in `PROVIDERS` (Anthropic: the operator's
+consent is for that provider alone; another one needs theirs). Three uses, each
+after the text has failed: a click (or typing into a row) that leaves the reading
+unchanged (400×300 around the aimed point, then the window; a key chord aims at
+nothing and sends none); a reply the text judge refused (one
+window picture, judged again); `desktop_click_seen` (refused before a
+`desktop_read`, or when a clickable row has that name; a row whose click failed
+no longer counts).
+- **One window**: `niri msg action screenshot-window --id N -d false`, the only
+  capture on niri 26.04 that renders a window alone (`grim -T` needs a newer
+  niri). `-d false` writes nothing, but niri always copies to the clipboard:
+  emptied, read, restored (skipped for a password manager's secret). A clipboard
+  history keeps its copy — said in Settings, hence off by default. The PipeWire
+  route (`Mutter.ScreenCast` `RecordWindow`) would avoid it but cannot run in a
+  nested niri (no GBM): not tried.
+- **Click**: a window point cannot be clicked on a tiled window here, so it is a
+  desktop-scope click (single output), only after `uncovered()` found the screen
+  around the point identical to the window's picture (local `grim` patch).
+- Measured (`claude-sonnet-5-6`, 14 targets): 14/14 window and 400×300 crop,
+  14/14 full 1080p, 13/14 4K, 0.6-0.8 s; see the exploration, § 7.
+`tests/bench_desktop_eyes.py` checks capture and click on a private niri, no token.
 
 `tests/test_desktop.py` (offline guard rails and halts),
 `tests/bench_desktop_stop.py` (real driver in a private niri: halt latency while
@@ -1459,7 +1482,8 @@ fails. A real case that went wrong by voice becomes a scenario first.
 Does the assistant carry out « crée un dossier », « ferme l'éditeur » on a real
 niri — without touching the user's. `python tests/bench_desktop.py` (`--runs 3`,
 `--provider`/`--model`, `--only`, `--out DIR` for results.json and a picture of
-each final state) gives 11 spoken orders to the real `TalkSession` loop and
+each final state) gives 11 spoken orders (and 3 in an application whose buttons
+are only painted, `bench_desktop_dessin.py`; `--images` compares with pictures on) to the real `TalkSession` loop and
 prints successes, **false successes**, time and cost per order. It costs tokens,
 so it is **not** a self-check; `tests/test_bench_desktop.py` is (offline, 2 s).
 `--judge` plays `CASES` instead (act or ask: `tests/bench_desktop_courrier.py`
