@@ -220,23 +220,18 @@ def niri(*args: str) -> Any:
     return json.loads(done.stdout) if done.stdout.strip() else None
 
 
-def find_ring(image: Any, width: int, height: int) -> Optional[Tuple[int, int]]:
+def find_windows(image: Any, width: int, height: int) -> List[Tuple[int, int]]:
     """
-    Where a ``width``×``height`` window sits in ``image`` (H×W×3): the one place
-    whose four sides are all edges, which is what niri's focus ring makes. None
-    when no place, or more than one, fits: a wrong pointer is worse than none.
+    Every place of ``image`` (H×W×3) where the four sides of a ``width``×``height``
+    rectangle are edges: the focused window, and any neighbour of the same size.
     """
     import numpy as np
 
     rows, cols = image.shape[:2]
     inset = 20                                     # rounded corners
     if width <= 2 * inset or height <= 2 * inset or width >= cols or height >= rows:
-        return None
-    pixels = image.astype(np.int16)
-    across = np.zeros((rows, cols), np.int32)      # an edge between columns x-1 and x
-    across[:, 1:] = (np.abs(np.diff(pixels, axis=1)).max(axis=2) > 24)
-    down = np.zeros((rows, cols), np.int32)
-    down[1:, :] = (np.abs(np.diff(pixels, axis=0)).max(axis=2) > 24)
+        return []
+    across, down = _edges(image)
     cv = np.zeros((rows + 1, cols), np.int32)
     cv[1:] = across.cumsum(axis=0)
     ch = np.zeros((rows, cols + 1), np.int32)
@@ -246,42 +241,106 @@ def find_ring(image: Any, width: int, height: int) -> Optional[Tuple[int, int]]:
     top = (ch[:, width - inset:width - inset + nx] - ch[:, inset:inset + nx]) / (width - 2 * inset)
     score = np.minimum(np.minimum(side[:, :nx], side[:, width:width + nx]),
                        np.minimum(top[:ny], top[height:height + ny]))
-    y, x = np.unravel_index(int(score.argmax()), score.shape)
-    best = score[y, x]
-    if best < 0.9:
-        return None
-    rivals = score >= best - 0.05
-    rivals[max(0, y - 8):y + 9, max(0, x - 8):x + 9] = False
-    return None if rivals.any() else (int(x), int(y))
+    found: List[Tuple[int, int]] = []
+    while len(found) <= 16:
+        y, x = np.unravel_index(int(score.argmax()), score.shape)
+        if score[y, x] < 0.9:
+            break
+        found.append((int(x), int(y)))
+        score[max(0, y - 8):y + 9, max(0, x - 8):x + 9] = 0
+    return found
 
 
-def window_origin(win: Dict[str, Any], before_capture: Callable[[], None]) -> Optional[Tuple[float, float]]:
-    """The window's top left corner in global logical coordinates, or None."""
+def _edges(image: Any) -> Tuple[Any, Any]:
+    """Where an edge runs between columns x-1 and x, and between rows y-1 and y."""
+    import numpy as np
+
+    pixels = image.astype(np.int16)
+    across = np.zeros(image.shape[:2], np.int32)
+    across[:, 1:] = (np.abs(np.diff(pixels, axis=1)).max(axis=2) > 24)
+    down = np.zeros(image.shape[:2], np.int32)
+    down[1:, :] = (np.abs(np.diff(pixels, axis=0)).max(axis=2) > 24)
+    return across, down
+
+
+def has_ring(image: Any, at: Tuple[int, int], width: int, height: int) -> bool:
+    """
+    Whether a band of one width runs all around the rectangle: a second edge
+    outside each of its four sides. niri draws its focus ring around the focused
+    window only; a neighbour has one edge and then the background.
+    """
+    (x, y), inset = at, 20
+    rows, cols = image.shape[:2]
+    around = image[max(0, y - 17):y + height + 18, max(0, x - 17):x + width + 18]
+    across, down = _edges(around)
+    x, y = min(x, 17), min(y, 17)
+    for band in range(2, 17):
+        left, right, up, under = x - band, x + width + band, y - band, y + height + band
+        if left < 1 or up < 1 or right >= min(cols, across.shape[1]) or under >= min(rows, down.shape[0]):
+            break
+        sides = (across[y + inset:y + height - inset, left], across[y + inset:y + height - inset, right],
+                 down[up, x + inset:x + width - inset], down[under, x + inset:x + width - inset])
+        if all(side.mean() >= 0.9 for side in sides):
+            return True
+    return False
+
+
+def pick_window(image: Any, width: int, height: int, peers: List[Dict[str, Any]],
+                wid: int) -> Tuple[Optional[Tuple[int, int]], str]:
+    """
+    Which of the places that fit is window ``wid``, the focused one: ``(place, "")``
+    or ``(None, why)``. ``peers`` are the tiled windows niri lists with that size
+    on that workspace, ``wid`` among them. Told by the ring, else by the column
+    when every one of them is on screen. Never guessed: a wrong pointer is worse
+    than none.
+    """
+    found = find_windows(image, width, height)
+    if not found:
+        return None, "its outline is not in the capture"
+    ringed = [at for at in found if has_ring(image, at, width, height)]
+    if len(ringed) == 1:
+        return ringed[0], ""
+    ids = [w["id"] for w in sorted(peers, key=lambda w: w["layout"].get("pos_in_scrolling_layout") or (0, 0))]
+    if len(found) == len(ids) and wid in ids:
+        return sorted(found)[ids.index(wid)], ""
+    return None, f"{len(found)} places fit for {len(ids)} windows of that size, the ring does not tell"
+
+
+def window_origin(win: Dict[str, Any],
+                  before_capture: Callable[[], None]) -> Tuple[Optional[Tuple[float, float]], str]:
+    """The window's top left corner in global logical coordinates, or None and why."""
     spaces = {w["id"]: w.get("output") for w in niri("workspaces") or []}
     name = spaces.get(win.get("workspace_id"))
     output = (niri("outputs") or {}).get(name) or {}
     logical = output.get("logical")
     if not logical:
-        return None
+        return None, "niri gives no screen for the window"
     layout = win.get("layout") or {}
     offset = layout.get("window_offset_in_tile") or (0, 0)
     pos = layout.get("tile_pos_in_workspace_view")
     if pos:
-        return logical["x"] + pos[0] + offset[0], logical["y"] + pos[1] + offset[1]
+        return (logical["x"] + pos[0] + offset[0], logical["y"] + pos[1] + offset[1]), ""
     size = layout.get("window_size")
-    if not size or not win.get("is_focused") or not shutil.which("grim"):
-        return None
+    if not size or not win.get("is_focused"):
+        return None, "niri gives no position and the window is not focused"
+    if not shutil.which("grim"):
+        return None, "grim is missing"
     import numpy as np
     before_capture()                                # our own drawing must not be in it
     done = subprocess.run(["grim", "-t", "ppm", "-o", name, "-"], capture_output=True, timeout=5)
     header = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", done.stdout)
     if done.returncode or not header:
-        return None
+        return None, "the screen could not be captured"
     w, h = int(header[1]), int(header[2])
     image = np.frombuffer(done.stdout, np.uint8, w * h * 3, header.end()).reshape(h, w, 3)
     scale = w / logical["width"]
-    found = find_ring(image, round(size[0] * scale), round(size[1] * scale))
-    return None if found is None else (logical["x"] + found[0] / scale, logical["y"] + found[1] / scale)
+    peers = [p for p in niri("windows") or []
+             if p.get("workspace_id") == win.get("workspace_id") and not p.get("is_floating")
+             and (p.get("layout") or {}).get("window_size") == size]
+    found, why = pick_window(image, round(size[0] * scale), round(size[1] * scale), peers, win["id"])
+    if found is None:
+        return None, why
+    return (logical["x"] + found[0] / scale, logical["y"] + found[1] / scale), ""
 
 
 # -- the accessibility tree, for what the driver does not say ------------------------
@@ -587,6 +646,7 @@ _PICTURE = ("A PICTURE line, when present, is what was seen in a picture of the 
             "action: it counts as AFTER.")
 #: an application shows the effect of an action a moment after it
 SETTLE = 0.3
+LABEL_SEC = 1.0      # the text shown for an unknown place stays at least that long
 
 
 # -- the pilot -------------------------------------------------------------------------
@@ -1038,7 +1098,7 @@ class Pilot:
             if len(niri("outputs") or {}) != 1:
                 raise ValueError("a click on a picture needs a single screen: nothing sent")
             erase = _cursor.erase if _cursor is not None else (lambda: None)
-            origin = window_origin(now, erase)
+            origin, _why = window_origin(now, erase)
             erase()
             if origin is None:
                 raise ValueError("where the window sits cannot be told: nothing sent")
@@ -1149,39 +1209,67 @@ class Pilot:
 
     def _show(self, task: Task, win: Dict[str, Any], nodes: List[list], gesture: str, label: str,
               target: Optional[Tuple[str, str]], at: Optional[Tuple[float, float]] = None) -> Any:
-        """Point at where it will act and wait for the tip to be down."""
-        print(f"🖱️  Desktop: {gesture} in {win['app_id']}")      # never the content
-        if not config_module.CFG.DESKTOP_CURSOR:
-            return None                     # nothing drawn, so no capture to find the window
-        cursor = make_cursor()
-        if cursor is None:
-            return None
+        """Point at where it will act and wait for the tip to be down. One journal
+        line per gesture says what was drawn, never what was on it."""
+        drawn = "no pointer: it is switched off"
         try:
-            origin = window_origin(win, cursor.erase)
-            spot = at
-            if at:
-                pass
-            elif target:
-                spot = control_centre(nodes, *target)
-            else:
-                size = (win.get("layout") or {}).get("window_size")
-                spot = (size[0] / 2, size[1] / 2) if size else None
-            point = (origin[0] + spot[0], origin[1] + spot[1]) if origin and spot else None
-        except (ValueError, OSError, subprocess.TimeoutExpired) as e:
-            print(f"⚠️  Desktop: position unknown ({e})")
-            point = None
-        self._guard(task)
-        if point is None:
-            logical = (niri("focused-output") or {}).get("logical")
-            if logical:
-                cursor.act((logical["x"] + logical["width"] / 2,
-                            logical["y"] + logical["height"] - 90), "label", label)
+            if not config_module.CFG.DESKTOP_CURSOR:
+                return None                 # nothing drawn, so no capture to find the window
+            drawn = "no pointer: GTK cannot draw it"
+            cursor = make_cursor()
+            if cursor is None:
+                return None
+            drawn = "no pointer: stopped"
+            point, why = self._spot(win, nodes, cursor, target, at)
+            self._guard(task)
+            if point is None:
+                logical = (niri("focused-output") or {}).get("logical")
+                if not logical:
+                    drawn = f"no pointer: {why}; no screen for the text either"
+                    return cursor
+                text = cursor.act((logical["x"] + logical["width"] / 2,
+                                   logical["y"] + logical["height"] - 90), "label", label)
+                if text.wait() != "posed":
+                    drawn = f"no pointer: {why}; no text either ({_missed(text)})"
+                    return cursor
+                drawn = f"text only: {why}"
+                until = time.monotonic() + LABEL_SEC
+                while time.monotonic() < until:     # long enough to be read; a halt cuts it
+                    self._guard(task)
+                    time.sleep(0.02)
+                return cursor
+            handle = cursor.act(point, gesture, label)
+            outcome = handle.wait()
+            self._guard(task)
+            if outcome == "stopped":
+                drawn = "no pointer: it could not be shown in time"
+                raise ValueError("the cursor could not be shown in time: nothing sent")
+            drawn = "pointer shown" if outcome == "posed" else f"no pointer: {_missed(handle)}"
             return cursor
-        outcome = cursor.act(point, gesture, label).wait()
-        self._guard(task)
-        if outcome == "stopped":
-            raise ValueError("the cursor could not be shown in time: nothing sent")
-        return cursor
+        finally:
+            print(f"🖱️  Desktop: {gesture} in {win['app_id']} — {drawn}")
+
+    def _spot(self, win: Dict[str, Any], nodes: List[list], cursor: Any,
+              target: Optional[Tuple[str, str]],
+              at: Optional[Tuple[float, float]]) -> Tuple[Optional[Tuple[float, float]], str]:
+        """Where on screen it will act, or None and why."""
+        try:
+            origin, why = window_origin(win, cursor.erase)
+            if origin is None:
+                return None, why
+            spot = at
+            if not spot and target:
+                spot, why = control_centre(nodes, *target), "the control is too small or not unique"
+            elif not spot:
+                size = (win.get("layout") or {}).get("window_size")
+                spot, why = (size[0] / 2, size[1] / 2) if size else None, "niri gives no window size"
+        except (ValueError, OSError, subprocess.TimeoutExpired) as e:
+            return None, f"position unknown ({type(e).__name__})"
+        return ((origin[0] + spot[0], origin[1] + spot[1]), "") if spot else (None, why)
+
+
+def _missed(gesture: Any) -> str:
+    return getattr(gesture, "reason", "") or "the cursor did not come"
 
 
 PILOT = Pilot()
@@ -1507,12 +1595,8 @@ if __name__ == "__main__":
     screen = np.full((600, 800, 3), 60, np.uint8)
     screen[16:584, 16:416] = (120, 190, 255)        # a focus ring…
     screen[20:580, 20:412] = 255                    # …around a 392×560 window
-    assert find_ring(screen, 392, 560) == (20, 20), find_ring(screen, 392, 560)
-    assert find_ring(screen, 300, 500) is None
-    twice = np.full((300, 900, 3), 60, np.uint8)
-    for x in (20, 450):
-        twice[20:220, x:x + 300] = 255
-    assert find_ring(twice, 300, 200) is None, "two places fit: none is safe"
+    assert find_windows(screen, 392, 560) == [(20, 20)] and has_ring(screen, (20, 20), 392, 560)
+    assert find_windows(screen, 300, 500) == []
     for app in ("Alacritty", "org.keepassxc.KeePassXC", "firefox", "zen", "chrome-abc-Default",
                 "com.mitchellh.ghostty", "foot", "org.gnome.Console", "polkit-gnome-authentication-agent-1",
                 "Bitwarden", "org.gnome.Ptyxis", "cosmic-term"):

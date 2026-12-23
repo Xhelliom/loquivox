@@ -1141,8 +1141,15 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   (`tests/test_desktop.py` pins both, and the control case).
 - **12 actions / 60 s** per user turn; the driver, watcher and ear end with it.
 - **Cursor**: `window_origin` takes niri's `tile_pos_in_workspace_view`, else
-  (tiled on niri 26.04) finds the focus ring in a local `grim` capture
-  (`find_ring`, after `cursor.erase()`); two candidates = none. Control rects
+  (tiled on niri 26.04) searches a local `grim` capture (after
+  `cursor.erase()`) for the window's size (`find_windows`). Every neighbour of
+  that size fits too: `pick_window` takes the one with a ring around it
+  (`has_ring`; niri draws it on the focused window only), else, with borders on
+  every window, the one at its column when all of them are on screen; otherwise
+  none, never a guess. Unknown place: the text alone, held `LABEL_SEC` (1 s)
+  before anything is sent. One journal line per gesture says what was drawn and
+  why (`pointer shown` / `text only: …` / `no pointer: …`), never the content.
+  `tests/bench_desktop_pointer.py` checks it on a private 4K niri. Control rects
   come from our own AT-SPI probe (the driver omits them there); GTK4 is off by
   6-14 px, so a control under 20 px gets the text only.
 - **Asking** (operator, 22/12/2026: no list of words or actions, the model
