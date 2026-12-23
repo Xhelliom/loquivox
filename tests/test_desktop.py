@@ -382,17 +382,64 @@ for columns, focused, shown, ringed in (
 assert min(held) >= desktop.LABEL_SEC >= 1.0, held
 print("✓ when it cannot tell: no pointer, the text stays at least 1 s, and the journal says why")
 
-for kind, why in (("key", "a key"), ("mouse", "the mouse"), ("stop", "voice")):
+# The halts are sent from what is being waited for, never on a timer: a loaded
+# machine changes how long it takes, not what is checked.
+HALTS = (("key", "a key"), ("mouse", "the mouse"), ("stop", "voice"))
+real_act, real_label = Cursor.act, desktop.LABEL_SEC
+desktop.LABEL_SEC = 30.0                                  # a text that is not cut is seen
+for kind, why in HALTS:
     tiles(2, 2, (LEFT,), ())
     fresh()
     tool("desktop_read", app=EDITOR)
-    began, done = time.monotonic(), []
-    halt = threading.Timer(0.2, lambda: quiet(desktop.PILOT.on_interrupt, kind, why))
-    halt.start()
+    sent = []
+
+    def act(self, point, gesture, text):
+        def halt():
+            sent.append(time.monotonic())
+            desktop.PILOT.on_interrupt(kind, why)
+        threading.Timer(0.1, halt).start()               # once the text is asked for
+        return real_act(self, point, gesture, text)
+    Cursor.act = act
     got = tool("desktop_click", app=EDITOR, row=1)
-    took = time.monotonic() - began
-    assert got.startswith(plugins.FAILED) and took < 0.2 + desktop.SETTLE, (kind, took, got)
+    took = time.monotonic() - sent[0]
+    assert got.startswith(plugins.FAILED) and "STOPPED" in got and took < 10, (kind, took, got)
+Cursor.act, desktop.LABEL_SEC = real_act, real_label
 print("✓ a halt while the text is up cuts it at once: nothing sent")
+
+# -- a halt while the window is being searched for does not wait for the search ----------------
+real_find = desktop.find_windows
+for kind, why in HALTS:
+    tiles(2, 2, (LEFT, RIGHT), (LEFT,))
+    fresh()
+    desktop.PILOT.evidence = None
+    TYPED.write_text("")
+    acted.clear()
+    searching, release, over = threading.Event(), threading.Event(), threading.Event()
+
+    def slow(*a):
+        searching.set()
+        release.wait(20)                                  # as long as a search can be
+        try:
+            return real_find(*a)
+        finally:
+            over.set()
+
+    def halt():
+        assert searching.wait(30)
+        desktop.PILOT.on_interrupt(kind, why)
+    desktop.find_windows = slow
+    threading.Thread(target=halt, daemon=True).start()
+    got = tool("desktop_type", app=EDITOR, text="rien")
+    came_back_first = not over.is_set()
+    release.set()
+    assert over.wait(30)
+    assert came_back_first, (kind, "the call waited for the search")
+    assert got.startswith(plugins.FAILED) and "STOPPED" in got, (kind, got)
+    assert not TYPED.read_text() and not acted, (kind, acted)
+    assert not desktop.PILOT.evidence or not desktop.PILOT.evidence["did"], desktop.PILOT.evidence
+desktop.find_windows = real_find
+fresh()
+print("✓ a halt during the search comes back without waiting for it: nothing drawn, nothing sent")
 desktop.subprocess.run, desktop.shutil.which, windows[:] = real_run, real_which, real_windows
 
 # -- bounds ------------------------------------------------------------------------------------------

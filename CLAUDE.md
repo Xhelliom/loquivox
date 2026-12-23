@@ -1170,7 +1170,10 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   that size fits too: `pick_window` takes the one with a ring around it
   (`has_ring`; niri draws it on the focused window only), else, with borders on
   every window, the one at its column when all of them are on screen; otherwise
-  none, never a guess. Unknown place: the text alone, held `LABEL_SEC` (1 s)
+  none, never a guess. The search compares only the pixels it reads (≈ 55 ms
+  of CPU on a 4K capture, `_differ` in uint8) and runs on a thread of its own
+  (`Pilot._unless_halted`): a halt leaves it behind instead of waiting for it,
+  and what is left behind only looks. Unknown place: the text alone, held `LABEL_SEC` (1 s)
   before anything is sent. One journal line per gesture says what was drawn and
   why (`pointer shown` / `text only: …` / `no pointer: …`), never the content.
   `tests/bench_desktop_pointer.py` checks it on a private 4K niri. Control rects

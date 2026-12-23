@@ -301,6 +301,8 @@ def find_windows(image: Any, width: int, height: int) -> List[Tuple[int, int]]:
     """
     Every place of ``image`` (H×W×3) where the four sides of a ``width``×``height``
     rectangle are edges: the focused window, and any neighbour of the same size.
+    Only the pixels a place can be told by are compared: the upright edges
+    first, then the rows where two of them stand ``width`` apart.
     """
     import numpy as np
 
@@ -308,16 +310,27 @@ def find_windows(image: Any, width: int, height: int) -> List[Tuple[int, int]]:
     inset = 20                                     # rounded corners
     if width <= 2 * inset or height <= 2 * inset or width >= cols or height >= rows:
         return []
-    across, down = _edges(image)
-    cv = np.zeros((rows + 1, cols), np.int32)
-    cv[1:] = across.cumsum(axis=0)
-    ch = np.zeros((rows, cols + 1), np.int32)
-    ch[:, 1:] = down.cumsum(axis=1)
-    ny, nx = rows - height, cols - width
-    side = (cv[height - inset:height - inset + ny] - cv[inset:inset + ny]) / (height - 2 * inset)
-    top = (ch[:, width - inset:width - inset + nx] - ch[:, inset:inset + nx]) / (width - 2 * inset)
-    score = np.minimum(np.minimum(side[:, :nx], side[:, width:width + nx]),
-                       np.minimum(top[:ny], top[height:height + ny]))
+    ny, nx, tall = rows - height, cols - width, height - 2 * inset
+    # edges[y, x]: between columns x and x+1; counted over a window sliding down
+    edges = _differ(image[inset:rows - inset, 1:], image[inset:rows - inset, :-1])
+    counts = np.zeros((ny, cols), np.int32)
+    run = edges[:tall].sum(axis=0, dtype=np.int32)
+    for y in range(ny):
+        counts[y, 1:] = run
+        run += edges[tall + y]
+        run -= edges[y]
+    side = counts / tall
+    side = np.minimum(side[:, :nx], side[:, width:width + nx])
+    score = np.zeros((ny, nx))
+    ys = np.flatnonzero((side >= 0.9).any(axis=1))
+    if ys.size:
+        lines = np.concatenate((ys, ys + height))  # the tops, then the bottoms
+        down = _differ(image[lines], image[lines - 1])
+        down[lines == 0] = False                   # nothing above the first row
+        sums = np.zeros((lines.size, cols + 1), np.int32)
+        np.cumsum(down, axis=1, out=sums[:, 1:])
+        top = (sums[:, width - inset:width - inset + nx] - sums[:, inset:inset + nx]) / (width - 2 * inset)
+        score[ys] = np.minimum(side[ys], np.minimum(top[:ys.size], top[ys.size:]))
     found: List[Tuple[int, int]] = []
     while len(found) <= 16:
         y, x = np.unravel_index(int(score.argmax()), score.shape)
@@ -328,16 +341,12 @@ def find_windows(image: Any, width: int, height: int) -> List[Tuple[int, int]]:
     return found
 
 
-def _edges(image: Any) -> Tuple[Any, Any]:
-    """Where an edge runs between columns x-1 and x, and between rows y-1 and y."""
+def _differ(a: Any, b: Any) -> Any:
+    """Pixel by pixel, whether an edge runs between ``a`` and ``b``."""
     import numpy as np
 
-    pixels = image.astype(np.int16)
-    across = np.zeros(image.shape[:2], np.int32)
-    across[:, 1:] = (np.abs(np.diff(pixels, axis=1)).max(axis=2) > 24)
-    down = np.zeros(image.shape[:2], np.int32)
-    down[1:, :] = (np.abs(np.diff(pixels, axis=0)).max(axis=2) > 24)
-    return across, down
+    far = np.maximum(a, b) - np.minimum(a, b) > 24         # in uint8, no wrap
+    return far[..., 0] | far[..., 1] | far[..., 2]
 
 
 def has_ring(image: Any, at: Tuple[int, int], width: int, height: int) -> bool:
@@ -348,16 +357,14 @@ def has_ring(image: Any, at: Tuple[int, int], width: int, height: int) -> bool:
     """
     (x, y), inset = at, 20
     rows, cols = image.shape[:2]
-    around = image[max(0, y - 17):y + height + 18, max(0, x - 17):x + width + 18]
-    across, down = _edges(around)
-    x, y = min(x, 17), min(y, 17)
+    tall, wide = slice(y + inset, y + height - inset), slice(x + inset, x + width - inset)
     for band in range(2, 17):
         left, right, up, under = x - band, x + width + band, y - band, y + height + band
-        if left < 1 or up < 1 or right >= min(cols, across.shape[1]) or under >= min(rows, down.shape[0]):
+        if left < 1 or up < 1 or right >= cols or under >= rows:
             break
-        sides = (across[y + inset:y + height - inset, left], across[y + inset:y + height - inset, right],
-                 down[up, x + inset:x + width - inset], down[under, x + inset:x + width - inset])
-        if all(side.mean() >= 0.9 for side in sides):
+        sides = [(image[tall, c], image[tall, c - 1]) for c in (left, right)]
+        sides += [(image[r, wide], image[r - 1, wide]) for r in (up, under)]
+        if all(_differ(a, b).mean() >= 0.9 for a, b in sides):
             return True
     return False
 
@@ -954,6 +961,36 @@ class Pilot:
             task.driver = Driver(lambda: self._guard(task))
         return task.driver
 
+    def _unless_halted(self, task: Task, work: Callable[[], Any]) -> Any:
+        """
+        ``work()`` on a thread of its own, left behind at a halt: searching a
+        capture takes seconds on a loaded machine. ``work`` must only look.
+        """
+        done, result, error = threading.Event(), [], []
+
+        def run() -> None:
+            try:
+                result.append(work())
+            except BaseException as e:          # handed to the caller
+                error.append(e)
+            finally:
+                done.set()
+        threading.Thread(target=run, daemon=True, name="desktop-search").start()
+        while not done.wait(0.02):
+            self._guard(task)
+        self._guard(task)
+        if error:
+            raise error[0]
+        return result[0]
+
+    def _origin(self, task: Task, win: Dict[str, Any],
+                erase: Callable[[], Any]) -> Tuple[Optional[Tuple[float, float]], str]:
+        """``window_origin``, that a halt does not wait for."""
+        def erase_if_wanted() -> None:
+            self._guard(task)                   # a search left behind erases nothing
+            erase()
+        return self._unless_halted(task, lambda: window_origin(win, erase_if_wanted))
+
     # ------------------------------------------------------------- the target
     def _windows(self) -> List[Dict[str, Any]]:
         # our own windows, whatever their id: never
@@ -1271,7 +1308,7 @@ class Pilot:
             if len(niri("outputs") or {}) != 1:
                 raise ValueError("a click on a picture needs a single screen: nothing sent")
             erase = _cursor.erase if _cursor is not None else (lambda: None)
-            origin, _why = window_origin(now, erase)
+            origin, _why = self._origin(task, now, erase)
             erase()
             if origin is None:
                 raise ValueError("where the window sits cannot be told: nothing sent")
@@ -1393,7 +1430,7 @@ class Pilot:
             if cursor is None:
                 return None
             drawn = "no pointer: stopped"
-            point, why = self._spot(win, nodes, cursor, target, at)
+            point, why = self._spot(task, win, nodes, cursor, target, at)
             self._guard(task)
             if point is None:
                 logical = (niri("focused-output") or {}).get("logical")
@@ -1422,12 +1459,12 @@ class Pilot:
         finally:
             print(f"🖱️  Desktop: {gesture} in {win['app_id']} — {drawn}")
 
-    def _spot(self, win: Dict[str, Any], nodes: List[list], cursor: Any,
+    def _spot(self, task: Task, win: Dict[str, Any], nodes: List[list], cursor: Any,
               target: Optional[Tuple[str, str]],
               at: Optional[Tuple[float, float]]) -> Tuple[Optional[Tuple[float, float]], str]:
         """Where on screen it will act, or None and why."""
         try:
-            origin, why = window_origin(win, cursor.erase)
+            origin, why = self._origin(task, win, cursor.erase)
             if origin is None:
                 return None, why
             spot = at
