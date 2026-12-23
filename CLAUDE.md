@@ -1004,6 +1004,13 @@ fallback). `tests/test_away.py`. **Noctalia 5.2.1** is a native binary (not quic
 org.freedesktop.login1` through a lock then an unlock to see which signals
 Noctalia really emits; if it emits no Lock/Unlock, only the idle fallback works.
 
+**Idle end of a Live session** (`[companion] idle_timeout`): silence only.
+`LiveAudio.idle_for()` is 0 while a delegation or call is in `_working`, and the
+clock restarts when it ends (`_work_done`) and while the reply is *played*
+(`_on_play` — it arrives faster than it is heard). Work older than `work_max()`
+(`agent_max_sec` + 90 s) is stuck and no longer holds the session, the same
+bound as a plugin answer in `_companion_idle`. `tests/test_live_idle.py`.
+
 **Follow-up window** (`[companion] follow_up_sec`, 10, 0 = off). `wake()`'s `finally`
 calls `Presence.open_follow_up`: for N s the one utterance the VAD keeps and Smart
 Turn closes goes to `Companion._follow_up`, which transcribes it with whisper.cpp

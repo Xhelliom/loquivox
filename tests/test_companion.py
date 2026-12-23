@@ -225,6 +225,7 @@ def test_idle_for_counts_from_last_activity():
     import threading
     t._live, t._last_delta, t._last_audio = {}, {}, 0.0
     t._lock = threading.Lock()
+    t._working = {}
     t._last_activity = time.monotonic() - 30
     assert t.idle_for() >= 30
     t._live["user"] = "en cours"
