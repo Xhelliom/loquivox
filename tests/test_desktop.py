@@ -38,7 +38,8 @@ BASE = config_module.CFG
 
 
 def cfg(**changes):
-    config_module.CFG = replace(BASE, **changes)
+    """The strict mode unless said otherwise: what most of these checks are about."""
+    config_module.CFG = replace(BASE, **{"DESKTOP_MODE": "only", **changes})
 
 
 def quiet(fn, *a, **k):
@@ -163,6 +164,119 @@ for bad in (["super", "t"], ["ctrl", "alt", "f1"]):
     assert tool("desktop_keys", app=EDITOR, keys=bad).startswith(plugins.FAILED)
 print("✓ outside the list, or a terminal even when listed: refused to read and to act")
 
+# -- two modes, two lists ---------------------------------------------------------------------
+def configured(toml):
+    from loquivox import config_io
+    path = TMP / "config.toml"
+    path.write_text(toml)
+    real = config_module.CONFIG_FILE
+    config_module.CONFIG_FILE = path
+    try:
+        config_module.reload_config()
+        return config_module.CFG
+    finally:
+        config_module.CONFIG_FILE = real
+
+
+assert BASE.DESKTOP_MODE == "except" and BASE.DESKTOP_EXCLUDED == BASE.DESKTOP_EDITORS_ALLOWED == ()
+old = configured('[desktop]\nenabled = true\napps = ["org.gnome.TextEditor"]\n')
+assert old.DESKTOP_MODE == "except" and old.DESKTOP_EXCLUDED == ()   # the old list excludes nothing
+assert desktop.allowed("org.gnome.TextEditor") and desktop.allowed("never.seen.App")
+for bad in ('mode = "excpet"', 'mode = 1', 'mode = "all"', 'excluded = 3'):
+    got = configured(f"[desktop]\n{bad}\n")
+    assert got.DESKTOP_MODE == "only" and not desktop.allowed("never.seen.App"), bad
+assert configured('[desktop]\nexcluded = "zen"\n').DESKTOP_EXCLUDED == ("zen",)
+
+REFUSED = ("loquivox", "org.keepassxc.KeePassXC", "Bitwarden", "Alacritty", "foot", "org.kde.yakuake",
+           "org.gnome.Console", "polkit-gnome-authentication-agent-1", "gcr-prompter", "")
+for mode in ("except", "only"):
+    cfg(DESKTOP=True, DESKTOP_MODE=mode, DESKTOP_APPS=REFUSED, DESKTOP_EDITORS_ALLOWED=REFUSED)
+    for app in REFUSED:
+        assert not desktop.allowed(app), (mode, app)
+for app in ("zen", "firefox", "google-chrome", "chromium"):
+    cfg(DESKTOP=True, DESKTOP_MODE="except")
+    assert desktop.allowed(app), app                    # never ticked, nothing set: usable
+    cfg(DESKTOP=True, DESKTOP_EXCLUDED=())
+    assert not desktop.allowed(app), app                # ticked mode: not ticked
+    cfg(DESKTOP=True, DESKTOP_MODE="except", DESKTOP_EXCLUDED=(app.upper(),))
+    assert not desktop.allowed(app), app
+for app in ("code", "Code", "codium", "cursor", "jetbrains-studio", "dev.zed.Zed"):
+    cfg(DESKTOP=True, DESKTOP_MODE="except")
+    assert desktop.refusal(app) == "editor with a terminal", app
+    cfg(DESKTOP=True, DESKTOP_MODE="except", DESKTOP_EDITORS_ALLOWED=(app,))
+    assert desktop.allowed(app), app
+    cfg(DESKTOP=True, DESKTOP_APPS=(app,))              # ticking it is asking for it
+    assert desktop.allowed(app), app
+# a .desktop id stands for the window class too
+os.environ["XDG_DATA_HOME"], real_data = str(TMP / "share"), os.environ.get("XDG_DATA_HOME")
+(TMP / "share/applications").mkdir(parents=True)
+(TMP / "share/applications/pretty-name.desktop").write_text(
+    "[Desktop Entry]\nName=Pretty\nStartupWMClass=real-window-class\nCategories=Development;IDE;\n")
+cfg(DESKTOP=True, DESKTOP_MODE="except", DESKTOP_EXCLUDED=("pretty-name",))
+assert desktop.refusal("real-window-class") == "excluded"
+assert ("pretty-name", "Pretty") in desktop.excluded_rows(["pretty-name"], [], (), ())
+assert desktop.excluded_rows(["pretty-name"], [], (), ("pretty-name",)) == []
+if real_data is None:
+    del os.environ["XDG_DATA_HOME"]
+else:
+    os.environ["XDG_DATA_HOME"] = real_data
+# our own windows, whatever their id
+cfg(DESKTOP=True, DESKTOP_MODE="except")
+windows.append({"id": 9, "pid": os.getpid(), "app_id": "python3", "title": "Settings", "is_focused": False})
+assert "python3" not in tool("desktop_windows")
+assert tool("desktop_read", app="python3").startswith(plugins.FAILED)
+windows.pop()
+# Chrome is left to its own plugin when that one is on: its excluded sites would not hold here
+chrome = {"id": 7, "pid": 17, "app_id": "google-chrome", "title": "private-bank", "is_focused": False,
+          "workspace_id": 1, "layout": {}}
+windows.append(chrome)
+cfg(DESKTOP=True, DESKTOP_MODE="except", CHROME=True)
+listed = tool("desktop_windows")
+assert "private-bank" not in listed and "left to the Chrome tools" in listed, listed
+for name, args in (("desktop_read", {}), ("desktop_focus", {}), ("desktop_type", {"text": "x"}),
+                   ("desktop_keys", {"keys": ["enter"]}), ("desktop_click_seen", {"target": "x"})):
+    fresh()
+    for app in ("google-chrome", "chrome-abcd-Default"):
+        got = tool(name, app=app, **args)
+        assert got.startswith(plugins.FAILED), (name, got)
+    assert "Chrome tools" in tool("desktop_read", app="google-chrome")
+assert desktop.allowed("zen") and desktop.allowed("chromium")
+cfg(DESKTOP=True, DESKTOP_APPS=("google-chrome",), CHROME=True)
+assert not desktop.allowed("google-chrome")
+cfg(DESKTOP=True, DESKTOP_MODE="except")
+assert desktop.allowed("google-chrome") and "private-bank" in tool("desktop_windows")
+# a browser: a password field, or a page that cannot be checked for one, stops everything
+chrome["app_id"] = "zen"
+page = ["document web", "Page", 0, 0, 800, 600]
+for seen, why in (([["button", "Back", 0, 0, 34, 34]], "cannot be read"),
+                  ([page, ["password text", "", 0, 0, 200, 30]], "password"),
+                  ([page, ["truncated", "", 0, 0, 0, 0]], "too large")):
+    nodes[:], kept = seen, list(nodes)
+    for name, args in (("desktop_read", {}), ("desktop_type", {"text": "x"}), ("desktop_keys", {"keys": ["enter"]})):
+        fresh()
+        assert why in tool(name, app="zen", **args), (name, why)
+    nodes[:] = kept
+windows.remove(chrome)
+# Zen and Firefox list every tab's page: only the one on screen is handed out
+tree = ('- [1] frame "Zen"\n  - [2] button "Back"\n  - [3] document web "Banque" [actions=[]]\n'
+        '    - [4] link "Virement"\n  - [5] document web "Accueil"\n    - [6] link "Suite"\n  - [7] alert ""')
+webs = [["web page", "Banque", 0, 0, 0, 0, "", False], ["web page", "Accueil", 0, 0, 0, 0, "", True]]
+got = desktop.on_screen(tree, webs)
+assert "Banque" not in got and "Virement" not in got and "Suite" in got and "Back" in got and "alert" in got, got
+for wrong in (webs[:1], webs[::-1], []):
+    try:
+        desktop.on_screen(tree, wrong)
+    except ValueError:
+        continue
+    raise AssertionError(wrong)
+prose = [["static", "douze euros", 0, 0, 9, 9, "", False], ["paragraph", "", 0, 0, 9, 9, "avant \ufffc samedi", False]]
+assert desktop.written(prose, "", True) == ["douze euros", "avant   samedi"] and desktop.written(prose, "", False) == []
+print("✓ a hidden tab's page is not handed out; the prose of the page on screen is")
+assert not TYPED.exists()
+print("✓ all but / only ticked: two lists; Loquivox, passwords, authentication, terminals never")
+print("✓ editors lifted by hand; Chrome left to its plugin; a page not checkable for a password: nothing")
+cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM))
+
 # -- the window is checked just before; a password or a shell prompt stops all ------------------
 fresh()
 assert "Nouvel onglet" in tool("desktop_read", app=EDITOR)
@@ -198,9 +312,88 @@ nodes[0] = ["button", "Nouvel onglet", 90, 0, 12, 12]     # too small to point a
 tool("desktop_read", app=EDITOR)
 acted.clear()
 tool("desktop_click", app=EDITOR, row=1)
-assert [a[1] for a in acted] == ["label"], acted          # words only, no pointer
+assert [a[1] for a in acted if a[0] == "point"] == ["label"], acted       # words only, no pointer
 nodes[0] = ["button", "Nouvel onglet", 90, 0, 34, 34]
 print("✓ the pointer is down before the click; position unknown: the text alone")
+
+# -- two tiles of one size side by side: niri gives no position, the capture is searched -----------
+import numpy as np  # noqa: E402
+
+real_run, real_which, real_windows = desktop.subprocess.run, desktop.shutil.which, list(windows)
+LEFT, RIGHT, BEYOND = 10, 970, 1930
+
+
+def screen(shown, ringed):
+    """A 1920×1080 screen: 940×1060 tiles at ``shown``, a gradient band around ``ringed``."""
+    image = np.full((1080, 1920, 3), 40, np.uint8)
+    for x in ringed:
+        ramp = np.linspace(0, 1, 948)[None, :, None]
+        image[6:1074, x - 4:x + 944] = (238, 135, 202) + ramp * np.array([-151, 69, 27])
+    for x in shown:
+        image[10:1070, x:x + 940] = 250
+    return image
+
+
+def tiles(columns, focused, shown, ringed):
+    """Editor in column ``focused``, the others beside it; what grim would see."""
+    layout = {"window_size": [940, 1060], "tile_pos_in_workspace_view": None}
+    windows[:] = [{"id": n, "pid": 11, "app_id": EDITOR if n == focused else "org.gnome.Nautilus",
+                   "title": "doc", "is_focused": n == focused, "workspace_id": 1,
+                   "layout": {**layout, "pos_in_scrolling_layout": [n, 1]}} for n in range(1, columns + 1)]
+    ppm = b"P6\n1920 1080\n255\n" + screen(shown, ringed).tobytes()
+    desktop.subprocess.run = lambda argv, **k: (NS(returncode=0, stdout=ppm) if argv[0] == "grim"
+                                                else real_run(argv, **k))
+
+
+def click():
+    fresh()
+    tool("desktop_read", app=EDITOR)
+    acted.clear()
+    log = io.StringIO()
+    with contextlib.redirect_stdout(log):
+        got = desktop.perform("desktop_click", {"app": EDITOR, "row": 1})
+    lines = [line for line in log.getvalue().splitlines() if "🖱️" in line]
+    assert len(lines) == 1 and "Nouvel onglet" not in log.getvalue(), log.getvalue()
+    return got, [a for a in acted if a[0] == "point"][0], lines[0]
+
+
+desktop.shutil.which = lambda name, **k: "/usr/bin/grim" if name == "grim" else real_which(name, **k)
+for columns, focused, shown, ringed, x in (
+        (2, 2, (LEFT, RIGHT), (RIGHT,), RIGHT),          # the ring tells which of the two
+        (2, 1, (LEFT, RIGHT), (LEFT,), LEFT),
+        (3, 2, (LEFT, RIGHT), (LEFT,), LEFT),            # middle column: only the ring can tell
+        (2, 2, (LEFT, RIGHT), (LEFT, RIGHT), RIGHT)):    # borders on all, both shown: the column
+    tiles(columns, focused, shown, ringed)
+    _got, point, line = click()
+    assert point[1] == "click" and point[2] == (x + 107, 10 + 17), (columns, focused, point, line)
+    assert line.endswith("pointer shown"), line
+print("✓ two tiles of one size: the pointer goes to the focused one, by its ring or its column")
+
+held = []
+for columns, focused, shown, ringed in (
+        (3, 2, (LEFT, RIGHT), (LEFT, RIGHT)),            # borders, one column off screen
+        (2, 2, (LEFT,), ())):                            # the focused one is covered
+    tiles(columns, focused, shown, ringed)
+    began = time.monotonic()
+    got, point, line = click()
+    held.append(time.monotonic() - began)
+    assert point[1] == "label" and "text only: " in line and "places fit for" in line, (point, line)
+    assert not got.startswith(plugins.FAILED), got
+assert min(held) >= desktop.LABEL_SEC >= 1.0, held
+print("✓ when it cannot tell: no pointer, the text stays at least 1 s, and the journal says why")
+
+for kind, why in (("key", "a key"), ("mouse", "the mouse"), ("stop", "voice")):
+    tiles(2, 2, (LEFT,), ())
+    fresh()
+    tool("desktop_read", app=EDITOR)
+    began, done = time.monotonic(), []
+    halt = threading.Timer(0.2, lambda: quiet(desktop.PILOT.on_interrupt, kind, why))
+    halt.start()
+    got = tool("desktop_click", app=EDITOR, row=1)
+    took = time.monotonic() - began
+    assert got.startswith(plugins.FAILED) and took < 0.2 + desktop.SETTLE, (kind, took, got)
+print("✓ a halt while the text is up cuts it at once: nothing sent")
+desktop.subprocess.run, desktop.shutil.which, windows[:] = real_run, real_which, real_windows
 
 # -- bounds ------------------------------------------------------------------------------------------
 fresh()

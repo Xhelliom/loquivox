@@ -307,6 +307,7 @@ class Gesture:
 
     def __init__(self, on_posed: Optional[Callable[[], None]] = None):
         self.outcome = "pending"
+        self.reason = ""                  # why "absent", for the journal
         self._done = threading.Event()
         self._on_posed = on_posed
 
@@ -370,7 +371,7 @@ class CompanionCursor:
             except Exception as exc:          # a broken cursor never blocks the action
                 print(f"⚠️  Cursor unavailable: {type(exc).__name__}: {exc}")
                 self._remove()
-                self._resolve(serial, "absent")
+                self._resolve(serial, "absent", f"it failed ({type(exc).__name__})")
         self._on_main(start)
         return handle
 
@@ -434,9 +435,10 @@ class CompanionCursor:
         # in here (``sync``, ``is_supported``) waits for a reply that source holds back.
         GLib.idle_add(once)
 
-    def _resolve(self, serial: int, outcome: str) -> None:
+    def _resolve(self, serial: int, outcome: str, reason: str = "") -> None:
         with self._lock:                      # a stop() cannot slip between check and call
             if serial == self._serial and self._gesture:
+                self._gesture.reason = reason
                 self._gesture._end(outcome)
 
     def _monitor_at(self, point) -> Optional[object]:
@@ -461,7 +463,9 @@ class CompanionCursor:
         if monitor is None or not GtkLayerShell.is_supported():
             self._remove()
             self._motion = None               # where we were says nothing any more
-            self._resolve(serial, "absent")
+            self._resolve(serial, "absent",
+                          "the compositor has no layer-shell" if not HAS_LAYER_SHELL or monitor
+                          else "the position is on no screen")
             return
         goal = (float(position[0]), float(position[1]))
         settings = Gtk.Settings.get_default()

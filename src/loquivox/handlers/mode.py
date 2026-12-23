@@ -768,11 +768,19 @@ class ModeHandler:
         Silence that counts towards standby. A plugin at work is not silence:
         the clock is held at zero while an answer is in flight or queued, and
         restarts from the moment it is handed over (``plugin_seen``, a
-        one-slot list the loop owns), until the voice itself takes over.
+        list the loop owns), until the voice itself takes over. An answer still
+        not there after ``work_max`` is stuck and no longer holds the session.
         """
+        from loquivox.services.live_audio import work_max
+
         now = time.monotonic()
-        if session.desks.coming():
-            plugin_seen[0] = now
+        if not session.desks.coming():
+            del plugin_seen[1:]
+        else:
+            if len(plugin_seen) == 1:
+                plugin_seen.append(now)   # since when it has been coming
+            if now - plugin_seen[1] < work_max():
+                plugin_seen[0] = now
         return min(talk.idle_for(), now - plugin_seen[0])
 
     @staticmethod

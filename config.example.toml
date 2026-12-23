@@ -651,10 +651,16 @@ chat_auto_hide = 3
 
 # ---------------------------------------------------------------------------
 # Desktop control (off by default, niri only) — all of it is set in
-# Settings → Tools → Desktop, where applications are ticked from a list: a chat (F4, companion) reads,
-# clicks and types in the applications listed here, and nowhere else.
-# Terminals, browsers, password managers and authentication prompts are always
-# refused. Any key, any mouse movement, « stop » or a click on the bubble halts
+# Settings → Tools → Desktop: a chat (F4, companion) reads, clicks and types in
+# every application but the excluded ones (mode = "except", the default), or only
+# in the ticked ones (mode = "only"). Each mode has its own list.
+# Always refused: Loquivox, password managers, authentication prompts, terminals,
+# any window showing a password field (sign-in pages included), and Chrome while
+# the [chrome] plugin is on (its excluded sites only apply to that plugin). Editors
+# with a built-in terminal are excluded until named in `editors_allowed`.
+# Zen and Firefox are readable as they are; Chrome only when started with
+# --force-renderer-accessibility.
+# Any key, any mouse movement, « stop » or a click on the bubble halts
 # it. At most 12 actions and 60 s per request. Install the pinned driver first:
 # Settings → Tools → Desktop, or
 #   python -m loquivox.services.desktop_driver --install
@@ -664,7 +670,10 @@ chat_auto_hide = 3
 # ---------------------------------------------------------------------------
 # [desktop]
 # enabled = true
-# apps = ["org.gnome.TextEditor", "org.gnome.Nautilus"]
+# mode = "except"       # except: all but `excluded` · only: `apps` alone (any other value too)
+# excluded = []         # mode "except", e.g. ["org.gnome.Nautilus", "obsidian"]
+# editors_allowed = []  # mode "except", e.g. ["cursor"]
+# apps = []             # mode "only", e.g. ["org.gnome.TextEditor"]
 # confirm = "auto"      # auto: what you ask for runs at once, one question when
 #                       # in doubt · always: before every action · never
 # cursor = true         # show a pointer of its own where it is about to act

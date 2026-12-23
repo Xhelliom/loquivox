@@ -1004,6 +1004,13 @@ fallback). `tests/test_away.py`. **Noctalia 5.2.1** is a native binary (not quic
 org.freedesktop.login1` through a lock then an unlock to see which signals
 Noctalia really emits; if it emits no Lock/Unlock, only the idle fallback works.
 
+**Idle end of a Live session** (`[companion] idle_timeout`): silence only.
+`LiveAudio.idle_for()` is 0 while a delegation or call is in `_working`, and the
+clock restarts when it ends (`_work_done`) and while the reply is *played*
+(`_on_play` — it arrives faster than it is heard). Work older than `work_max()`
+(`agent_max_sec` + 90 s) is stuck and no longer holds the session, the same
+bound as a plugin answer in `_companion_idle`. `tests/test_live_idle.py`.
+
 **Follow-up window** (`[companion] follow_up_sec`, 10, 0 = off). `wake()`'s `finally`
 calls `Presence.open_follow_up`: for N s the one utterance the VAD keeps and Smart
 Turn closes goes to `Companion._follow_up`, which transcribes it with whisper.cpp
@@ -1103,12 +1110,15 @@ scenarios « Chrome » of `tests/bench_mcp_scenarios.toml`.
 
 ### Desktop control (`services/desktop.py`)
 
-The plugin that acts in other applications: `[desktop] enabled` (off) and `apps`
-(app_id allow list, empty), `confirm`, `cursor` (off: nothing drawn, no capture
+The plugin that acts in other applications: `[desktop] enabled` (off), `mode`
+(`except`, the default: all but `excluded`; `only`: `apps`; any other value is
+`only`), `editors_allowed`, `confirm`, `cursor` (off: nothing drawn, no capture
 to find the window). niri only. Its card is Settings → Tools → Desktop
 (`_settings`, `tab="tools/desktop"`): applications are ticked from
 `app_choices` (open windows + the menu's applications, refused ones shown
-greyed), never typed. Six `chat_only` tools (`desktop_windows`,
+greyed), never typed; in `except` mode the excluded ones are listed first
+(`excluded_rows`) with a field to add one. Each mode has its own list: `apps`
+is never read as an exclusion. Six `chat_only` tools (`desktop_windows`,
 `focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
 are on (below). Text and controls are the normal way. The engine is Cua Driver, pinned
 (`services/desktop_driver.py`: version + two checksums, the binary re-checked
@@ -1116,10 +1126,24 @@ before every launch; `--install` or the Settings button is the only way in),
 `mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
 It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 
-- **Refused whatever the list says**: Loquivox itself (its Settings hold the
-  list), password managers, terminals, browsers,
+- **Refused whatever the lists say** (`never`): Loquivox itself (by id and by
+  pid; its Settings hold the lists), password managers, terminals,
   authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
-  holding a `password text` control, any `Exclusive` layer (a shell prompt).
+  without an app_id, a window holding a `password text` control, any `Exclusive`
+  layer (a shell prompt), and Chrome while `[chrome] enabled` (`chrome_kept`:
+  its excluded sites would not hold here). Editors with a terminal (`editor`,
+  regex or category `IDE`) are excluded in `except` mode until lifted. An entry
+  also matches its .desktop `StartupWMClass` (`listed`). Not detectable: a
+  terminal inside a web page.
+- **Browsers** (`browser`): the probe walks the whole tree (a password field far
+  down a page counts, `VISIBLE` there is enough), and a page with no `document
+  web`, or too large to check, is refused, pictures too (Chrome needs
+  `--force-renderer-accessibility`; Zen needs nothing). Zen lists **every tab's**
+  page: `on_screen` drops the hidden ones from the driver's tree, matching the
+  documents in order, and refuses if they disagree. `tests/bench_desktop_browser.py`
+  (real Zen and Chrome, no network; `--model`: a page that gives an order).
+  Firefox not tried. Just after a tab switch Zen may still report the old page:
+  refused, not wrong.
   The focused window is checked again just before every send. No Super chord:
   niri's own shortcuts would leave the list.
 - **Halt** = `services/interrupt.py`, a generic bus that names no plugin: the
@@ -1141,8 +1165,15 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   (`tests/test_desktop.py` pins both, and the control case).
 - **12 actions / 60 s** per user turn; the driver, watcher and ear end with it.
 - **Cursor**: `window_origin` takes niri's `tile_pos_in_workspace_view`, else
-  (tiled on niri 26.04) finds the focus ring in a local `grim` capture
-  (`find_ring`, after `cursor.erase()`); two candidates = none. Control rects
+  (tiled on niri 26.04) searches a local `grim` capture (after
+  `cursor.erase()`) for the window's size (`find_windows`). Every neighbour of
+  that size fits too: `pick_window` takes the one with a ring around it
+  (`has_ring`; niri draws it on the focused window only), else, with borders on
+  every window, the one at its column when all of them are on screen; otherwise
+  none, never a guess. Unknown place: the text alone, held `LABEL_SEC` (1 s)
+  before anything is sent. One journal line per gesture says what was drawn and
+  why (`pointer shown` / `text only: …` / `no pointer: …`), never the content.
+  `tests/bench_desktop_pointer.py` checks it on a private 4K niri. Control rects
   come from our own AT-SPI probe (the driver omits them there); GTK4 is off by
   6-14 px, so a control under 20 px gets the text only.
 - **Asking** (operator, 22/12/2026: no list of words or actions, the model

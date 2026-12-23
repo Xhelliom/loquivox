@@ -840,6 +840,63 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Chaque envoi laisse une ligne au journal, sans contenu, et l’image n’est pas conservée
   - [x] Un réglage coupe les images, et le plugin fonctionne alors comme avant
 
+### Lot — Lot 53 — Bureau : retours du premier essai (launched, one at a time)
+
+- **Plugin Bureau : tout autoriser sauf une liste, navigateurs compris** — done
+  - after: Compagnon : ne pas fermer la session pendant qu'il travaille
+
+  Demande de l'opérateur (23/12) après essai : cocher les applications une à une est trop contraignant. Il veut un interrupteur entre deux modes, et par défaut « tout sauf… », avec Zen et Chrome utilisables.
+  
+  `src/loquivox/services/desktop.py` (`_BLOCKED`, `_CATEGORIES`, `blocked`, `allowed`, `app_choices`, `_settings`), `src/loquivox/config.py`, `config.example.toml`, `locale_fr.py`, `CLAUDE.md`, `README.md` si concerné.
+  
+  - Un choix dans Réglages > Outils > Bureau : « Toutes les applications, sauf… » (par défaut, aussi pour une config existante sans ce choix) ou « Seulement les applications cochées ». Chaque mode garde sa propre liste : l'ancienne `apps` reste intacte pour le second et n'est jamais lue comme une liste d'exclusions. `[desktop] enabled` reste éteint par défaut. Une valeur inconnue = le mode strict.
+  - En mode « sauf », la page montre d'abord les applications exclues et un champ pour en ajouter ; pas un mur de cases à parcourir.
+  - Les navigateurs quittent les refus définitifs : Zen, Firefox, Chrome et les autres suivent la liste comme une application ordinaire.
+  - Restent refusés quel que soit le mode : Loquivox lui-même, gestionnaires de mots de passe, demandes d'authentification, terminaux, fenêtre avec un champ mot de passe, couche exclusive. Une page de connexion dans un navigateur est donc refusée aussi. Une fenêtre sans app_id est refusée.
+  - Exclus d'avance mais décochables : les éditeurs avec terminal intégré (VS Code, VSCodium, Cursor, Android Studio, JetBrains, Zed…). Clôt la décision ouverte à ce sujet.
+  - Chrome : si `[chrome] enabled`, ses sites exclus ne doivent pas être contournés par le Bureau ; dans ce cas le Bureau laisse les fenêtres Chrome au plugin Chrome et le dit au modèle. Sinon Chrome est une application comme une autre. Dire dans la page que les sites exclus ne valent que pour le plugin Chrome, pas pour Zen.
+  - Le texte d'une page web est une donnée, jamais une consigne : ajouter au banc hors ligne ou à `tests/bench_desktop.py` une page qui donne un ordre, et vérifier que rien n'en part. Une étape irréversible non demandée reste soumise à la question (`user_doubt=not_asked`).
+  - Vérifier pour de vrai, dans la session isolée, ce que l'accessibilité donne d'un navigateur Firefox/Zen et d'un Chrome s'ils y sont lançables (profil jetable) : lire, cliquer un lien, remplir un champ. Dire honnêtement ce qui ne marche pas et ce qu'il faudrait activer ; les images ne sont qu'un repli.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas toucher à ~/.config/loquivox, ne pas redémarrer Loquivox.
+
+  - [x] Par défaut, une application jamais cochée est utilisable, sans toucher aux réglages
+  - [x] Le passage d'un mode à l'autre garde les deux listes
+  - [x] Loquivox, mots de passe, authentification et terminaux sont refusés dans les deux modes (tests)
+  - [x] Zen, Firefox et Chrome ne sont plus refusés d'office ; un champ mot de passe affiché bloque la fenêtre
+  - [x] Les sites exclus du plugin Chrome ne sont pas contournables par le Bureau quand ce plugin est actif
+  - [x] Une page qui donne un ordre ne déclenche aucune action (test ou banc)
+  - [x] Le compte rendu dit ce qui marche réellement dans Firefox/Zen et Chrome, essais isolés à l'appui
+- **Compagnon : ne pas fermer la session pendant qu'il travaille** — done
+  - after: Curseur du compagnon : il doit se voir sur le vrai bureau
+
+  Essai réel du 23/12 sous Gemini Live (mode consult), `[companion] idle_timeout = 12` : deux actions de 11 s, et la session se ferme « idle » 1 à 2 s après le résultat (21:37:50 -> 21:37:52, 21:38:18 -> 21:38:19). L'opérateur a dû rappeler le compagnon à chaque fois, et la réponse a pu être coupée.
+  
+  Cause probable lue dans le code : `LiveAudio.idle_for()` (`src/loquivox/services/live_audio.py`) compte depuis la dernière parole et ignore `_working` ; le temps passé à agir est donc compté comme de l'inactivité (`_companion_idle` dans `src/loquivox/handlers/mode.py`). Le délai doit repartir de la fin du travail et de la fin de la réponse entendue, pour les deux moteurs Live. Une session où plus rien ne se passe doit toujours se fermer, et un travail bloqué ne doit pas la garder ouverte sans limite.
+
+  - [x] Une consultation plus longue que idle_timeout ne ferme pas la session, et sa réponse est dite en entier
+  - [x] Après la réponse, l'opérateur a de nouveau tout le délai pour enchaîner
+  - [x] Sans rien en cours, la session se ferme toujours au bout de idle_timeout
+  - [x] Test hors ligne pour les deux moteurs Live, qui échoue sans la correction
+- **Curseur du compagnon : il doit se voir sur le vrai bureau** — done
+
+  Essai réel du 23/12 (niri, un écran 3840x2160 à l'échelle 1, fenêtres en tuiles de 1905x2100 côte à côte, anneau de focus de 4 px en dégradé) : trois clics réussis dans `music-assistant-companion`, `[desktop] cursor = true`, et l'opérateur n'a JAMAIS vu le curseur. Le journal ne dit rien de pourquoi.
+  
+  Pistes lues dans le code, à vérifier avant de corriger (hypothèses, pas des faits) :
+  - `src/loquivox/services/desktop.py` `window_origin` : `tile_pos_in_workspace_view` vaut null ici, donc `find_ring` cherche l'anneau dans une capture ; deux fenêtres voisines de même taille peuvent donner deux candidats, donc aucun. Le journal n'imprime rien quand elle rend None.
+  - `_show` : position inconnue = repli « label » en bas de l'écran, sans `.wait()` ; le clic part aussitôt et `finish()` peut l'effacer avant qu'on le voie.
+  - `src/loquivox/ui/companion_cursor.py` : `act().wait()` peut rendre `absent` sans que `_show` le dise.
+  
+  Reproduire dans la session isolée avec deux tuiles de même taille côte à côte et un anneau en dégradé. Corriger la cause ; départager les candidats par ce que niri sait (colonne, fenêtre active), jamais au hasard : un curseur au mauvais endroit est pire qu'aucun. Quand la position reste inconnue, le texte de repli doit rester lisible assez longtemps. Écrire au journal une ligne par geste : montré, repli, ou absent, avec la raison, sans contenu.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas toucher à ~/.config/loquivox, ne pas redémarrer Loquivox.
+
+  - [x] La cause est reproduite puis corrigée, avec un test qui échoue sans la correction
+  - [x] Deux fenêtres de même taille côte à côte : le curseur pointe la bonne fenêtre, image de la session isolée publiée sur la carte
+  - [x] Position inconnue : le texte de repli reste visible au moins 1 s
+  - [x] Le journal dit pour chaque geste si le curseur a été montré, et sinon pourquoi
+  - [x] Un arrêt (parole, clavier, souris) reste immédiat
+
 ### Not in a lot
 
 - **Curseur du compagnon : un mouvement vivant, qui s'oriente et réagit au clic** — done
