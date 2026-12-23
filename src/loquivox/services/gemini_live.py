@@ -362,7 +362,7 @@ class GeminiLive(LiveAudio):
         try:
             self._run_call(call)
         finally:
-            self._working.discard(id(call))
+            self._work_done(id(call))
 
     def _run_call(self, call) -> None:
         name, args = getattr(call, "name", ""), dict(getattr(call, "args", None) or {})
@@ -597,7 +597,7 @@ class GeminiLive(LiveAudio):
             self._goaway = True
             self._goaway_deadline = time.monotonic() + max(left - GOAWAY_MARGIN, 0.0)
         for call in getattr(getattr(message, "tool_call", None), "function_calls", None) or []:
-            self._working.add(id(call))
+            self._working[id(call)] = time.monotonic()
             threading.Thread(target=self._call, args=(call,), daemon=True).start()
         content = getattr(message, "server_content", None)
         if content is None:

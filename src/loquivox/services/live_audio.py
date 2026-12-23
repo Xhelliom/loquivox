@@ -47,6 +47,14 @@ REPLY_WAIT: float = 8.0
 HEARD_LEVEL: float = 0.02
 
 
+def work_max() -> float:
+    """
+    How long work in flight may hold a silent session open: the agent loop's own
+    bound plus its last tool call. Past that it is stuck, not slow.
+    """
+    return config_module.CFG.AGENT_MAX_SEC + 90.0
+
+
 class LiveAudio:
     """Microphone gate + playback jitter buffer for a Live engine."""
 
@@ -62,13 +70,14 @@ class LiveAudio:
         #: set once the briefing is over — a finish phrase or the model's marker
         self.done = False
         self._speech_deadline: Optional[float] = None
-        #: last transcript or audible audio, never cleared (``idle_for``)
+        #: last transcript, audible audio (received or played) or end of work,
+        #: never cleared (``idle_for``)
         self._last_activity = time.monotonic()
         #: when a reply last became due (the user spoke, a tool answered); None
         #: once it has been heard. With ``_working``, what ``thinking()`` reads.
         self._asked_at: Optional[float] = None
-        #: delegations / function calls in flight
-        self._working: set = set()
+        #: delegations / function calls in flight, with when each started
+        self._working: Dict[object, float] = {}
 
     def _init_audio(self) -> None:
         #: the jitter buffer, all under ``_audio_lock``: output chunks as
@@ -188,13 +197,14 @@ class LiveAudio:
         before going on — one short pause instead of a click per late frame.
         """
         need, done = len(outdata), 0
+        heard = False
         with self._audio_lock:
             if not self._primed and self._queued >= int(PREBUFFER * self.OUT_RATE) * 2:
                 self._primed = True
             while self._primed and done < need and self._chunks:
                 chunk, audible = self._chunks[0]
                 if audible:
-                    self._playing = True
+                    self._playing = heard = True
                 take = min(need - done, len(chunk) - self._offset)
                 outdata[done:done + take] = chunk[self._offset:self._offset + take]
                 done += take
@@ -208,6 +218,8 @@ class LiveAudio:
             if done < need:
                 outdata[done:] = bytes(need - done)
                 self._primed = False
+        if heard:   # a reply arrives faster than it plays: silence starts here
+            self._last_activity = time.monotonic()
         pcm = np.frombuffer(outdata, dtype=np.int16)[:done // 2].astype(np.float32)
         level = min(1.0, float(np.sqrt(np.mean(pcm ** 2))) / 32768 * 6) if pcm.size else 0.0
         if level >= HEARD_LEVEL:
@@ -240,11 +252,20 @@ class LiveAudio:
         asked = self._asked_at
         return asked is not None and now - asked < REPLY_WAIT
 
+    def _work_done(self, key) -> None:
+        """One delegation or call is over: the silence is counted from now."""
+        if self._working.pop(key, None) is not None:
+            self._last_activity = time.monotonic()
+
     def idle_for(self) -> float:
-        """Seconds since anyone last said or heard anything (audible audio, transcript)."""
-        if self._live:
+        """
+        Seconds of real silence: nothing said or heard (audible audio,
+        transcript) and nothing at work, unless stuck (``work_max``).
+        """
+        now = time.monotonic()
+        if self._live or any(now - t < work_max() for t in list(self._working.values())):
             return 0.0
-        return time.monotonic() - self._last_activity
+        return now - self._last_activity
 
     def finished_speaking(self) -> bool:
         """
