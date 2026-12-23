@@ -78,6 +78,7 @@ class Follow:
 def measure(s, follow: Follow, name: str, halt: Callable[[], None], board=None, engine="") -> dict:
     """Type a long text, halt once it flows, and see what still arrives."""
     from loquivox.services import desktop, interrupt
+    interrupt.spoke()
     interrupt.user_turn("écris")                     # a new request
     b.run_tool("desktop_keys", {"app": b.EDITOR, "keys": ["ctrl", "a"]})
     b.run_tool("desktop_keys", {"app": b.EDITOR, "keys": ["delete"]})
@@ -179,6 +180,7 @@ def scenario(s, out: Path, hands: List[b.Hands], quit_loop: Callable[[], None], 
         desktop.input_devices = bare
 
         # after all those kills: no key left down, a new request types straight
+        interrupt.spoke()
         interrupt.user_turn("écris")
         b.run_tool("desktop_keys", {"app": b.EDITOR, "keys": ["ctrl", "a"]})
         b.run_tool("desktop_type", {"app": b.EDITOR, "text": "après l'arrêt, tout va : AbC 123"})
@@ -188,6 +190,7 @@ def scenario(s, out: Path, hands: List[b.Hands], quit_loop: Callable[[], None], 
 
         # what the user sees
         desktop.make_cursor = real
+        interrupt.spoke()
         interrupt.user_turn("ouvre un onglet")
         points: list = []
         cursor = desktop.make_cursor()

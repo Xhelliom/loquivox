@@ -146,6 +146,7 @@ assert desktop.enabled()
 
 
 def fresh():
+    interrupt.spoke()
     quiet(interrupt.user_turn, "encore")
 
 
@@ -331,6 +332,44 @@ quiet(desktop.shutdown)
 assert "could not stop you" in tool("desktop_read", app=EDITOR)
 desktop.input_devices = lambda: [b.Hands()]
 print("✓ no readable keyboard or mouse: it does not act at all")
+
+# -- a halt before the first tool: there is no task yet, and it still counts --------------------
+def ask(session, said):
+    """One turn as an engine records it: heard, then written down."""
+    interrupt.spoke()
+    quiet(session.add_user, said)
+
+
+early = (("« stop » said", lambda s: ask(s, "stop")),
+         ("« stop » being said", lambda s: (interrupt.spoke(), interrupt.partial("stop"))),
+         ("a click on the bubble", lambda s: quiet(Companion.click, NS(set_mode=lambda m: None))),
+         ("a key", lambda s: interrupt.stop("key")))
+for late in (False, True):         # a voice engine may record the request after the halt
+    for name, halt in early:
+        if late and name.startswith("«"):
+            continue
+        quiet(desktop.shutdown)
+        STATE.talk_session = session = quiet(TalkSession, write=False)
+        TYPED.write_text("")
+        if late:
+            interrupt.spoke()
+            halt(session)
+            quiet(session.add_user, "écris x")
+        else:
+            ask(session, "écris x")
+            halt(session)
+        opened = len(hands)
+        for call, args in (("desktop_type", {"text": "x"}), ("desktop_keys", {"keys": ["enter"]}),
+                           ("desktop_focus", {}), ("desktop_click", {"row": 1})):
+            got = tool(call, app=EDITOR, **args)
+            assert "STOPPED" in got, (name, late, call, got)
+        assert not TYPED.read_text() and desktop.PILOT.task is None and len(hands) == opened, name
+        ask(session, "écris y")
+        assert not tool("desktop_type", app=EDITOR, text="y").startswith(plugins.FAILED), name
+        assert TYPED.read_text() == "y", name
+        session.desks.close()
+STATE.talk_session = None
+print("✓ halt before the first tool: nothing sent, even recorded after it; the next request works")
 
 # -- nothing acts that the user did not ask for --------------------------------------------------
 quiet(desktop.shutdown)

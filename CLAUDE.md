@@ -1128,8 +1128,12 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   `Watcher` (Cua types over Wayland, so anything in `/dev/input` is the user)
   and, in the cascade only, an `Ear` (local whisper.cpp) since the mic is closed
   while tools run. No readable input device = it does not act. A halt cancels
-  the MCP request and kills the driver, and latches until the next user turn; a
-  turn that is not a halt never cuts a call in progress (live microphones).
+  the MCP request and kills the driver, and latches (`Pilot.halted`, with or
+  without a task) until a turn the user **said after it**: engines call
+  `interrupt.spoke()` (cascade: end of capture; Live/Gemini: each input delta;
+  Realtime: `speech_stopped`), or a request recorded late would lift it. A new
+  engine that forgets it leaves the plugin halted. A turn that is not a halt
+  never cuts a call in progress (live microphones).
   Who reads a key while a tool runs: in the cascade the tool is on the
   conversation thread, **outside** `keys.exclusive()`, so the `Watcher` does; in
   the server engines the tool is on the engine's thread and the grabbing loop

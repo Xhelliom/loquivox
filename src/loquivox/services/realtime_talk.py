@@ -429,6 +429,7 @@ class RealtimeTalk:
             self._flush_audio()
         elif etype == "input_audio_buffer.speech_stopped":
             self._user_speaking = False
+            interrupt.spoke()     # its transcript comes later, and must not date it
         elif etype == "response.function_call_arguments.done":
             # Routed by tool name, like the cascade: the desks are the only
             # thing here that knows a plugin exists.

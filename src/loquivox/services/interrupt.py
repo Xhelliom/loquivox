@@ -6,7 +6,9 @@ user (the talk loops, the bubble, the grabbed keyboard) report to here. Nothing
 in here names a plugin, and with no subscriber it all does nothing.
 
 ``subscribe(fn)``: ``fn("stop", why)`` halts now; ``fn("turn", "")`` is a new
-request from the user, which lifts an earlier halt.
+request from the user; ``fn("spoke", "")`` says the user's voice was just heard.
+A turn is written down after it is said, so it lifts a halt only if the user
+spoke *after* that halt: every engine calls ``spoke()`` before its ``user_turn``.
 """
 from __future__ import annotations
 
@@ -41,6 +43,11 @@ def _emit(kind: str, why: str) -> None:
 def stop(why: str) -> None:
     """Halt whatever is being done. Safe from any thread, returns at once."""
     _emit("stop", why)
+
+
+def spoke() -> None:
+    """The user's voice, heard now: the end of an utterance, or its latest words."""
+    _emit("spoke", "")
 
 
 def is_halt(text: str) -> bool:
