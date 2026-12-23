@@ -652,6 +652,8 @@ class Config:
     DESKTOP_CONFIRM: str = "auto"
     #: show the companion's pointer (and the action's text) where it is about to act
     DESKTOP_CURSOR: bool = True
+    #: a picture of the window when its text is not enough (``services/desktop_eyes``)
+    DESKTOP_IMAGES: bool = False
 
     #: let a chat (F4, companion) read the pages open in the user's Chrome
     #: (services/chrome.py, through chrome-devtools-mcp)
@@ -1279,6 +1281,8 @@ def _build_config() -> Config:
         overrides["DESKTOP_CONFIRM"] = str(desktop["confirm"])
     if "cursor" in desktop:
         overrides["DESKTOP_CURSOR"] = desktop["cursor"] is not False
+    if "images" in desktop:
+        overrides["DESKTOP_IMAGES"] = desktop["images"] is True
     chrome = data.get("chrome", {})
     if "enabled" in chrome:
         overrides["CHROME"] = chrome["enabled"] is True

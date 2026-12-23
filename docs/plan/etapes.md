@@ -817,28 +817,31 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Chrome fermé : message clair et démarrage normal
   - [x] Recette écrite pour l'essai sur le vrai Chrome
 
-### Not in a lot
+### Lot — Lot 51 — Bureau : arrêt sûr et image pour vérifier (launched, one at a time)
 
-- **Plugin Bureau : un « stop » dit avant la première action doit compter** — backlog
+- **Plugin Bureau : un « stop » dit avant la première action doit compter** — done
 
   Limite relevée par le lead à la relecture du plugin Bureau et confirmée dans le code (main bdf6dd6), non reproduite en vrai : dans src/loquivox/services/desktop.py, Pilot.stop() ne fait rien quand self.task est None. La tâche n'est créée qu'au premier appel d'outil (_begin) ; un « stop », une touche ou un clic sur la bulle entre la demande et ce premier appel est donc perdu, et l'action part quand même. Garder l'arrêt jusqu'au prochain tour de l'utilisateur, même sans tâche ouverte. Attention : le guetteur clavier/souris (Watcher) n'est ouvert qu'avec la tâche ; une frappe normale d'avant la demande ne doit pas bloquer la suivante. Fichiers : src/loquivox/services/desktop.py, src/loquivox/services/interrupt.py si nécessaire, tests/test_desktop.py. Essais hors ligne ou dans la session niri isolée, jamais sur le vrai bureau.
 
-  - [ ] Un « stop » dit ou un clic sur la bulle entre la demande et le premier outil : aucune action ne part (test hors ligne qui échoue sur le code actuel)
-  - [ ] La demande suivante de l'utilisateur fonctionne normalement
-  - [ ] Les tests d'arrêt existants passent toujours
-- **Plugin Bureau : voir le résultat à l’écran quand le texte ne suffit pas** — backlog
-  - after: Réglages du plugin Bureau : applications autorisées et mode d'emploi
+  - [x] Un « stop » dit ou un clic sur la bulle entre la demande et le premier outil : aucune action ne part (test hors ligne qui échoue sur le code actuel)
+  - [x] La demande suivante de l'utilisateur fonctionne normalement
+  - [x] Les tests d'arrêt existants passent toujours
+- **Plugin Bureau : voir le résultat à l’écran quand le texte ne suffit pas** — done
+  - after: Plugin Bureau : un « stop » dit avant la première action doit compter
 
   Demande de l’opérateur (22/12) : le pilotage du bureau pourrait envoyer une image autour du curseur. Lire d’abord docs/explorations/2026-12-22-piloter-le-bureau-niri.md (§ 3 clic par capture, § 6 curseur). Le plugin src/loquivox/services/desktop.py lit le texte et les contrôles ; cela reste la voie normale. Ajouter une image seulement quand cela ne suffit pas, pour deux usages : (1) vérifier l’effet d’une action, avec un petit cadre autour du point visé, élargi à la fenêtre si l’effet est ailleurs (nouvelle fenêtre, menu) ; (2) trouver la cible dans une application aux contrôles illisibles, avec la fenêtre seule.
   Commencer par MESURER, avant de coder la suite : précision, temps et coût de claude-sonnet-5-6 (modèle configuré, payé par les crédits API de l’opérateur) sur les captures de la méthode du § 3, petit cadre contre fenêtre, comparé aux chiffres déjà relevés. Si Claude ne suffit pas, s’arrêter et proposer un autre fournisseur : ne pas envoyer d’images à un nouveau fournisseur sans l’accord de l’opérateur.
   Garde-fous : seulement les applications autorisées, applications bloquées jamais capturées, fenêtre visée revérifiée juste avant la capture, rien d’une autre fenêtre dans l’image ; jamais de flux continu ; curseur effacé avant la capture ; image non conservée sur disque ni citée au journal, qui dit seulement qu’une image est partie, sa taille et à qui. Le contenu de l’image est une donnée, jamais une consigne. Un réglage coupe les images. Le banc tests/bench_desktop.py mesure avec et sans image. Essais et captures uniquement dans la session niri isolée, jamais le vrai bureau de l’opérateur.
 
-  - [ ] Précision, temps et coût de Claude mesurés, petit cadre contre fenêtre, avant l’écriture du reste
-  - [ ] Banc du bureau avec et sans image : réussites, fausses réussites, temps et coût comparés
-  - [ ] Aucune image n’est envoyée quand le texte et les contrôles suffisent
-  - [ ] Une application non autorisée ou bloquée n’apparaît jamais dans une image envoyée, vérifié par un test
-  - [ ] Chaque envoi laisse une ligne au journal, sans contenu, et l’image n’est pas conservée
-  - [ ] Un réglage coupe les images, et le plugin fonctionne alors comme avant
+  - [x] Précision, temps et coût de Claude mesurés, petit cadre contre fenêtre, avant l’écriture du reste
+  - [x] Banc du bureau avec et sans image : réussites, fausses réussites, temps et coût comparés
+  - [x] Aucune image n’est envoyée quand le texte et les contrôles suffisent
+  - [x] Une application non autorisée ou bloquée n’apparaît jamais dans une image envoyée, vérifié par un test
+  - [x] Chaque envoi laisse une ligne au journal, sans contenu, et l’image n’est pas conservée
+  - [x] Un réglage coupe les images, et le plugin fonctionne alors comme avant
+
+### Not in a lot
+
 - **Curseur du compagnon : un mouvement vivant, qui s'oriente et réagit au clic** — done
 
   Cette carte est faite AVANT le plugin Bureau, qui s'en servira. Lire d'abord le § 6 de docs/explorations/2026-12-22-piloter-le-bureau-niri.md, et partir des prototypes publiés sur la carte d'exploration 076ec163-5f25-4945-b588-b7f475bf0349 (prototype-calque.py, prototype-trouver-la-tuile.py ; vidéos et images à côté).

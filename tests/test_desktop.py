@@ -146,6 +146,7 @@ assert desktop.enabled()
 
 
 def fresh():
+    interrupt.spoke()
     quiet(interrupt.user_turn, "encore")
 
 
@@ -331,6 +332,44 @@ quiet(desktop.shutdown)
 assert "could not stop you" in tool("desktop_read", app=EDITOR)
 desktop.input_devices = lambda: [b.Hands()]
 print("✓ no readable keyboard or mouse: it does not act at all")
+
+# -- a halt before the first tool: there is no task yet, and it still counts --------------------
+def ask(session, said):
+    """One turn as an engine records it: heard, then written down."""
+    interrupt.spoke()
+    quiet(session.add_user, said)
+
+
+early = (("« stop » said", lambda s: ask(s, "stop")),
+         ("« stop » being said", lambda s: (interrupt.spoke(), interrupt.partial("stop"))),
+         ("a click on the bubble", lambda s: quiet(Companion.click, NS(set_mode=lambda m: None))),
+         ("a key", lambda s: interrupt.stop("key")))
+for late in (False, True):         # a voice engine may record the request after the halt
+    for name, halt in early:
+        if late and name.startswith("«"):
+            continue
+        quiet(desktop.shutdown)
+        STATE.talk_session = session = quiet(TalkSession, write=False)
+        TYPED.write_text("")
+        if late:
+            interrupt.spoke()
+            halt(session)
+            quiet(session.add_user, "écris x")
+        else:
+            ask(session, "écris x")
+            halt(session)
+        opened = len(hands)
+        for call, args in (("desktop_type", {"text": "x"}), ("desktop_keys", {"keys": ["enter"]}),
+                           ("desktop_focus", {}), ("desktop_click", {"row": 1})):
+            got = tool(call, app=EDITOR, **args)
+            assert "STOPPED" in got, (name, late, call, got)
+        assert not TYPED.read_text() and desktop.PILOT.task is None and len(hands) == opened, name
+        ask(session, "écris y")
+        assert not tool("desktop_type", app=EDITOR, text="y").startswith(plugins.FAILED), name
+        assert TYPED.read_text() == "y", name
+        session.desks.close()
+STATE.talk_session = None
+print("✓ halt before the first tool: nothing sent, even recorded after it; the next request works")
 
 # -- nothing acts that the user did not ask for --------------------------------------------------
 quiet(desktop.shutdown)
@@ -582,4 +621,127 @@ desktop.make_cursor = lambda: made.append(1) or Cursor()
 quiet(desktop.PILOT._show, None, {"app_id": EDITOR}, [], "click", "label", None)
 assert not made
 print("✓ with the pointer switched off, nothing is drawn")
+
+# -- pictures: only when asked, only an allowed window, one line each, never kept ------------
+from loquivox.services import desktop_eyes  # noqa: E402
+from loquivox.services.ai import AIService  # noqa: E402
+from loquivox.state import STATE  # noqa: E402
+
+desktop.make_cursor = Cursor
+cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM), DESKTOP_CURSOR=False)
+windows[0]["is_focused"], windows[1]["is_focused"] = True, False
+captured, asked, answers = [], [], []
+
+
+class Picture:
+    def get_width(self):
+        return 940
+
+    def get_height(self):
+        return 640
+
+    def new_subpixbuf(self, *_a):
+        return self
+
+
+desktop_eyes.capture = lambda window: captured.append(window) or b"png"
+desktop_eyes.load = lambda png: Picture()
+desktop_eyes.png_of = lambda picture: b"\x89PNG" * 600
+real_complete = AIService.complete
+
+
+def complete(messages, model=None, provider=None, **_k):
+    asked.append(messages)
+    return answers.pop(0)
+
+
+AIService.complete = staticmethod(complete)
+STATE.ai_provider, STATE.ai_agent_provider, STATE.ai_chat_model = "anthropic", "", "claude-sonnet-5-6"
+EVERY = (("desktop_click_seen", {"target": "le bouton vert"}), ("desktop_read", {}))
+
+
+def check(reply):
+    desktop.PILOT.evidence = {"session": STATE.talk_session, "did": ["x"], "app": EDITOR,
+                              "before": {EDITOR: "before"}}
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        said = desktop.PILOT.unverified([{"role": "user", "content": "fais-le"}], reply)
+    return said, out.getvalue()
+
+
+assert not config_module.CFG.DESKTOP_IMAGES, "pictures are off until asked for"
+for images, provider in ((False, "anthropic"), (True, "openai"), (True, "groq")):
+    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False, DESKTOP_IMAGES=images)
+    STATE.ai_agent_provider, STATE.ai_agent_model = provider, "m"
+    assert desktop_eyes.target() is None
+    assert not plugins.Desks().get("desktop_click_seen"), "not offered"
+    fresh()
+    assert tool("desktop_click_seen", app=EDITOR, target="x").startswith(plugins.FAILED)
+    answers[:] = ["NO: rien."]
+    spoken, _out = check("C'est fait.")
+    assert spoken and not captured, "as before: the text alone, and « not verified »"
+STATE.ai_agent_provider, STATE.ai_agent_model = "", ""
+cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM), DESKTOP_CURSOR=False, DESKTOP_IMAGES=True)
+assert desktop_eyes.target() == ("anthropic", "claude-sonnet-5-6")
+print("✓ pictures off, or an agent that is not Claude: nothing is captured, the plugin is as before")
+
+answers[:] = ["OK"]
+assert check("C'est fait.")[0] == "" and not captured
+print("✓ the text shows it: no picture")
+
+answers[:] = ["NO: rien.", "YES: la coche est là.", "OK"]
+spoken, out = check("C'est fait, SECRET-REPLY.")
+assert spoken == "" and captured == [1], (spoken, captured)
+assert out.count("🖼️") == 1 and "anthropic (claude-sonnet-5-6), 940×640, 2 kB" in out, out
+assert "SECRET" not in out and "coche" not in out, "the journal quotes nothing"
+assert any(isinstance(m["content"], list) for m in asked[-2]), "that one carried the picture"
+assert all(isinstance(m["content"], str) for m in asked[-1])
+print("✓ the text does not: one picture of the window, one journal line without content")
+
+del captured[:]
+for app in (TERM, "org.gnome.Nautilus"):
+    for name, args in EVERY:
+        fresh()
+        desktop.PILOT._begin().looked[app] = {}          # even as if it had been read
+        assert tool(name, app=app, **args).startswith(plugins.FAILED), (app, name)
+    assert quiet(desktop.PILOT._look, app, None, "x") == ""
+assert not captured, captured
+kept, nodes[:] = list(nodes), [["password text", "", 0, 0, 100, 30]]
+assert quiet(desktop.PILOT._look, EDITOR, None, "x") == "" and not captured
+nodes[:] = kept
+windows[0]["app_id"], real_window = TERM, desktop.PILOT._window
+assert quiet(desktop.PILOT._look, EDITOR, None, "x") == "" and not captured, "gone since"
+windows[0]["app_id"] = EDITOR
+print("✓ a refused or unlisted application is never captured; nor a password window")
+
+fresh()
+assert "read the window first" in tool("desktop_click_seen", app=EDITOR, target="Nouvel onglet")
+desktop.PILOT._begin().looked[EDITOR] = {"Nouvel onglet": 3}
+got = tool("desktop_click_seen", app=EDITOR, target="le bouton Nouvel onglet")
+assert "row 3 does it" in got and not captured, got
+assert not list(Path(tempfile.gettempdir()).glob("*loquivox*desktop*.png"))
+print("✓ a control the reading lists is clicked by its row: no picture")
+
+# a key that changes nothing in the reading aims at nothing: no picture
+del captured[:]
+
+
+class Quiet:
+    alive = True
+
+    def call(self, name, **args):
+        return True, "ok"
+
+    def abort(self):
+        pass
+
+
+real_driver, desktop.Driver = desktop.Driver, lambda guard: Quiet()
+quiet(desktop.shutdown)
+fresh()
+assert "nothing visible changed" in tool("desktop_keys", app=EDITOR, keys=["ctrl", "end"]) and not captured
+desktop.Driver = real_driver
+print("✓ a key chord the reading cannot show: no picture")
+AIService.complete = real_complete
+quiet(desktop.shutdown)
 config_module.CFG = BASE

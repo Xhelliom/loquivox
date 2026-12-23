@@ -661,7 +661,6 @@ chat_auto_hide = 3
 # An app_id is what `niri msg windows` prints as "App ID".
 # Electron applications (Obsidian, Discord…) are only readable when started with
 # BOTH: ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility
-# No click from a picture yet: it will come with the next version of niri.
 # ---------------------------------------------------------------------------
 # [desktop]
 # enabled = true
@@ -669,6 +668,10 @@ chat_auto_hide = 3
 # confirm = "auto"      # auto: what you ask for runs at once, one question when
 #                       # in doubt · always: before every action · never
 # cursor = true         # show a pointer of its own where it is about to act
+# images = false        # when the text is not enough, send a picture of the ONE
+#                       # window to Anthropic (needs a Claude agent model). niri
+#                       # passes it through the clipboard: a clipboard history
+#                       # (Noctalia's) keeps a copy of it.
 
 # ---------------------------------------------------------------------------
 # Chrome (off by default) — set in Settings → Tools → Chrome. A chat (F4,

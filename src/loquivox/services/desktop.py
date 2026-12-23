@@ -3,7 +3,7 @@ The desktop plugin: read, click and type in the applications the user allowed.
 
 The engine is Cua Driver (MIT, ``trycua/cua``), at ONE pinned version whose
 checksum is verified before every launch, telemetry off, its own cursor off.
-The model never sees it: it gets six tools, and this module holds what matters:
+The model never sees it: it gets the plugin's own few tools, and this module holds what matters:
 
 * **the application list** (``[desktop] apps``, empty at the start). Password
   managers, terminals, browsers and authentication prompts are refused whatever
@@ -15,7 +15,10 @@ The model never sees it: it gets six tools, and this module holds what matters:
   where a tiled window is: it is then found in a LOCAL capture by the focus ring
   around it. Position unknown: no pointer, only the text of the action.
 
-No picture ever leaves the machine and there is no click from a picture.
+Text and controls are the normal way. With ``[desktop] images`` (off), a picture
+of the ONE window is sent to Anthropic when they are not enough
+(``desktop_eyes``): to see the effect of an action the reading does not show,
+and to find what the reading does not list (``desktop_click_seen``).
 Nothing runs while the plugin is off, and the driver ends with the request.
 
     python -m loquivox.services.desktop_driver --install     # fetch the pinned driver
@@ -40,7 +43,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import loquivox.config as config_module
 from loquivox.i18n import N_, _
-from loquivox.services import consent, interrupt
+from loquivox.services import consent, desktop_eyes, interrupt
 from loquivox.services.desktop_driver import BINARY_SHA256, VERSION, driver_path, install, sha256
 from loquivox.services.mcp_tools import RESULT_FRAME
 from loquivox.services.plugins import FAILED, Plugin, register
@@ -323,6 +326,13 @@ def probe(pid: int) -> List[list]:
 
 
 _ROLES = {"text box": "text", "push button": "button"}
+#: words that only point at a control, beside its name
+_POINTING = frozenset("a an the on in of le la les l un une de du des d sur dans bouton button entrée entry menu "
+                      "icône icon case checkbox élément item".split())
+
+
+def _words(text: str) -> set:
+    return set(re.findall(r"\w+", text.casefold())) - _POINTING
 #: GTK4 reports positions 6 to 14 px off: a control smaller than this could be missed
 MIN_CONTROL = 20
 
@@ -573,6 +583,8 @@ _JUDGE = (
     "is sent when the application says so or has emptied the draft, whether or not anyone got it. "
     "Otherwise answer NO: then one short sentence, in the user's language, saying what you "
     "could not see.")
+_PICTURE = ("A PICTURE line, when present, is what was seen in a picture of the window after an "
+            "action: it counts as AFTER.")
 #: an application shows the effect of an action a moment after it
 SETTLE = 0.3
 
@@ -616,6 +628,11 @@ class Task:
         self.timer: Optional[threading.Timer] = None
         #: app_id → (snapshot id, row → (role, name)) from the last read
         self.read: Dict[str, Tuple[str, Dict[int, Tuple[str, str]]]] = {}
+        #: app_id → names of the controls the last reading lets one click; present
+        #: once a reading was tried, a picture only comes after it
+        self.looked: Dict[str, Dict[str, int]] = {}
+        #: (app_id, name) of the rows a click on has failed: listed is not clickable
+        self.unclickable: set = set()
 
 
 class Pilot:
@@ -623,6 +640,9 @@ class Pilot:
 
     def __init__(self) -> None:
         self.task: Optional[Task] = None
+        #: why the user halted, kept with or without a task until a turn they
+        #: said afterwards; ``_said`` is whether they have spoken since
+        self.halted, self._said = "", False
         #: what was attempted and not yet checked: {"session", "before": {app: state},
         #: "did": [line]}. It outlives the task: the user's yes starts a new one.
         self.evidence: Optional[Dict[str, Any]] = None
@@ -631,7 +651,12 @@ class Pilot:
 
     # ------------------------------------------------------------- halt, end
     def on_interrupt(self, kind: str, why: str) -> None:
-        if kind == "turn":
+        if kind == "spoke":
+            self._said = True
+        elif kind == "turn":
+            # the request recorded after the halt, but said before it, keeps it
+            if self._said:
+                self.halted = ""
             # words said while a call runs (a live microphone) are not a reason to cut it
             task = self.task
             if task and (task.stopped or not self._lock.locked()):
@@ -641,6 +666,8 @@ class Pilot:
 
     def stop(self, why: str) -> None:
         with self._gate:
+            if why != "time":
+                self.halted, self._said = why, False
             task = self.task
             if task is None or task.stopped:
                 return
@@ -673,6 +700,9 @@ class Pilot:
     def _begin(self) -> Task:
         from loquivox.state import STATE
         with self._gate:
+            if self.halted:                   # said or pressed before anything was open
+                print(f"✋ Desktop: nothing done, {_WHY.get(self.halted, self.halted)}")
+                raise self._stopped(self.halted)
             session = STATE.talk_session
             if self.task is not None and self.task.session is not session:
                 self.end()
@@ -693,11 +723,14 @@ class Pilot:
         if self.task is task:
             self.stop("time")
 
+    def _stopped(self, why: str) -> Stopped:
+        return Stopped(f"STOPPED: {_WHY.get(why, 'a new request came in')}. Do not call any desktop "
+                       "tool again until the user asks; say in a few words that you stopped, and that "
+                       "it may be half done.")
+
     def _guard(self, task: Task) -> None:
         if task.stopped or self.task is not task:
-            why = _WHY.get(task.stopped, "a new request came in")
-            raise Stopped(f"STOPPED: {why}. Do not call any desktop tool again until the user asks; "
-                          "say in a few words that you stopped, and that it may be half done.")
+            raise self._stopped(task.stopped)
 
     def _driver(self, task: Task) -> Driver:
         if task.driver is None or not task.driver.alive:
@@ -789,20 +822,85 @@ class Pilot:
             return f"{sorry} " + _("I was stopped on the way.")
         from loquivox.services.ai import AIService
         said = [f"{t['role']}: {t['content']}" for t in turns[-6:] if t.get("role") in ("user", "assistant")]
-        report = "\n\n".join((
+        report = [
             "SAID:\n" + "\n".join(said), "ATTEMPTED:\n" + "\n".join(ev["did"]),
             "BEFORE:\n" + "\n\n".join(ev["before"].values()),
             "AFTER:\n" + "\n\n".join(self.state(app) for app in ev["before"]),
-            "REPLY TO CHECK:\n" + reply))
+            "REPLY TO CHECK:\n" + reply]
         provider, model = AIService.agent_target()
-        answer = (AIService.complete([{"role": "system", "content": _JUDGE},
-                                      {"role": "user", "content": report}],
-                                     model=model, provider=provider) or "").strip()
+
+        def judge() -> str:
+            system = f"{_JUDGE} {_PICTURE}" if ev.get("seen") else _JUDGE
+            return (AIService.complete([{"role": "system", "content": system},
+                                        {"role": "user", "content": "\n\n".join(report)}],
+                                       model=model, provider=provider) or "").strip()
+        answer = judge()
         if re.match(r"OK\b", answer):
             return ""
+        # the text does not show it: one look at the window, if pictures may be sent
+        if desktop_eyes.target() and not ev.get("seen"):
+            seen = self._look(ev.get("app", ""), None, "what the reply says was done: " + reply[:600])
+            if seen:
+                ev["seen"] = True
+                report.insert(-1, "PICTURE:\n" + seen)
+                answer = judge()
+                if re.match(r"OK\b", answer):
+                    return ""
         print("🔎 Desktop: the reply claims what the screen does not show")
         why = re.match(r"NO\s*:\s*(.+)", answer, re.S)
         return f"{sorry} {why[1].strip()}" if why else sorry
+
+    # ------------------------------------------------------------- pictures
+    def _picture(self, app: str) -> Tuple[Dict[str, Any], Any]:
+        """``(window, picture)``: the target checked again just before, nothing else in it."""
+        if self.halted:
+            raise self._stopped(self.halted)
+        win = self._window(app)
+        if any(n[0] == "password text" for n in probe(win["pid"])):
+            raise ValueError("this window asks for a password: it is never read nor touched")
+        if _cursor is not None:
+            _cursor.erase()
+        png = desktop_eyes.capture(win["id"])
+        now = self._window(app)             # still allowed, still that window
+        if now["id"] != win["id"] or self.halted:
+            raise ValueError("the window changed while it was captured: the picture is dropped")
+        return win, desktop_eyes.load(png)
+
+    def _look(self, app: str, point: Optional[Tuple[float, float]], what: str) -> str:
+        """
+        What a picture shows of ``what``: a small frame around the aimed point
+        first, the window when the effect is elsewhere. "" when it cannot be seen.
+        """
+        question = (f"The user's assistant has just done this: {what}. Does the picture show its effect? "
+                    "Answer « YES: » or « NO: » then one short sentence saying what you see; answer "
+                    "ELSEWHERE if this part of the window cannot settle it.")
+        try:
+            win, picture = self._picture(app)
+            if point:
+                scale, at = self._in_picture(win, picture, point)
+                small = desktop_eyes.crop(picture, at, int(desktop_eyes.CROP[0] * scale),
+                                          int(desktop_eyes.CROP[1] * scale))
+                answer = desktop_eyes.ask(small, question)[0]
+                if answer.startswith("YES"):
+                    return answer[:300]
+            return desktop_eyes.ask(picture, question)[0][:300]
+        except (Stopped, ValueError, OSError, subprocess.TimeoutExpired) as e:
+            print(f"⚠️  Desktop: no picture ({e})")
+            return ""
+
+    def _in_picture(self, win: Dict[str, Any], picture: Any,
+                    point: Tuple[float, float]) -> Tuple[float, Tuple[float, float]]:
+        """``(scale, pixel)`` in the picture of a point of the window (logical)."""
+        scale, (mx, my) = self._frame_of(win, picture)
+        return scale, (mx + point[0] * scale, my + point[1] * scale)
+
+    def _frame_of(self, win: Dict[str, Any], picture: Any) -> Tuple[float, Tuple[float, float]]:
+        """The output's scale and the margin niri leaves around the window in its picture."""
+        spaces = {w["id"]: w.get("output") for w in niri("workspaces") or []}
+        output = (niri("outputs") or {}).get(spaces.get(win.get("workspace_id"))) or {}
+        scale = (output.get("logical") or {}).get("scale") or 1.0
+        width, height = (win.get("layout") or {}).get("window_size") or (0, 0)
+        return scale, ((picture.get_width() - width * scale) / 2, (picture.get_height() - height * scale) / 2)
 
     def rows_of(self, app: str) -> Dict[int, Tuple[str, str]]:
         """``row → (role, name)`` of the last reading of ``app``, empty once it is stale."""
@@ -814,7 +912,8 @@ class Pilot:
         app = str(args.get("app", ""))
         try:
             win = self._window(app)
-            nodes = self._nodes(win)
+            # a picture click also goes on a window that cannot be read
+            nodes = probe(win["pid"]) if name == "desktop_click_seen" else self._nodes(win)
         except (ValueError, OSError, subprocess.TimeoutExpired):
             return None                       # the call itself will say why
         frozen: Dict[str, Any] = {"window": (win["id"], win.get("title")),
@@ -845,6 +944,8 @@ class Pilot:
             if len(same) != count:
                 return f"{FAILED}that control is not there as it was: nothing done. Read the window again."
             args = {**args, "row": same[nth]}
+        if name == "desktop_click_seen":
+            perform("desktop_read", {"app": args.get("app")})   # unreadable is a reading too
         return perform(name, args)
 
     # ------------------------------------------------------------- the tools
@@ -857,6 +958,7 @@ class Pilot:
     def read(self, app: str) -> str:
         task = self._begin()
         win = self._window(app)
+        task.looked[app] = {}
         nodes = self._nodes(win)
         worked, tree = self._driver(task).call(
             "get_window_state", pid=win["pid"], window_id=win["id"], include_screenshot=False)
@@ -866,6 +968,9 @@ class Pilot:
         self._window(app)                   # still the same application before its text is handed out
         text, index = rows(tree)
         task.read[app] = (found[1], index)
+        dead = {int(m) for m in re.findall(r"^\[(\d+)\] .*\((?:no action|disabled)\)", text, re.M)}
+        task.looked[app] = {name: row for row, (_role, name) in index.items()
+                            if name and row not in dead and (app, name) not in task.unclickable}
         # the driver leaves out what is only written: a warning, the question of a dialog
         written = [n[6] for n in nodes if len(n) > 6 and n[0] == "label" and n[6]
                    and f'"{n[6]}"' not in text]
@@ -886,9 +991,68 @@ class Pilot:
         role, name = index[row]
 
         def send(driver: Driver, win: Dict[str, Any]) -> str:
-            return self._send(driver, win, "click", element_token=f"{snapshot}:{row}")
+            try:
+                return self._send(driver, win, "click", element_token=f"{snapshot}:{row}")
+            except ValueError as e:
+                task.unclickable.add((app, name))       # a picture may now find it
+                task.looked.get(app, {}).pop(name, None)
+                if not desktop_eyes.target():
+                    raise
+                raise ValueError(f"{e} — desktop_click_seen can click it from a picture")
         label = _("Click “{what}” in {app}").replace("{what}", (name or role)[:24])
         return self._act(app, "click", label, send, target=(role, name))
+
+    def click_seen(self, app: str, target: str) -> str:
+        """Click what no row does, found in a picture of the window."""
+        if not desktop_eyes.target():
+            raise ValueError("pictures are switched off: only rows can be clicked")
+        task = self._begin()
+        if app not in task.looked:
+            raise ValueError("read the window first: a picture is only for what the reading lacks")
+        target = " ".join(str(target).split())[:120]
+        if not target:
+            raise ValueError("say what to click")
+        for name, row in task.looked[app].items():
+            # that row and nothing more: a container named in passing does not count
+            if _words(name) and _words(name) == _words(target):
+                raise ValueError(f"row {row} does it: use desktop_click, no picture is needed")
+        self._front(app)
+        win, picture = self._picture(app)
+        answer, factor = desktop_eyes.ask(
+            picture, f"Where is the centre of: {target}? Answer with x,y only, or NONE if it is not "
+            "there or if several things fit.")
+        self._guard(task)
+        found = desktop_eyes.point_in(answer)
+        if not found:
+            raise ValueError("not found in a picture of the window, or several things fit: nothing done")
+        at = (found[0] * factor, found[1] * factor)
+        scale, (mx, my) = self._frame_of(win, picture)
+        point = ((at[0] - mx) / scale, (at[1] - my) / scale)
+        size = (win.get("layout") or {}).get("window_size") or (0, 0)
+        if not (0 <= point[0] < size[0] and 0 <= point[1] < size[1]):
+            raise ValueError("that point is outside the window: nothing done")
+
+        def send(driver: Driver, now: Dict[str, Any]) -> str:
+            if now["id"] != win["id"] or (now.get("layout") or {}).get("window_size") != list(size):
+                raise ValueError("the window changed since the picture: nothing sent")
+            if len(niri("outputs") or {}) != 1:
+                raise ValueError("a click on a picture needs a single screen: nothing sent")
+            erase = _cursor.erase if _cursor is not None else (lambda: None)
+            origin = window_origin(now, erase)
+            erase()
+            if origin is None:
+                raise ValueError("where the window sits cannot be told: nothing sent")
+            screen = (origin[0] + point[0], origin[1] + point[1])
+            if not desktop_eyes.uncovered(picture, at, screen, scale):
+                raise ValueError("something covers that point, or the window moved: nothing sent")
+            self._guard(task)
+            worked, text = driver.call("click", scope="desktop", x=round(screen[0] * scale),
+                                       y=round(screen[1] * scale))
+            if not worked:
+                raise ValueError(text[:300])
+            return "clicked"
+        label = _("Click “{what}” in {app}").replace("{what}", target[:24])
+        return self._act(app, "click", label, send, point=point)
 
     def type(self, app: str, text: str, row: Optional[int] = None) -> str:
         text = "".join(c for c in str(text) if c in "\n\t" or c.isprintable())
@@ -929,7 +1093,8 @@ class Pilot:
         return text[:300] or "ok"
 
     def _act(self, app: str, gesture: str, label: str, send: Callable[[Driver, Dict[str, Any]], str],
-             target: Optional[Tuple[str, str]] = None) -> str:
+             target: Optional[Tuple[str, str]] = None,
+             point: Optional[Tuple[float, float]] = None) -> str:
         """One action: count it, bring the window up, show it, check again, send."""
         task = self._begin()
         self._guard(task)
@@ -938,15 +1103,18 @@ class Pilot:
                              "say where you are")
         task.actions += 1
         win = self._front(app)
-        nodes = self._nodes(win)
+        # a window that cannot be read can still be seen: a picture click goes on
+        nodes = probe(win["pid"]) if point else self._nodes(win)
+        if point and any(n[0] == "password text" for n in nodes):
+            raise ValueError("this window asks for a password: it is never read nor touched")
         driver = self._driver(task)
         self._guard(task)
         label = label.replace("{app}", app_name(app))
-        cursor = self._show(task, win, nodes, gesture, label, target)
+        cursor = self._show(task, win, nodes, gesture, label, target, point)
         self._guard(task)
         win = self._front(app)                    # again: the pointer took half a second
         evidence = self._evidence()
-        before = self.state(app, nodes)      # read just above: not twice
+        before = self.state(app, nodes or None)      # read just above: not twice
         evidence["before"].setdefault(app, before)
         try:
             done = send(driver, win)
@@ -960,13 +1128,27 @@ class Pilot:
         self._guard(task)
         task.read.pop(app, None)                  # the window changed: rows must be read again
         time.sleep(SETTLE)
+        evidence["app"], evidence["seen"] = app, False     # a later action outdates a picture
         if self.state(app) == before and gesture != "wait":
-            done += (" — sent, but nothing visible changed. Do NOT try it again another way (that "
-                     "could undo it): say you could not verify it.")
+            if point is None and target:
+                point = control_centre(nodes, *target)
+            # a picture only for what was aimed at: a key that moves the caret,
+            # selects or saves changes no reading and needs none (the reply's
+            # own check still looks if it claims what the text does not show)
+            aimed = point is not None or target is not None
+            seen = self._look(app, point, label) if aimed and desktop_eyes.target() else ""
+            if seen:
+                evidence["seen"] = True
+                evidence["did"].append(f"PICTURE after {label}: {seen}")
+                done += (f" — the reading shows no change; a picture of the window says (data): {seen!r}. "
+                         "Claim only what it says. Do NOT try it again another way.")
+            else:
+                done += (" — sent, but nothing visible changed. Do NOT try it again another way (that "
+                         "could undo it): say you could not verify it.")
         return done
 
     def _show(self, task: Task, win: Dict[str, Any], nodes: List[list], gesture: str, label: str,
-              target: Optional[Tuple[str, str]]) -> Any:
+              target: Optional[Tuple[str, str]], at: Optional[Tuple[float, float]] = None) -> Any:
         """Point at where it will act and wait for the tip to be down."""
         print(f"🖱️  Desktop: {gesture} in {win['app_id']}")      # never the content
         if not config_module.CFG.DESKTOP_CURSOR:
@@ -976,8 +1158,10 @@ class Pilot:
             return None
         try:
             origin = window_origin(win, cursor.erase)
-            spot = None
-            if target:
+            spot = at
+            if at:
+                pass
+            elif target:
                 spot = control_centre(nodes, *target)
             else:
                 size = (win.get("layout") or {}).get("window_size")
@@ -1028,6 +1212,12 @@ TOOLS: Dict[str, Tuple[str, bool, str, Dict[str, Any], List[str]]] = {
     "desktop_keys": ("keys", True, 'Press one key or one chord in an application, e.g. ["ctrl", "s"], '
                      '["enter"], ["f2"].',
                      {**_APP, "keys": {"type": "array", "items": {"type": "string"}}}, ["app", "keys"]),
+    "desktop_click_seen": ("click_seen", True, "Click something desktop_read does not list (drawn, "
+                           "unnamed, unreadable or (no action) control), found in a picture of that "
+                           "application's window. Only after desktop_read, and only when no row does it.",
+                           {**_APP, "target": {"type": "string", "description":
+                                               "what to click, as one would point at it: its label, "
+                                               "its look, where it is"}}, ["app", "target"]),
 }
 
 
@@ -1067,6 +1257,9 @@ def _describe(name: str, args: Dict[str, Any]) -> Tuple[str, str]:
         role, label = PILOT.rows_of(app).get(args.get("row"), ("", ""))
         what = (label or role)[:40]
         said = _("click “{what}” in {app}") if what else ""
+    elif name == "desktop_click_seen":
+        what = " ".join(str(args.get("target", "")).split())[:40]
+        said = _("click “{what}” in {app}")
     elif name == "desktop_type":
         what = " ".join(str(args.get("text", "")).split())[:40]
         said = _("type “{what}” in {app}")
@@ -1110,7 +1303,9 @@ def _plugin(name: str) -> Plugin:
         name=name, description=f"{description} {_STEPS} {consent.ACTS}" if acts else description,
         checker=PILOT,
         parameters=consent.with_params(schema) if acts else schema,
-        run=run, message=message, enabled=enabled, chat_only=True,
+        run=run, message=message, chat_only=True,
+        enabled=(lambda: enabled() and desktop_eyes.target() is not None)
+        if name == "desktop_click_seen" else enabled,
         started="Working on the user's computer; the result follows. Do not say it is done.")
 
 
@@ -1198,6 +1393,14 @@ def _settings(dialog, vbox, labels) -> None:
     cursor.set_active(bool(cfg.DESKTOP_CURSOR))
     dialog._field(body, _("Pointer"), cursor, labels)
 
+    images = Gtk.CheckButton(label=_("Send a picture of the window when its text is not enough"))
+    images.set_active(bool(cfg.DESKTOP_IMAGES))
+    dialog._field(body, _("Pictures"), images, labels)
+    dialog._note(body, _(
+        "Only the one window, only to Anthropic (with a Claude agent model), never saved by "
+        "Loquivox. niri passes it through the clipboard: a clipboard history, such as "
+        "Noctalia's, keeps a copy of it."))
+
     # the applications: ticked here, never typed
     apps = dialog._group(
         vbox, _("Allowed applications"),
@@ -1270,8 +1473,7 @@ def _settings(dialog, vbox, labels) -> None:
         "the variable ACCESSIBILITY_ENABLED=1 and the option --force-renderer-accessibility. "
         "Tried on Obsidian:") + f"\n<tt>{ELECTRON}</tt>")
     dialog._note(apps, _(
-        "It does not click from a picture of the screen yet: that will come with the next "
-        "version of niri. A control it cannot read, it cannot click."))
+        "A control it cannot read, it can only click with pictures switched on (above)."))
     status = Gtk.Label()
 
     def _apply(_btn=None) -> None:
@@ -1280,7 +1482,8 @@ def _settings(dialog, vbox, labels) -> None:
         try:
             update_section("desktop", {
                 "enabled": check.get_active(), "apps": list(ticked),
-                "confirm": confirm.get_active_id(), "cursor": cursor.get_active()})
+                "confirm": confirm.get_active_id(), "cursor": cursor.get_active(),
+                "images": images.get_active()})
         except ConfigWriteError as e:
             status.set_markup(f"<small>❌ {GLib.markup_escape_text(str(e))}</small>")
             return
