@@ -1179,11 +1179,14 @@ nothing and sends none); a reply the text judge refused (one
 window picture, judged again); `desktop_click_seen` (refused before a
 `desktop_read`, or when a clickable row has that name; a row whose click failed
 no longer counts).
-- **One window**: `niri msg action screenshot-window --id N -d false`, the only
+- **One window**: `niri msg action screenshot-window --id N --path …`, the only
   capture on niri 26.04 that renders a window alone (`grim -T` needs a newer
-  niri). `-d false` writes nothing, but niri always copies to the clipboard:
-  emptied, read, restored (skipped for a password manager's secret). A clipboard
-  history keeps its copy — said in Settings, hence off by default. The PipeWire
+  niri). The path is an anonymous `memfd` of this process: the picture is read
+  from there and **never from the clipboard** (a manager restoring an older
+  capture would be sent instead — `bench_desktop_eyes.py` plays one). niri
+  always copies to the clipboard too: restored once niri's copy has landed
+  (skipped for a password manager's secret). A clipboard history keeps its
+  copy — said in Settings, hence off by default. The PipeWire
   route (`Mutter.ScreenCast` `RecordWindow`) would avoid it but cannot run in a
   nested niri (no GBM): not tried.
 - **Click**: a window point cannot be clicked on a tiled window here, so it is a

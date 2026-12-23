@@ -3,18 +3,21 @@ Pictures for the desktop plugin, when the text and the controls are not enough.
 
 Off unless ``[desktop] images``, and only to Anthropic (the one provider the
 operator agreed to send pictures to). A picture is ONE window, rendered by niri
-itself (``screenshot-window``): nothing else can be in it. niri hands it over
-on the clipboard and nowhere else (``--write-to-disk false``), so the clipboard
-is emptied, read and put back. A clipboard history (Noctalia's) keeps its own
-copy: Settings says so.
+itself (``screenshot-window``): nothing else can be in it. It is read from an
+anonymous file in memory that niri is told to write (``--path``), made for that
+capture alone, and **never from the clipboard**: anything can put a picture
+there, a clipboard manager restoring an older one included. niri copies it
+there all the same, so the clipboard is put back afterwards; a clipboard
+history (Noctalia's) keeps its own copy: Settings says so.
 
-It lives in memory, is never written by us and never quoted: the journal says
-that a picture left, its size and to whom.
+It lives in memory, is never on a disk and never quoted: the journal says that a
+picture left, its size and to whom.
 """
 from __future__ import annotations
 
 import base64
 import math
+import os
 import re
 import subprocess
 import time
@@ -54,25 +57,33 @@ def _copy(data: Optional[bytes], mime: str = "") -> None:
 
 
 def capture(window_id: int) -> bytes:
-    """The window as PNG bytes; the clipboard is what it was."""
+    """The window as PNG bytes, from niri's own file; the clipboard is what it was."""
     types = _paste("--list-types").decode(errors="replace").split()
     if _SECRET in types:
         raise ValueError("the clipboard holds a password: no picture is taken")
     kept = next((t for t in ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain") if t in types),
                 next((t for t in types if "/" in t), ""))
     data = _paste("--no-newline", "--type", kept) if kept else b""
-    _copy(None)
+    png = b""
+    fd = os.memfd_create("loquivox-window")
     try:
         done = subprocess.run(["niri", "msg", "action", "screenshot-window", "--id", str(window_id),
-                               "--write-to-disk", "false"], capture_output=True, timeout=5)
+                               "--path", f"/proc/{os.getpid()}/fd/{fd}"], capture_output=True, timeout=5)
         end = time.monotonic() + 2.0
         while not done.returncode and time.monotonic() < end:
-            png = _paste("--type", "image/png")
-            if png[-8:-4] == b"IEND":
+            written = os.pread(fd, os.fstat(fd).st_size, 0)
+            if written[-8:-4] == b"IEND":
+                png = written
                 return png
             time.sleep(0.05)
         raise ValueError("the window could not be captured")
     finally:
+        os.close(fd)
+        # niri's own copy may land after its file: putting ours back first would
+        # leave the window there. Read to wait for it, never to be sent.
+        end = time.monotonic() + 1.0
+        while png and _paste("--type", "image/png") != png and time.monotonic() < end:
+            time.sleep(0.05)
         _copy(data, kept) if kept else _copy(None)
 
 

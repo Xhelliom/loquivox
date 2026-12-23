@@ -340,8 +340,10 @@ L'effort de réflexion (`low` ou défaut) ne change rien. D'où : petit cadre d'
 - `grim -T` : refusé, le protocole n'existe pas dans cette version.
 - `Mutter.ScreenCast` / `RecordWindow` : rendrait la fenêtre sans presse-papiers, mais le niri imbriqué du banc n'a pas
   de device GBM. **Non essayé** sur un vrai écran.
-- `niri msg action screenshot-window -d false` : **retenu**. La fenêtre seule (essayé : une fenêtre posée dessus n'y
-  est pas), menus compris, rien sur disque. niri la copie **toujours** dans le presse-papiers et notifie « capture
+- `niri msg action screenshot-window --path` : **retenu**. La fenêtre seule (essayé : une fenêtre posée dessus n'y
+  est pas), menus compris, rien sur disque : niri écrit dans un fichier anonyme en mémoire (`memfd`), et l'image n'est
+  **jamais** lue dans le presse-papiers (un gestionnaire qui y remet une ancienne capture la ferait partir à sa place,
+  essayé avec un faux dans la session isolée). niri la copie **toujours** dans le presse-papiers et notifie « capture
   d'écran » ; un historique du presse-papiers (celui de Noctalia) en garde une copie. D'où le réglage éteint par défaut.
 - Cliquer un point d'une tuile : par l'écran entier (§ 1), après avoir vérifié localement que l'écran autour du point
   est identique à l'image de la fenêtre (rien ne la recouvre, la position est juste).

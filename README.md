@@ -490,8 +490,8 @@ Everything is set in **Settings → Tools → Desktop**, without editing a file:
 **Pictures** (off by default; only with a Claude agent model). When the text is not enough, a
 picture of the **one** target window goes to Anthropic: to see the effect of an action the reading
 does not show, and to find a control the reading does not list, then click it. Never a stream, never
-saved by Loquivox, one line in the journal per picture. The catch: niri hands a window capture over
-through the clipboard, so your clipboard is restored afterwards but a **clipboard history**
+saved by Loquivox, one line in the journal per picture. The catch: niri always copies a window capture
+to the clipboard, so your clipboard is restored afterwards but a **clipboard history**
 (Noctalia's, for one) keeps a copy of the picture, and niri shows its "screenshot" notification.
 A click from a picture needs a single screen; if anything covers the point, nothing is clicked.
 

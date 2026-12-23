@@ -6,7 +6,9 @@ finds the green square by its colour.
 
 Checks what a fake desktop cannot: the picture holds the target window alone
 (a refused window floating over it is not in it), the clipboard is given back,
-nothing is written to disk, a covered point is not clicked, and a free one is.
+nothing is written to disk, a clipboard manager that keeps putting another
+window's old picture back changes nothing, a covered point is not clicked, and a
+free one is.
 Needs what bench_desktop.py needs (tests/fetch_desktop_tools.sh).
 """
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -42,6 +45,37 @@ def colour(picture, rgb):
     return (float(xs.mean()), float(ys.mean())) if len(xs) > 200 else None
 
 
+class Manager:
+    """A clipboard manager at its worst: whatever the clipboard holds, or nothing
+    at all, it puts an older picture back."""
+
+    def __init__(self, env: dict, old: bytes) -> None:
+        self.env, self.old, self.restored = env, old, 0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def holds_old(self) -> bool:
+        return subprocess.run(["wl-paste", "--type", "image/png"], env=self.env,
+                              capture_output=True, timeout=5).stdout == self.old
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            if not self.holds_old():
+                subprocess.run(["wl-copy", "--type", "image/png"], input=self.old, env=self.env, timeout=5,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.restored += 1
+            self._stop.wait(0.01)
+
+    def __enter__(self) -> "Manager":
+        self._thread.start()
+        assert ns.wait_for(self.holds_old, 5), "the fake manager holds nothing"
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self._stop.set()
+        self._thread.join(5)
+
+
 def main(out: Path | None) -> None:
     import bench_desktop as b
     from loquivox.services import desktop, desktop_eyes
@@ -61,7 +95,8 @@ def main(out: Path | None) -> None:
         subprocess.run(["wl-copy", "à garder"], env=s.env, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         before = set(s.run.rglob("*.png")) | set(s.home.rglob("*.png"))
-        first = desktop_eyes.load(desktop_eyes.capture(drawing["id"]))
+        first_png = desktop_eyes.capture(drawing["id"])
+        first = desktop_eyes.load(first_png)
         assert colour(first, green), "the drawing is not in its picture"
         assert clipboard() == "à garder", clipboard()
         assert set(s.run.rglob("*.png")) | set(s.home.rglob("*.png")) == before, "a picture was written"
@@ -101,6 +136,23 @@ def main(out: Path | None) -> None:
         got = click()
         assert "covers that point" in got and not log.exists(), got
         print("✓ a covered point is not clicked")
+
+        # a manager keeps putting the other window's old picture on the clipboard
+        old = desktop_eyes.capture(cover)
+        assert old != first_png and colour(desktop_eyes.load(old), green) is None
+        with Manager(s.env, old) as manager:
+            for _ in range(5):
+                seen = desktop_eyes.capture(drawing["id"])
+                assert seen != old, "the old picture of another window was returned"
+                assert colour(desktop_eyes.load(seen), green) == colour(first, green), "not the target"
+            # and when niri gives nothing, there is no picture at all
+            try:
+                desktop_eyes.capture(999999)
+                raise AssertionError("a picture was returned for a window that does not exist")
+            except ValueError:
+                pass
+        assert manager.restored > 1, "the manager never had to act"
+        print("✓ a clipboard manager's old picture is never returned")
 
         mail.terminate()
         mail.wait()
