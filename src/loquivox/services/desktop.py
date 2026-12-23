@@ -5,9 +5,12 @@ The engine is Cua Driver (MIT, ``trycua/cua``), at ONE pinned version whose
 checksum is verified before every launch, telemetry off, its own cursor off.
 The model never sees it: it gets the plugin's own few tools, and this module holds what matters:
 
-* **the application list** (``[desktop] apps``, empty at the start). Password
-  managers, terminals, browsers and authentication prompts are refused whatever
-  the list says. The target is checked again just before every action;
+* **which applications** (``[desktop] mode``): by default all but the excluded
+  ones (``excluded``, and editors with a built-in terminal), or only the ticked
+  ones (``apps``). Loquivox, password managers, terminals, authentication prompts
+  and a window asking for a password are refused in both. Chrome is left to the
+  Chrome plugin when that one is on. The target is checked again just before
+  every action;
 * **the halt**: any physical key or mouse movement (evdev), « stop », a click on
   the bubble (``services/interrupt.py``) cancel the request and kill the driver;
 * **bounds**: ``MAX_ACTIONS`` actions and ``MAX_SECONDS`` per request;
@@ -83,24 +86,32 @@ _BLOCKED = (
     (N_("password manager"), r"keepass|bitwarden|1password|onepassword|lastpass|dashlane|enpass|"
                          r"proton[-_. ]?pass|seahorse|world\.secrets|passwordsafe|kwallet|gopass|buttercup"),
     (N_("terminal"), r"alacritty|kitty|wezterm|ghostty|terminal|konsole|ptyxis|xterm|rxvt|tilix|terminator|"
-                 r"termite|herdr|blackbox|tabby|warp|(^|[.\-_])(foot|footclient|term|console|st|rio|hyper)$"),
-    (N_("web browser"), r"firefox|librewolf|chrom|brave|vivaldi|opera|epiphany|gnome\.web|msedge|microsoft-edge|"
-                    r"qutebrowser|falkon|mullvad|tor[-_ ]?browser|floorp|waterfox|thorium|helium|"
-                    r"(^|[.\-_])zen($|[.\-_])"),
+                 r"termite|herdr|blackbox|tabby|warp|yakuake|guake|tilda|sakura|contour|cool-retro|"
+                 r"(^|[.\-_])(foot|footclient|term|console|kgx|st|rio|hyper)$"),
     (N_("authentication prompt"), r"polkit|policykit|pinentry|gcr-?prompter|askpass|keyring|authentication"),
 )
-_CATEGORIES = {"TerminalEmulator": "terminal", "WebBrowser": "web browser"}
+_CATEGORIES = {"TerminalEmulator": "terminal"}
+#: a terminal (or an agent that runs commands) sits inside: excluded in "except"
+#: mode until the user lifts it
+_EDITORS = (r"(^|\.)(code|code-oss|code-insiders|code-url-handler|cursor|windsurf|antigravity|lapce)($|-url)|"
+            r"vscodium|(^|\.)codium|android-studio|jetbrains|intellij|pycharm|webstorm|phpstorm|clion|goland|"
+            r"rubymine|rustrover|datagrip|(^|\.)(idea|rider|fleet|zed|kate|emacs|emacsclient|kdevelop)($|[-.])|"
+            r"gnome\.builder|sublime[-_]?text|opencode")
+#: their windows hold web pages: unreadable page = nothing done, pictures included
+_BROWSERS = (r"firefox|librewolf|chrom|brave|vivaldi|opera|epiphany|gnome\.web|msedge|microsoft-edge|"
+             r"qutebrowser|falkon|mullvad|tor[-_ ]?browser|floorp|waterfox|thorium|helium|"
+             r"(^|[.\-_])zen($|[.\-_])")
 
 
-def _desktop_entry(app_id: str) -> Tuple[str, str]:
-    """``(Name, Categories)`` of the application's .desktop file, or empty."""
+def _desktop_entry(app_id: str) -> Tuple[str, str, str]:
+    """``(Name, Categories, StartupWMClass)`` of the application's .desktop file, or empty."""
     from gi.repository import GLib
 
     dirs = [os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")]
     dirs += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
     dirs.append("/var/lib/flatpak/exports/share")
     if "/" in app_id:
-        return "", ""
+        return "", "", ""
     for base in dirs:
         entry = GLib.KeyFile()          # skips the licence comments some files open with
         try:
@@ -115,8 +126,8 @@ def _desktop_entry(app_id: str) -> Tuple[str, str]:
             except GLib.Error:
                 return ""
         return (get(entry.get_locale_string, "Name", None),     # in the user's language
-                get(entry.get_string, "Categories"))
-    return "", ""
+                get(entry.get_string, "Categories"), get(entry.get_string, "StartupWMClass"))
+    return "", "", ""
 
 
 def blocked(app_id: str) -> str:
@@ -129,8 +140,74 @@ def blocked(app_id: str) -> str:
     return next((what for c, what in _CATEGORIES.items() if c in categories), "")
 
 
+def browser(app_id: str) -> bool:
+    """Whether the window holds web pages."""
+    return bool(re.search(_BROWSERS, app_id.lower())) or "WebBrowser" in _desktop_entry(app_id)[1].split(";")
+
+
+def editor(app_id: str) -> bool:
+    return bool(re.search(_EDITORS, app_id.lower())) or "IDE" in _desktop_entry(app_id)[1].split(";")
+
+
+def listed(app_id: str, entries: Tuple[str, ...]) -> bool:
+    """
+    Whether one of ``entries`` names this window. An entry may be the .desktop id
+    while the window carries its StartupWMClass (android-studio, jetbrains-studio).
+    """
+    wanted = app_id.casefold()
+    return any(wanted in (e.casefold(), _desktop_entry(e)[2].casefold()) for e in entries)
+
+
+def chrome_kept(app_id: str) -> bool:
+    """A Chrome window while the Chrome plugin is on: its excluded sites would not hold here."""
+    cfg = config_module.CFG
+    if not cfg.CHROME:
+        return False
+    names = r"google-chrome|com\.google\.chrome|^chrome-"
+    if "chromium" in cfg.CHROME_USER_DATA_DIR.lower():
+        names += r"|chromium"
+    return bool(re.search(names, app_id.lower()))
+
+
+def never(app_id: str) -> str:
+    """Why the lists have no say on this application, "" if they do."""
+    return blocked(app_id) or (N_("left to the Chrome plugin") if chrome_kept(app_id) else "")
+
+
+def refusal(app_id: str) -> str:
+    """Why this window is not to be read nor touched now, "" if it may be."""
+    cfg = config_module.CFG
+    if not app_id:
+        return "application without an id"
+    why = never(app_id)
+    if why:
+        return why
+    if cfg.DESKTOP_MODE != "except":            # anything else is the strict mode
+        return "" if app_id in cfg.DESKTOP_APPS else "not ticked"
+    if listed(app_id, cfg.DESKTOP_EXCLUDED):
+        return "excluded"
+    if editor(app_id) and not listed(app_id, cfg.DESKTOP_EDITORS_ALLOWED):
+        return "editor with a terminal"
+    return ""
+
+
 def allowed(app_id: str) -> bool:
-    return bool(app_id) and app_id in config_module.CFG.DESKTOP_APPS and not blocked(app_id)
+    return not refusal(app_id)
+
+
+def excluded_rows(installed: List[str], opened: List[str], excluded: Tuple[str, ...],
+                  lifted: Tuple[str, ...]) -> List[Tuple[str, str]]:
+    """
+    ``[(app_id, name)]`` shown as excluded in Settings: what the user excluded, then
+    the editors installed or open that are excluded without them asking.
+    """
+    editors = [a for a in dict.fromkeys([*opened, *installed])
+               if editor(a) and not never(a) and not listed(a, lifted) and not listed(a, excluded)]
+    #: a window whose .desktop entry is there too is one application
+    classes = {_desktop_entry(a)[2].casefold() for a in editors} - {""}
+    editors = [a for a in editors if a.casefold() not in classes or _desktop_entry(a)[2].casefold() == a.casefold()]
+    return [(a, app_name(a)) for a in excluded] + sorted(((a, app_name(a)) for a in editors),
+                                                         key=lambda r: (r[1].lower(), r[0]))
 
 
 def app_name(app_id: str) -> str:
@@ -167,12 +244,12 @@ def open_apps() -> List[str]:
 def app_choices(installed: List[str], opened: List[str], chosen: Tuple[str, ...]
                 ) -> List[Tuple[str, List[Tuple[str, str, str]]]]:
     """
-    ``[(section, [(app_id, name, why it is refused)])]`` for Settings, each
+    ``[(section, [(app_id, name, why it is refused)])]`` for the ticked mode, each
     application once. The refused ones are shown, apart, so that the user sees
     they cannot be allowed.
     """
     every = dict.fromkeys([*chosen, *opened, *installed])
-    why = {app_id: blocked(app_id) for app_id in every}
+    why = {app_id: never(app_id) for app_id in every}
     free = [a for a in every if not why[a]]
 
     def rows_for(ids: List[str]) -> List[Tuple[str, str, str]]:
@@ -185,7 +262,7 @@ def app_choices(installed: List[str], opened: List[str], chosen: Tuple[str, ...]
             (N_("Suggested"), [a for a in free if a.startswith(_SUGGESTED)]),
             (N_("Open now"), [a for a in free if a in opened]),
             # before the long list of the installed, so that it is met
-            (N_("Always refused"), [a for a in every if why[a]]),
+            (N_("Refused"), [a for a in every if why[a]]),
             (N_("Installed"), free)):
         ids = [a for a in ids if a not in taken]
         taken.update(ids)
@@ -349,11 +426,24 @@ import json, sys, gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi
 Atspi.init(); Atspi.set_timeout(800, 1500)
-pid, out = int(sys.argv[1]), []
-def walk(node, depth):
-    if node is None or depth > 40 or len(out) > 1500: return
+pid, out, seen, marks, webs = int(sys.argv[1]), [], [0], set(), []
+def walk(node, depth, page):
+    if node is None: return
+    if depth > 100 or seen[0] > 30000:
+        marks.add("truncated"); return
+    seen[0] += 1
     try:
-        if node.get_state_set().contains(Atspi.StateType.SHOWING):
+        states, role = node.get_state_set(), node.get_role_name()
+        showing = states.contains(Atspi.StateType.SHOWING)
+        # in a web page a password field scrolled out of sight still makes it a login page
+        if role == "password text" and (showing or page and states.contains(Atspi.StateType.VISIBLE)):
+            marks.add("password text")
+        if role == "document web":      # every one, in order: a browser lists its hidden tabs
+            webs.append([node.get_name() or "", showing])
+            if showing:
+                page = True
+                marks.add("document web")
+        if showing and len(out) <= 1500:
             r = node.get_extents(Atspi.CoordType.WINDOW)
             text, t = "", node.get_text_iface()
             if t is not None and node.get_role_name() != "password text":
@@ -361,15 +451,21 @@ def walk(node, depth):
             s = node.get_state_set()
             out.append([node.get_role_name(), node.get_name() or "", r.x, r.y, r.width, r.height, text,
                         s.contains(Atspi.StateType.CHECKED) or s.contains(Atspi.StateType.PRESSED)])
-        for i in range(min(node.get_child_count(), 300)):
-            walk(node.get_child_at_index(i), depth + 1)
+        count = node.get_child_count()
+        if count > 2000: marks.add("truncated")
+        for i in range(min(count, 2000)):
+            walk(node.get_child_at_index(i), depth + 1, page)
     except Exception: pass
 desktop = Atspi.get_desktop(0)
 for i in range(desktop.get_child_count()):
     app = desktop.get_child_at_index(i)
     try:
-        if app and app.get_process_id() == pid: walk(app, 0)
+        if app and app.get_process_id() == pid: walk(app, 0, False)
     except Exception: pass
+# what the capped list may have left out, as nodes of no size
+have = {n[0] for n in out}
+out += [[m, "", 0, 0, 0, 0, "", False] for m in sorted(marks - have)] if out else []
+out += [["web page", name, 0, 0, 0, 0, "", shown] for name, shown in webs] if out else []
 print(json.dumps(out))
 """
 
@@ -378,10 +474,70 @@ def probe(pid: int) -> List[list]:
     """``[role, name, x, y, w, h]`` of everything showing in the process; [] if unreadable."""
     try:
         done = subprocess.run([sys.executable, "-c", _PROBE, str(pid)], capture_output=True,
-                              text=True, timeout=10)
+                              text=True, timeout=15)
         return json.loads(done.stdout or "[]")
     except (subprocess.TimeoutExpired, ValueError):
         return []
+
+
+def guard_nodes(win: Dict[str, Any], nodes: List[list]) -> None:
+    """Refuse a window that asks for a password, or a web page that cannot be checked for one."""
+    roles = {n[0] for n in nodes}
+    if "password text" in roles:
+        raise ValueError("this window asks for a password: it is never read nor touched")
+    if browser(win.get("app_id") or ""):
+        if "document web" not in roles:
+            raise ValueError("the web page cannot be read, so it cannot be checked for a password field: "
+                             "nothing done (the browser's accessibility is off)")
+        if "truncated" in roles:
+            raise ValueError("the web page is too large to be checked for a password field: nothing done")
+
+
+_WEB_LINE = re.compile(r'\s*- (?:\[\d+\] )?document web(?: "([^"]*))?')
+
+
+def on_screen(tree: str, nodes: List[list]) -> str:
+    """
+    The driver's tree without the pages that are not on screen: Zen and Firefox
+    list every tab's, and nothing is to be read nor clicked where the user cannot
+    see it. The driver's documents and ours are in the same order; if they do not
+    agree, nothing is handed out.
+    """
+    webs = [(n[1], n[7]) for n in nodes if n[0] == "web page"]
+    lines = tree.splitlines()
+    found = [m[1] or "" for m in map(_WEB_LINE.match, lines) if m]
+
+    def same(mine: str, theirs: str) -> bool:
+        mine = mine.split('"')[0].split("\n")[0]
+        return mine.startswith(theirs) and (bool(theirs) or not mine)
+    if len(found) != len(webs) or not all(same(n, t) for (n, _s), t in zip(webs, found)):
+        raise ValueError("the pages open in this browser cannot be told apart: nothing read")
+    out, hidden, at = [], None, iter(webs)
+    for line in lines:
+        indent = len(line) - len(line.lstrip())
+        if hidden is not None and line.lstrip().startswith("- ") and indent <= hidden:
+            hidden = None
+        if _WEB_LINE.match(line) and not next(at)[1] and hidden is None:
+            hidden = indent
+        if hidden is None:
+            out.append(line)
+    return "\n".join(out)
+
+
+#: roles that only carry text in a web page
+_PROSE = ("label", "static", "text", "paragraph", "heading", "section", "list item", "table cell", "block quote")
+
+
+def written(nodes: List[list], text: str, web: bool) -> List[str]:
+    """What the driver leaves out: a warning, a dialog's question, the prose of a page."""
+    found: Dict[str, None] = {}
+    for n in nodes:
+        if n[0] not in (_PROSE if web else ("label",)) or len(n) < 7:
+            continue
+        said = (n[6] or (n[1] if web else "")).replace("\ufffc", " ").strip()
+        if said and (said if web else f'"{said}"') not in text:
+            found[said] = None
+    return list(found)
 
 
 _ROLES = {"text box": "text", "push button": "button"}
@@ -652,6 +808,7 @@ LABEL_SEC = 1.0      # the text shown for an unknown place stays at least that l
 # -- the pilot -------------------------------------------------------------------------
 MAX_ACTIONS, MAX_SECONDS = 12, 60.0
 MAX_TEXT, MAX_ROWS = 2000, 6000
+MAX_PAGE = 16000        # a browser: its own controls come before the page
 
 _ROW = re.compile(r'\s*- \[(\d+)\] ([\w ]+?) ("[^"]*")(.*)')
 _BOXES = ("generic", "panel", "section", "frame")
@@ -661,7 +818,7 @@ _WHY = {
 }
 
 
-def rows(tree: str) -> Tuple[str, Dict[int, Tuple[str, str]]]:
+def rows(tree: str, limit: int = MAX_ROWS) -> Tuple[str, Dict[int, Tuple[str, str]]]:
     """The driver's tree cut down to numbered lines, and ``row → (role, name)``."""
     out, index = [], {}
     for line in tree.splitlines():
@@ -674,7 +831,7 @@ def rows(tree: str) -> Tuple[str, Dict[int, Tuple[str, str]]]:
                    + (" (checked)" if "checked=true" in m[4] or "pressed=true" in m[4] else "")
                    + (" (no action)" if "actions=[]" in m[4] else "")
                    + (" (disabled)" if "enabled=false" in m[4] else ""))
-    return "\n".join(out)[:MAX_ROWS], index
+    return "\n".join(out)[:limit], index
 
 
 class Task:
@@ -799,15 +956,25 @@ class Pilot:
 
     # ------------------------------------------------------------- the target
     def _windows(self) -> List[Dict[str, Any]]:
-        return [w for w in niri("windows") or [] if allowed(w.get("app_id") or "")]
+        # our own windows, whatever their id: never
+        return [w for w in niri("windows") or []
+                if w.get("pid") != os.getpid() and allowed(w.get("app_id") or "")]
 
     def _window(self, app: str) -> Dict[str, Any]:
-        if not allowed(app):
-            why = blocked(app)
-            raise ValueError(
-                (f"{app!r} is a {why}: never read nor touched" if why else
-                 f"{app!r} is not in the applications the user allowed") + "; allowed and open: "
-                + (", ".join(sorted({w["app_id"] for w in self._windows()})) or "none"))
+        why = refusal(app)
+        if why:
+            if chrome_kept(app) and not blocked(app):
+                said = (f"{app!r} is left to the Chrome tools (find_tools, chrome): the sites the user "
+                        "excluded there must not be reached from the desktop")
+            elif blocked(app):
+                said = f"{app!r} is a {why}: never read nor touched"
+            else:
+                said = {"not ticked": f"{app!r} is not in the applications the user allowed",
+                        "excluded": f"the user excluded {app!r}",
+                        "editor with a terminal": f"{app!r} holds a terminal: excluded unless the user "
+                                                  "lifts it in Settings"}.get(why, f"{app!r}: {why}")
+            raise ValueError(said + "; allowed and open: "
+                             + (", ".join(sorted({w["app_id"] for w in self._windows()})) or "none"))
         mine = [w for w in self._windows() if w["app_id"] == app]
         if not mine:
             raise ValueError(f"{app!r} is not open")
@@ -840,8 +1007,7 @@ class Pilot:
         nodes = probe(win["pid"])
         if not nodes:
             raise ValueError("this application's controls cannot be read: nothing done")
-        if any(n[0] == "password text" for n in nodes):
-            raise ValueError("this window asks for a password: it is never read nor touched")
+        guard_nodes(win, nodes)
         return nodes
 
     # ------------------------------------------------------------- what is there
@@ -850,7 +1016,8 @@ class Pilot:
         try:
             seen = "\n".join(f"window {w['app_id']} title={w.get('title')!r}"
                              + (" (focused)" if w.get("is_focused") else "") for w in self._windows())
-            shown = "\n".join(_line(n) for n in (nodes or self._nodes(self._window(app))))
+            shown = "\n".join(_line(n) for n in (nodes or self._nodes(self._window(app)))
+                              if n[0] != "web page")
         except (ValueError, OSError, subprocess.TimeoutExpired) as e:
             return f"{app}: {e}"
         return f"{seen}\n{app} shows:\n{shown[:MAX_ROWS]}"
@@ -916,8 +1083,7 @@ class Pilot:
         if self.halted:
             raise self._stopped(self.halted)
         win = self._window(app)
-        if any(n[0] == "password text" for n in probe(win["pid"])):
-            raise ValueError("this window asks for a password: it is never read nor touched")
+        guard_nodes(win, probe(win["pid"]))
         if _cursor is not None:
             _cursor.erase()
         png = desktop_eyes.capture(win["id"])
@@ -977,7 +1143,8 @@ class Pilot:
         except (ValueError, OSError, subprocess.TimeoutExpired):
             return None                       # the call itself will say why
         frozen: Dict[str, Any] = {"window": (win["id"], win.get("title")),
-                                  "shows": [(n[0], n[1]) for n in nodes], "target": None}
+                                  "shows": [(n[0], n[1]) for n in nodes if n[0] != "web page"],
+                                  "target": None}
         row, index = args.get("row"), self.rows_of(app)
         if row in index:
             same = sorted(r for r in index if index[r] == index[row])
@@ -1010,10 +1177,14 @@ class Pilot:
 
     # ------------------------------------------------------------- the tools
     def windows(self) -> str:
-        return json.dumps([{"app": w["app_id"], "title": w.get("title"), "focused": w.get("is_focused")}
-                           for w in self._windows()], ensure_ascii=False) + (
-            "" if config_module.CFG.DESKTOP_APPS else " (the user has allowed no application yet: "
-            "Settings → Tools → Desktop)")
+        cfg = config_module.CFG
+        said = json.dumps([{"app": w["app_id"], "title": w.get("title"), "focused": w.get("is_focused")}
+                           for w in self._windows()], ensure_ascii=False)
+        if cfg.DESKTOP_MODE != "except" and not cfg.DESKTOP_APPS:
+            said += " (the user has allowed no application yet: Settings → Tools → Desktop)"
+        if cfg.CHROME and any(chrome_kept(w.get("app_id") or "") for w in niri("windows") or []):
+            said += " (Chrome is open but left to the Chrome tools: find_tools, chrome)"
+        return said
 
     def read(self, app: str) -> str:
         task = self._begin()
@@ -1026,16 +1197,18 @@ class Pilot:
         if not worked or not found:
             raise ValueError(tree[:300])
         self._window(app)                   # still the same application before its text is handed out
-        text, index = rows(tree)
+        web = browser(app)
+        if web:
+            tree = on_screen(tree, nodes)
+        text, index = rows(tree, MAX_PAGE if web else MAX_ROWS)
         task.read[app] = (found[1], index)
         dead = {int(m) for m in re.findall(r"^\[(\d+)\] .*\((?:no action|disabled)\)", text, re.M)}
         task.looked[app] = {name: row for row, (_role, name) in index.items()
                             if name and row not in dead and (app, name) not in task.unclickable}
-        # the driver leaves out what is only written: a warning, the question of a dialog
-        written = [n[6] for n in nodes if len(n) > 6 and n[0] == "label" and n[6]
-                   and f'"{n[6]}"' not in text]
-        if written:
-            text += "\nAlso written in the window:\n" + "\n".join(f"- {t[:300]!r}" for t in written)[:2000]
+        more = written(nodes, text, web)
+        if more:
+            text += "\nAlso written in the window:\n" + "\n".join(f"- {t[:300]!r}" for t in more)[
+                :6000 if web else 2000]
         return text
 
     def focus(self, app: str) -> str:
@@ -1165,8 +1338,8 @@ class Pilot:
         win = self._front(app)
         # a window that cannot be read can still be seen: a picture click goes on
         nodes = probe(win["pid"]) if point else self._nodes(win)
-        if point and any(n[0] == "password text" for n in nodes):
-            raise ValueError("this window asks for a password: it is never read nor touched")
+        if point:
+            guard_nodes(win, nodes)
         driver = self._driver(task)
         self._guard(task)
         label = label.replace("{app}", app_name(app))
@@ -1424,9 +1597,8 @@ def _settings(dialog, vbox, labels) -> None:
     cfg = config_module.CFG
     body = dialog._group(
         vbox, _("Desktop"),
-        _("In chat mode, the companion reads, clicks and types in the applications ticked "
-          "below, and nowhere else. Any key, any mouse movement or « stop » halts it. "
-          "Needs niri."))
+        _("In chat mode, the companion reads, clicks and types in the applications chosen "
+          "below. Any key, any mouse movement or « stop » halts it. Needs niri."))
     check = Gtk.CheckButton(label=_("Let the conversation act in my applications"))
     check.set_active(bool(cfg.DESKTOP))
     dialog._field(body, _("Act on the desktop"), check, labels)
@@ -1489,25 +1661,121 @@ def _settings(dialog, vbox, labels) -> None:
         "Loquivox. niri passes it through the clipboard: a clipboard history, such as "
         "Noctalia's, keeps a copy of it."))
 
-    # the applications: ticked here, never typed
+    # the applications: all but some, or only some. Each mode keeps its own list
     apps = dialog._group(
-        vbox, _("Allowed applications"),
-        _("Nothing is ticked until you tick it. Terminals, web browsers, password managers, "
-          "authentication prompts and Loquivox itself are always refused. An application "
-          "missing from the list: open it, then refresh."))
+        vbox, _("Applications it may use"),
+        _("Loquivox itself, password managers, authentication prompts, terminals and any "
+          "window showing a password field (a sign-in page included) are refused in both "
+          "cases."))
+    mode = Gtk.ComboBoxText()
+    mode.append("except", _("All applications, except…"))
+    mode.append("only", _("Only the ticked applications"))
+    mode.set_active_id("except" if cfg.DESKTOP_MODE == "except" else "only")
+    dialog._field(apps, _("Which applications"), mode, labels)
+    pages = Gtk.Stack()
+    pages.set_vhomogeneous(False)
+    apps.pack_start(pages, False, False, 0)
+
+    # -- « all, except… »: what is left out, and a field to add to it
+    but = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    pages.add_named(but, "except")
+    but_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    but.pack_start(but_list, False, False, 0)
+    adder = Gtk.ComboBoxText.new_with_entry()
+    adder.get_child().set_placeholder_text(_("Application to exclude"))
+    add = Gtk.Button(label=_("Exclude"))
+    again = Gtk.Button(label=_("Refresh"))
+    add_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    adder.set_size_request(120, -1)
+    for cell in adder.get_cells():
+        cell.set_property("ellipsize", Pango.EllipsizeMode.END)
+        cell.set_property("max-width-chars", 40)
+    add_bar.pack_start(adder, True, True, 0)
+    add_bar.pack_start(add, False, False, 0)
+    add_bar.pack_start(again, False, False, 0)
+    but.pack_start(add_bar, False, False, 0)
+    dialog._note(but, _("Editors with a built-in terminal (VS Code, Cursor, Android Studio, "
+                        "Zed…) are excluded from the start: « Allow » lifts one."))
+    excluded = dict.fromkeys(cfg.DESKTOP_EXCLUDED)
+    lifted = dict.fromkeys(cfg.DESKTOP_EDITORS_ALLOWED)
+    offered: Dict[str, str] = {}        # what the field lists → app_id
+
+    def allow(_btn: Any, app_id: str) -> None:
+        excluded.pop(app_id, None)
+        if editor(app_id):
+            lifted[app_id] = None
+        fill_but()
+
+    def fill_but(*_args) -> None:
+        for child in but_list.get_children():
+            child.destroy()
+        installed, opened = installed_apps(), open_apps()
+        rows_ = excluded_rows(installed, opened, tuple(excluded), tuple(lifted))
+        for app_id, name in rows_:
+            text = f"{name}  —  {app_id}"
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            label = Gtk.Label(label=text, xalign=0)
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            label.set_max_width_chars(46)
+            label.set_tooltip_text(text)
+            button_ = Gtk.Button(label=_("Allow"))
+            button_.connect("clicked", allow, app_id)
+            row.pack_start(label, True, True, 0)
+            row.pack_start(button_, False, False, 0)
+            but_list.pack_start(row, False, False, 0)
+        if not rows_:
+            but_list.pack_start(Gtk.Label(label=_("Nothing is excluded."), xalign=0), False, False, 0)
+        but_list.show_all()
+        adder.remove_all()
+        offered.clear()
+        shown = {app_id for app_id, _name in rows_}
+        for app_id in dict.fromkeys([*opened, *sorted(installed, key=lambda a: app_name(a).lower())]):
+            if app_id not in shown and not never(app_id):
+                offered[f"{app_name(app_id)}  —  {app_id}"] = app_id
+                adder.append_text(f"{app_name(app_id)}  —  {app_id}")
+
+    def exclude(*_args) -> None:
+        typed = adder.get_child().get_text().strip()
+        if not typed:
+            return
+        app_id = offered.get(typed) or next(
+            (a for text, a in offered.items() if text.split("  —  ")[0].casefold() == typed.casefold()), typed)
+        excluded[app_id] = None
+        for one in [a for a in lifted if a.casefold() == app_id.casefold()]:
+            del lifted[one]
+        adder.get_child().set_text("")
+        fill_but()
+
+    add.connect("clicked", exclude)
+    adder.get_child().connect("activate", exclude)
+    again.connect("clicked", fill_but)
+    fill_but()
+
+    # -- « only the ticked ones »
+    only = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    pages.add_named(only, "only")
+    dialog._note(only, _("Nothing is ticked until you tick it. An application missing from the "
+                         "list: open it, then refresh."))
     search = Gtk.SearchEntry()
     search.set_placeholder_text(_("Search an application"))
     refresh = Gtk.Button(label=_("Refresh"))
     bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
     bar.pack_start(search, True, True, 0)
     bar.pack_start(refresh, False, False, 0)
-    apps.pack_start(bar, False, False, 0)
+    only.pack_start(bar, False, False, 0)
     listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     scroll.set_min_content_height(280)
     scroll.add(listing)
-    apps.pack_start(scroll, False, False, 0)
+    only.pack_start(scroll, False, False, 0)
+
+    def show_mode(*_args) -> None:
+        pages.get_child_by_name(mode.get_active_id()).show_all()    # a hidden child is not switched to
+        pages.set_visible_child_name(mode.get_active_id())
+
+    mode.connect("changed", show_mode)
+    show_mode()
 
     ticked = dict.fromkeys(a for a in cfg.DESKTOP_APPS if not blocked(a))   # in the file's order
     sections: List[Tuple[Any, List[Tuple[Any, str]]]] = []      # (title, [(box, words)])
@@ -1557,6 +1825,12 @@ def _settings(dialog, vbox, labels) -> None:
     refresh.connect("clicked", fill)
     fill()
     dialog._note(apps, _(
+        "With the Chrome plugin on, Chrome windows are left to it. The sites excluded there "
+        "only apply to that plugin: in Zen or Firefox every site can be reached."))
+    dialog._note(apps, _(
+        "Zen and Firefox can be read as they are. Chrome only when started with the option "
+        "{flag}: without it, nothing is done in it.").format(flag="--force-renderer-accessibility"))
+    dialog._note(apps, _(
         "Electron applications (Obsidian, Discord…) can only be read when started with both "
         "the variable ACCESSIBILITY_ENABLED=1 and the option --force-renderer-accessibility. "
         "Tried on Obsidian:") + f"\n<tt>{ELECTRON}</tt>")
@@ -1569,7 +1843,8 @@ def _settings(dialog, vbox, labels) -> None:
 
         try:
             update_section("desktop", {
-                "enabled": check.get_active(), "apps": list(ticked),
+                "enabled": check.get_active(), "mode": mode.get_active_id(), "apps": list(ticked),
+                "excluded": list(excluded), "editors_allowed": list(lifted),
                 "confirm": confirm.get_active_id(), "cursor": cursor.get_active(),
                 "images": images.get_active()})
         except ConfigWriteError as e:
@@ -1597,13 +1872,18 @@ if __name__ == "__main__":
     screen[20:580, 20:412] = 255                    # …around a 392×560 window
     assert find_windows(screen, 392, 560) == [(20, 20)] and has_ring(screen, (20, 20), 392, 560)
     assert find_windows(screen, 300, 500) == []
-    for app in ("Alacritty", "org.keepassxc.KeePassXC", "firefox", "zen", "chrome-abc-Default",
-                "com.mitchellh.ghostty", "foot", "org.gnome.Console", "polkit-gnome-authentication-agent-1",
+    for app in ("Alacritty", "org.keepassxc.KeePassXC", "com.mitchellh.ghostty", "foot", "org.gnome.Console", "polkit-gnome-authentication-agent-1",
                 "Bitwarden", "org.gnome.Ptyxis", "cosmic-term"):
         assert blocked(app), app
     for app in ("org.gnome.TextEditor", "org.gnome.Nautilus", "libreoffice-calc", "obsidian",
-                "org.loquivox.bench.Courrier"):
+                "org.loquivox.bench.Courrier", "firefox", "zen", "google-chrome", "chromium"):
         assert not blocked(app), app
+    for app in ("code", "Code", "codium", "cursor", "jetbrains-studio", "jetbrains-idea", "android-studio",
+                "dev.zed.Zed", "org.kde.kate", "emacs", "org.gnome.Builder", "ai.opencode.desktop"):
+        assert editor(app), app
+    for app in ("org.gnome.TextEditor", "zen", "libreoffice-calc", "obsidian", "org.gnome.Nautilus"):
+        assert not editor(app), app
+    assert browser("zen") and browser("google-chrome") and not browser("org.gnome.TextEditor")
     assert blocked("loquivox") and blocked("Loquivox")
     import tempfile                                  # a .desktop that opens with its licence
     with tempfile.TemporaryDirectory() as data:

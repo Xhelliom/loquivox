@@ -512,7 +512,8 @@ def configure(s: Any, allowed: Tuple[str, ...]) -> None:
     driver = shutil.which("cua-driver")
     if driver:
         os.environ["LOQUIVOX_CUA_DRIVER"] = driver
-    config_module.CFG = replace(config_module.CFG, DESKTOP=True, DESKTOP_APPS=allowed,
+    config_module.CFG = replace(config_module.CFG, DESKTOP=True, DESKTOP_MODE="only", DESKTOP_APPS=allowed,
+                                CHROME=False,
                                 DESKTOP_IMAGES=IMAGES)
     desktop.input_devices = lambda: [Hands()]
     desktop.make_cursor = desktop.make_ear = lambda: None

@@ -647,6 +647,12 @@ class Config:
     #: the app_ids it may read and act in; empty = none. Terminals, browsers,
     #: password managers and authentication prompts are refused whatever is here.
     DESKTOP_APPS: Tuple[str, ...] = ()
+    #: "except" = every application but DESKTOP_EXCLUDED; "only" = DESKTOP_APPS only.
+    #: Two lists on purpose: neither is ever read as the other.
+    DESKTOP_MODE: str = "except"
+    DESKTOP_EXCLUDED: Tuple[str, ...] = ()
+    #: editors with a built-in terminal are excluded unless named here ("except" mode)
+    DESKTOP_EDITORS_ALLOWED: Tuple[str, ...] = ()
     #: when a question is asked before it acts (services/consent.py): "auto" =
     #: the model judges, "always" = before every action, "never"
     DESKTOP_CONFIRM: str = "auto"
@@ -1277,6 +1283,15 @@ def _build_config() -> Config:
         overrides["DESKTOP"] = desktop["enabled"] is True
     if isinstance(desktop.get("apps"), list):
         overrides["DESKTOP_APPS"] = tuple(str(a).strip() for a in desktop["apps"] if str(a).strip())
+    if "mode" in desktop:       # an unknown value is the strict one
+        overrides["DESKTOP_MODE"] = "except" if desktop["mode"] == "except" else "only"
+    for key, name in (("excluded", "DESKTOP_EXCLUDED"), ("editors_allowed", "DESKTOP_EDITORS_ALLOWED")):
+        value = desktop.get(key, [])
+        value = [value] if isinstance(value, str) else value
+        if isinstance(value, list):
+            overrides[name] = tuple(str(a).strip() for a in value if str(a).strip())
+        elif key == "excluded":             # what was meant to be left out is unknown
+            overrides["DESKTOP_MODE"] = "only"
     if "confirm" in desktop:
         overrides["DESKTOP_CONFIRM"] = str(desktop["confirm"])
     if "cursor" in desktop:

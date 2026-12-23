@@ -480,10 +480,15 @@ Everything is set in **Settings → Tools → Desktop**, without editing a file:
 
 1. **Install the driver** (a pinned, checksum-verified
    [Cua Driver](https://github.com/trycua/cua), telemetry off). The card says whether it is there.
-2. Turn it on, tick the applications it may use, then **Apply**. The list is made of the open
-   windows and the installed applications; Files, the text editor and LibreOffice are proposed
-   first, none ticked. Terminals, browsers, password managers, authentication prompts and
-   Loquivox itself are shown greyed: they cannot be allowed.
+2. Turn it on, choose which applications it may use, then **Apply**:
+   - **All applications, except…** (default): anything you open, browsers included, but the ones
+     you exclude. Editors with a built-in terminal (VS Code, Cursor, Android Studio, JetBrains,
+     Zed…) are excluded from the start; « Allow » lifts one.
+   - **Only the ticked applications**: nothing else.
+
+   Each mode keeps its own list. Refused in both: Loquivox itself, password managers,
+   authentication prompts, terminals, and any window showing a password field (so a sign-in page
+   in a browser too). A terminal *inside a web page* cannot be told apart.
 3. Choose when it asks before acting, whether it shows its pointer, and whether it may send
    pictures.
 
@@ -494,6 +499,12 @@ saved by Loquivox, one line in the journal per picture. The catch: niri always c
 to the clipboard, so your clipboard is restored afterwards but a **clipboard history**
 (Noctalia's, for one) keeps a copy of the picture, and niri shows its "screenshot" notification.
 A click from a picture needs a single screen; if anything covers the point, nothing is clicked.
+
+**Browsers.** Zen is read as it is (Firefox is the same engine, not tried). Chrome only when
+started with `--force-renderer-accessibility`; without it the page cannot be checked for a
+password field, so nothing is done. Only the page on screen is read, never a hidden tab. With the
+Chrome plugin on, Chrome windows are left to it: its excluded sites only apply to that plugin, not
+to Zen. A page's text is data: an order written in it is not followed.
 
 Electron applications (Obsidian, Discord…) can only be read when started with **both**
 `ACCESSIBILITY_ENABLED=1` and `--force-renderer-accessibility` (tried on Obsidian):
