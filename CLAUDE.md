@@ -1134,14 +1134,39 @@ to find the window). niri only. Its card is Settings → Tools → Desktop
 `app_choices` (open windows + the menu's applications, refused ones shown
 greyed), never typed; in `except` mode the excluded ones are listed first
 (`excluded_rows`) with a field to add one. Each mode has its own list: `apps`
-is never read as an exclusion. Seven `chat_only` tools (`desktop_windows`,
-`open`, `focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
+is never read as an exclusion. Eight `chat_only` tools (`desktop_windows`,
+`open`, `focus`, `read`, `click`, `type`, `keys`, `steps`), plus `desktop_click_seen` when pictures
 are on (below). Text and controls are the normal way. The engine is Cua Driver, pinned
 (`services/desktop_driver.py`: version + two checksums, the binary re-checked
 before every launch; `--install` or the Settings button is the only way in),
 `mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
 It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 
+- **One gesture, one model turn.** Every action hands back the window's new
+  reading (`_after`, made from the one AT-SPI look also used to judge the
+  gesture), so no call is spent on `desktop_read`. Its rows are numbered from
+  the next `ROW_STEP`; a number from an earlier reading (models reuse them, or
+  make two calls in one turn) is found again by identity (`row_now`: role, name,
+  rank, as many as before), never by its place, else refused.
+- A `dialog` / `alert` / `file chooser` still open is said before the rows
+  (measured: buried among them, the folder's name was typed, not confirmed, and
+  announced as created). The verification is unchanged.
+- The AT-SPI probe is started ahead (`keep_spare`, one spare, only while a
+  request is under way): each process still reads once, so nothing cached is
+  handed out.
+- **A series** (`desktop_steps`, ≤ `MAX_STEPS` clicks / keys / texts already
+  decided, one application). Each step is an ordinary `_act` (counted, shown,
+  logged, checked). Before each is *sent*, after the pointer's flight, the
+  window is read again: a halt, a new user turn, another focused window, a
+  window opened or closed, a new `dialog` / `alert` / `file chooser`, another
+  page, or a targeted control not there as it was (role + name + count) ends it,
+  as does a click or a text that changed nothing (a key may
+  act unseen: `ctrl+a` shows nothing to AT-SPI). What follows is not sent. After a
+  gesture that failed, no series for the rest of the request: blind keys sent
+  after a failed click created a folder on the bench. A
+  plan with one invalid step sends nothing. A call with `user_doubt` sends
+  nothing (a doubted step goes alone, and gets its question), and the tool is
+  not offered under `confirm = "always"`.
 - **Refused whatever the lists say** (`never`): Loquivox itself (by id and by
   pid; its Settings hold the lists), password managers, terminals,
   authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
@@ -1274,7 +1299,7 @@ no longer counts).
   14/14 full 1080p, 13/14 4K, 0.6-0.8 s; see the exploration, § 7.
 `tests/bench_desktop_eyes.py` checks capture and click on a private niri, no token.
 
-`tests/test_desktop.py` (offline guard rails and halts),
+`tests/test_desktop.py` (offline guard rails, halts and series),
 `tests/bench_desktop_stop.py` (real driver in a private niri: halt latency while
 typing, frames of the cursor).
 
@@ -1642,6 +1667,11 @@ Driver into one folder, installing nothing), 4 the private session broke.
 - The tools are the real `desktop` plugin; `configure()` points it at the private
   session, with no input device and no cursor (`bench_desktop_stop.py` has both).
 - `PRICES` is dated; an unlisted model shows `?` (or `--price in,cached,out`).
+- **Where the time goes**: `--profile` times each stage from outside the plugin
+  (`tests/desktop_profile.py`, exclusive; « vérification » keeps all of its
+  own), `--cursor` adds the pointer's real cost (window search, flight, the
+  text held when the place is unknown) without drawing it, and
+  `--compare before.json after.json` prints both, order by order.
 
 ## Training a wake word (`scripts/wakeword/`)
 
