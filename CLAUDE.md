@@ -1134,8 +1134,8 @@ to find the window). niri only. Its card is Settings → Tools → Desktop
 `app_choices` (open windows + the menu's applications, refused ones shown
 greyed), never typed; in `except` mode the excluded ones are listed first
 (`excluded_rows`) with a field to add one. Each mode has its own list: `apps`
-is never read as an exclusion. Eight `chat_only` tools (`desktop_windows`,
-`open`, `focus`, `read`, `click`, `type`, `keys`, `steps`), plus `desktop_click_seen` when pictures
+is never read as an exclusion. Seven `chat_only` tools (`desktop_windows`,
+`open`, `focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
 are on (below). Text and controls are the normal way. The engine is Cua Driver, pinned
 (`services/desktop_driver.py`: version + two checksums, the binary re-checked
 before every launch; `--install` or the Settings button is the only way in),
@@ -1158,22 +1158,9 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 - The AT-SPI probe is started ahead (`keep_spare`, one spare, only while a
   request is under way): each process still reads once, so nothing cached is
   handed out.
-- **A series** (`desktop_steps`, ≤ `MAX_STEPS` clicks / keys / texts already
-  decided, one application). Each step is an ordinary `_act` (counted, shown,
-  logged, checked). Before each is *sent*, after the pointer's flight, the
-  window is read again: a halt, a new user turn, another focused window, a
-  window opened or closed, a new `dialog` / `alert` / `file chooser`, another
-  page, or a targeted control not there as it was (role + name + count) ends it,
-  as does a click or a text that changed nothing (a key may
-  act unseen: `ctrl+a` shows nothing to AT-SPI). What follows is not sent. Right after a
-  gesture that failed, a series sends its first step only, until a reading has
-  been handed to the model: blind keys sent after a failed click created a folder
-  on the bench; a series refused for the whole request doubled the model turns.
-  For the rest of the request it also stops before a `type` with no row that
-  follows other steps (« f2, then the name », f2 opening nothing: same folder).
-  A plan with one invalid step sends nothing. A call with `user_doubt` sends
-  nothing (a doubted step goes alone, and gets its question), and the tool is
-  not offered under `confirm = "always"`.
+- **No series of gestures**: `desktop_steps` (several decided gestures in one
+  call) was measured and removed — 21/36 in 306 s with it, 22/36 in 285 s
+  without (`gpt-oss-120b`), and two folders created by blind typing on the way.
 - **Refused whatever the lists say** (`never`): Loquivox itself (by id and by
   pid; its Settings hold the lists), password managers, terminals,
   authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
@@ -1306,7 +1293,7 @@ no longer counts).
   14/14 full 1080p, 13/14 4K, 0.6-0.8 s; see the exploration, § 7.
 `tests/bench_desktop_eyes.py` checks capture and click on a private niri, no token.
 
-`tests/test_desktop.py` (offline guard rails, halts and series),
+`tests/test_desktop.py` (offline guard rails and halts),
 `tests/bench_desktop_stop.py` (real driver in a private niri: halt latency while
 typing, frames of the cursor).
 

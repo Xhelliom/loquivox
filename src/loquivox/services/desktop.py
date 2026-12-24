@@ -437,28 +437,6 @@ def check_keys(keys: Any) -> List[str]:
     return keys
 
 
-def _plan(steps: Any) -> List[Tuple[str, Dict[str, Any]]]:
-    """``[(method, arguments)]`` of a series, or ValueError: checked whole, before any of it."""
-    wanted = {"click": ({"row"}, {"row"}), "type": ({"text"}, {"text", "row"}), "keys": ({"keys"}, {"keys"})}
-    if not isinstance(steps, list) or not 0 < len(steps) <= MAX_STEPS:
-        raise ValueError(f"steps is a list of 1 to {MAX_STEPS} gestures: nothing sent")
-    plan = []
-    for step in steps:
-        do = step.get("do") if isinstance(step, dict) else None
-        need, may = wanted.get(do, (set(), set()))
-        # some models send the arguments they do not use as null
-        args = {k: v for k, v in step.items() if k != "do" and v is not None} if need else {}
-        if not need or not need <= set(args) <= may:
-            raise ValueError('each step is {"do": "click", "row"}, {"do": "type", "text", "row"?} or '
-                             '{"do": "keys", "keys"}: nothing sent')
-        if do == "keys":
-            check_keys(args["keys"])
-        if do == "type" and not 0 < len(str(args["text"])) <= MAX_TEXT:
-            raise ValueError(f"the text must hold 1 to {MAX_TEXT} characters: nothing sent")
-        plan.append((do, args))
-    return plan
-
-
 # -- niri ---------------------------------------------------------------------------
 def niri(*args: str) -> Any:
     done = subprocess.run(["niri", "msg", "-j", *args], capture_output=True, text=True, timeout=5)
@@ -768,16 +746,6 @@ MIN_CONTROL = 20
 
 def _asking(nodes: List[list]) -> Counter:
     return Counter((n[0], n[1]) for n in nodes if n[0] in _ASKING)
-
-
-def _pages(nodes: List[list]) -> List[str]:
-    """The pages a browser shows now."""
-    return [n[1] for n in nodes if n[0] == "web page" and n[7]]
-
-
-def _count(nodes: List[list], control: Tuple[str, str]) -> int:
-    role = _ROLES.get(control[0], control[0])
-    return sum(_ROLES.get(n[0], n[0]) == role and n[1] == control[1] for n in nodes)
 
 
 def _typed_over(nodes: List[list], control: Tuple[str, str]) -> bool:
@@ -1157,8 +1125,6 @@ STALL_SECONDS, STALL_CALLS = 60.0, 8
 #: ends that are the request's own bounds, not the user's halt: nothing latches
 BOUNDS = ("time", "stall", "actions")
 MAX_TEXT, MAX_ROWS = 2000, 6000
-#: gestures one ``desktop_steps`` may hold
-MAX_STEPS = 8
 #: a reading handed back with an action numbers its rows from the next multiple of
 #: this: a row decided on an earlier reading then names nothing, never another control
 ROW_STEP = 10000
@@ -1198,10 +1164,6 @@ def rows(tree: str, limit: int = MAX_ROWS, base: int = 0) -> Tuple[str, Dict[int
     return "\n".join(out)[:limit], index
 
 
-class Changed(Exception):
-    """The window is not what the series was decided on: nothing more of it is sent."""
-
-
 class Task:
     """What one request of the user has used up, and what it holds open."""
 
@@ -1222,14 +1184,6 @@ class Task:
         self.base = 0               # the last one handed back with an action
         #: app_id → row of an earlier reading → (control, its rank, how many like it)
         self.earlier: Dict[str, Dict[int, Tuple[Tuple[str, str], int, int]]] = {}
-        #: the last gesture's reading, and whether it changed nothing at all
-        self.reading, self.unchanged, self.aim = "", False, False
-        #: a gesture failed and the model has not seen the window since: one gesture only
-        self.shaken = False
-        #: a gesture of this request has failed: a series types nowhere blindly any more
-        self.failed = False
-        #: the controls seen last, for a series to aim its next step with
-        self.nodes: Optional[List[list]] = None
         #: app_id → names of the controls the last reading lets one click; present
         #: once a reading was tried, a picture only comes after it
         self.looked: Dict[str, Dict[str, int]] = {}
@@ -1252,7 +1206,6 @@ class Pilot:
         self.evidence: Optional[Dict[str, Any]] = None
         #: every gesture sent, as the user would be told it (``done``)
         self.log: List[str] = []
-        self.heard = 0          # turns of the user, so that a series sees a new one
         self._lock = threading.Lock()           # one tool call at a time
         self._gate = threading.RLock()          # the task's state, never held long
 
@@ -1261,7 +1214,6 @@ class Pilot:
         if kind == "spoke":
             self._said = True
         elif kind == "turn":
-            self.heard += 1
             # the request recorded after the halt, but said before it, keeps it
             if self._said:
                 self.halted = ""
@@ -1711,7 +1663,6 @@ class Pilot:
         for row in (task.read.get(app) or ("", {}, 0))[1]:
             earlier[row] = self._meant(app, row)
         task.read[app] = (found[1], index, base)
-        task.shaken = False                 # the window as it is, failure included
         dead = {int(m) for m in re.findall(r"^\[(\d+)\] .*\((?:no action|disabled)\)", text, re.M)}
         task.looked[app] = {name: row for row, (_role, name) in index.items()
                             if name and row not in dead and (app, name) not in task.unclickable}
@@ -1845,7 +1796,7 @@ class Pilot:
             return "ok, it is in front"
         return self._act(app, "wait", _("Switch to {app}"), send, reading=reading)
 
-    def click(self, app: str, row: int, expect: Optional[Callable] = None) -> str:
+    def click(self, app: str, row: int) -> str:
         task = self._begin()
         row = self.row_now(app, row)
         snapshot, index, base = task.read.get(app) or ("", {}, 0)
@@ -1863,7 +1814,7 @@ class Pilot:
                     raise
                 raise ValueError(f"{e} — desktop_click_seen can click it from a picture")
         label = _("Click “{what}” in {app}").replace("{what}", (name or role)[:24])
-        return self._act(app, "click", label, send, target=(role, name), expect=expect)
+        return self._act(app, "click", label, send, target=(role, name))
 
     def click_seen(self, app: str, target: str) -> str:
         """Click what no row does, found in a picture of the window."""
@@ -1917,8 +1868,7 @@ class Pilot:
         label = _("Click “{what}” in {app}").replace("{what}", target[:24])
         return self._act(app, "click", label, send, point=point)
 
-    def type(self, app: str, text: str, row: Optional[int] = None,
-             expect: Optional[Callable] = None) -> str:
+    def type(self, app: str, text: str, row: Optional[int] = None) -> str:
         text = "".join(c for c in str(text) if c in "\n\t" or c.isprintable())
         if not text or len(text) > MAX_TEXT:
             raise ValueError(f"the text must hold 1 to {MAX_TEXT} characters")
@@ -1940,9 +1890,9 @@ class Pilot:
                               **({} if "element_token" in args else {"delivery_mode": "foreground"}), **args)
         shown = " ".join(text.split())
         label = _("Type “{what}” in {app}").replace("{what}", shown[:18] + ("…" if len(shown) > 18 else ""))
-        return self._act(app, "type", label, send, target=target, expect=expect)
+        return self._act(app, "type", label, send, target=target)
 
-    def keys(self, app: str, keys: List[str], expect: Optional[Callable] = None) -> str:
+    def keys(self, app: str, keys: List[str]) -> str:
         keys = check_keys(keys)
 
         def send(driver: Driver, win: Dict[str, Any]) -> str:
@@ -1950,98 +1900,7 @@ class Pilot:
                 return self._send(driver, win, "press_key", key=keys[0], delivery_mode="foreground")
             return self._send(driver, win, "hotkey", keys=keys, delivery_mode="foreground")
         label = _("Press {what} in {app}").replace("{what}", "+".join(keys))
-        return self._act(app, "type", label, send, expect=expect)
-
-    # ------------------------------------------------------------- a series
-    def steps(self, app: str, steps: List[Dict[str, Any]]) -> str:
-        """
-        Gestures already decided, one after the other, each one an ordinary action
-        (counted, shown, checked, sent). Before each is sent the window must still be
-        the one the series was decided on; the first difference ends it.
-        """
-        plan = _plan(steps)                     # all of it is valid, or none of it is sent
-        task = self._begin()
-        # decided without having seen what the failure left: the first gesture only, then look.
-        # Not refused: that would spend a model turn for nothing
-        keep = 1 if task.shaken else len(plan)
-        if task.failed:
-            # « f2, then the name » where f2 opened nothing created a folder: what the keys
-            # before it opened is looked at first
-            keep = next((i for i, (do, args) in enumerate(plan[:keep])
-                         if i and do == "type" and args.get("row") is None), keep)
-        cut = len(plan) - keep
-        plan = plan[:keep]
-        index = self.rows_of(app)
-        #: for a step with a row: the control it meant, to be found again as it was
-        meant: List[Optional[Tuple[Tuple[str, str], int, int]]] = []
-        for _do, args in plan:
-            row = self.row_now(app, args.get("row"))
-            if row is None:
-                meant.append(None)
-                continue
-            if row not in index:
-                raise ValueError("read the window first: rows come from the last desktop_read")
-            meant.append(self._meant(app, row))
-        win = self._window(app)
-        start = self._nodes(win)
-        opened = {w["id"] for w in niri("windows") or []}
-        asking, pages, heard = _asking(start), _pages(start), self.heard
-
-        def expect(step: int, now: Dict[str, Any], nodes: List[list]) -> None:
-            if self.heard != heard:
-                raise Changed("the user has said something")
-            if now["id"] != win["id"] or {w["id"] for w in niri("windows") or []} != opened:
-                raise Changed("a window opened or closed")
-            if _asking(nodes) - asking:
-                raise Changed("a dialog appeared")
-            if _pages(nodes) != pages:
-                raise Changed("the page changed")
-            if meant[step]:
-                control = meant[step][0]
-                if _count(nodes, control) != _count(start, control):
-                    raise Changed(f"the control {control[1]!r} is not there as it was")
-
-        said: List[str] = []
-        task.reading, task.nodes = "", start
-        for step, (do, args) in enumerate(plan):
-            try:
-                if step:
-                    front = niri("focused-window") or {}
-                    if front.get("id") != win["id"]:
-                        raise Changed("another window has the focus")
-                if meant[step]:
-                    # the rows were numbered again by the reading of the step before
-                    control, nth, count = meant[step]
-                    index = self.rows_of(app)
-                    same = sorted(r for r in index if index[r] == control)
-                    if len(same) != count or (step and not control[1]):
-                        raise Changed(f"the control {control[1] or control[0]!r} is not there as it was")
-                    args = {**args, "row": same[nth]}
-                # a reading is only installed for a step that names a row
-                task.aim = step + 1 < len(plan) and meant[step + 1] is not None
-                note = getattr(self, do)(app, expect=lambda w, n, step=step: expect(step, w, n), **args)
-            except Changed as e:
-                said.append(f"STOPPED before step {step + 1} of {len(plan)}: {e}. Steps {step + 1} to "
-                            f"{len(plan)} were NOT sent. Decide again from what the window shows.")
-                break
-            except (ValueError, OSError, subprocess.TimeoutExpired) as e:
-                if not step:
-                    raise
-                # one line for the failure (it is what gets said), then what did go
-                raise ValueError(f"step {step + 1} of {len(plan)} failed: {e}\nSteps 1 to {step} were "
-                                 "sent, the rest was not. desktop_read before anything else.") from e
-            said.append(f"step {step + 1}: {note}")
-            # a key may act without anything to read (ctrl+a, ctrl+c): it goes on
-            if task.unchanged and do != "keys" and step + 1 < len(plan):
-                said.append(f"STOPPED after step {step + 1}: it changed nothing visible. Steps "
-                            f"{step + 2} to {len(plan)} were NOT sent.")
-                break
-        if cut:
-            said.append(f"The other {cut} step(s) were NOT sent: a gesture has failed. Decide them "
-                        "from the window below.")
-        if not task.reading:
-            task.reading = self._after(task, app, task.nodes)
-        return "\n".join(said) + task.reading
+        return self._act(app, "type", label, send)
 
     def _send(self, driver: Driver, win: Dict[str, Any], tool: str, **args: Any) -> str:
         target = {"pid": win["pid"], "window_id": win["id"]}
@@ -2055,12 +1914,10 @@ class Pilot:
     def _act(self, app: str, gesture: str, label: str, send: Callable[[Driver, Dict[str, Any]], str],
              target: Optional[Tuple[str, str]] = None,
              point: Optional[Tuple[float, float]] = None,
-             reading: bool = True,
-             expect: Optional[Callable[[Dict[str, Any], List[list]], None]] = None) -> str:
+             reading: bool = True) -> str:
         """
         One action: count it, bring the window up, show it, check again, send, and
-        read what it left. ``expect`` (a step of a series) may refuse what is about
-        to be sent; the reading is then left in ``task.reading`` for the series.
+        read what it left, handed back unless ``reading`` is off.
         """
         task = self._begin()
         self._guard(task)
@@ -2069,11 +1926,8 @@ class Pilot:
             self._guard(task)
         task.actions += 1
         win = self._front(app)
-        # a step of a series aims with what was read just after the step before; it
-        # is read again below, just before anything is sent
-        aimed_with = task.nodes if expect and config_module.CFG.DESKTOP_CURSOR else None
         # a window that cannot be read can still be seen: a picture click goes on
-        nodes = probe(win["pid"]) if point else aimed_with or self._nodes(win)
+        nodes = probe(win["pid"]) if point else self._nodes(win)
         if point:
             guard_nodes(win, nodes)
         driver = self._driver(task)
@@ -2082,16 +1936,6 @@ class Pilot:
         cursor = self._show(task, win, nodes, gesture, label, target, point)
         self._guard(task)
         win = self._front(app)                    # again: the pointer took half a second
-        if expect:
-            try:
-                if cursor or aimed_with:            # time has passed, or an older reading
-                    nodes = self._nodes(win)
-                expect(win, nodes)
-                self._guard(task)
-            except BaseException:
-                if cursor:
-                    cursor.finish()
-                raise
         evidence = self._evidence()
         before = self.state(app, nodes or None)      # read just above: not twice
         was = self._trace(win, nodes or None)
@@ -2099,7 +1943,6 @@ class Pilot:
         try:
             done = send(driver, win)
         except (Stopped, ValueError) as e:
-            task.shaken = task.failed = True
             evidence["did"].append(f"{label}: failed, {e}")
             self.log.append((_("{what} (interrupted, perhaps half done)") if isinstance(e, Stopped)
                              else _("{what} (failed)")).format(what=label))
@@ -2131,7 +1974,6 @@ class Pilot:
         task.seen.update((was, now))
         if after != before or now != was:
             self.log[line] = label
-        task.unchanged = gesture != "wait" and after == before and now == was
         if after == before and gesture != "wait":
             if point is None and target:
                 point = control_centre(nodes, *target)
@@ -2143,7 +1985,6 @@ class Pilot:
             shown_new = seen.startswith("YES")
             if shown_new:
                 self.log[line] = label
-                task.unchanged = False
             if seen:
                 evidence["seen"] = True
                 evidence["did"].append(f"PICTURE after {label}: {seen}")
@@ -2152,13 +1993,12 @@ class Pilot:
             else:
                 done += (" — sent, but nothing visible changed. Do NOT try it again another way (that "
                          "could undo it): say you could not verify it.")
-        task.reading = self._after(task, app, shown) if reading and (not expect or task.aim) else ""
-        task.nodes = shown
+        read = self._after(task, app, shown) if reading else ""
         if shown_new:
             task.progressed, task.sterile = time.monotonic(), 0
         elif gesture != "wait":
             self._sterile(task)
-        return done if expect else done + task.reading
+        return done + read
 
     def _show(self, task: Task, win: Dict[str, Any], nodes: List[list], gesture: str, label: str,
               target: Optional[Tuple[str, str]], at: Optional[Tuple[float, float]] = None) -> Any:
@@ -2255,19 +2095,6 @@ TOOLS: Dict[str, Tuple[str, bool, str, Dict[str, Any], List[str]]] = {
     "desktop_keys": ("keys", True, 'Press one key or one chord in an application, e.g. ["ctrl", "s"], '
                      '["enter"], ["f2"].',
                      {**_APP, "keys": {"type": "array", "items": {"type": "string"}}}, ["app", "keys"]),
-    "desktop_steps": ("steps", True, "Several clicks, keys and texts you have ALREADY decided, in one "
-                      "application, sent in order: use it whenever the next gestures do not depend on "
-                      "what the window will show. Rows are those of your last reading. It stops at the "
-                      "first surprise (a dialog, a window, a page, a control that changed) and returns "
-                      "the reading. Never put in it a step you doubt, or one that cannot be undone and "
-                      "that the user did not ask for: call that one alone, with user_doubt.",
-                      {**_APP, "steps": {"type": "array", "items": {"type": "object", "properties": {
-                          "do": {"type": "string", "enum": ["click", "type", "keys"]},
-                          "row": {"type": ["integer", "null"], "description": "click or type: the row"},
-                          "text": {"type": ["string", "null"], "description": "type: the text, \\n is Enter"},
-                          "keys": {"type": ["array", "null"], "items": {"type": "string"},
-                                   "description": "keys: one key or chord"}}, "required": ["do"]}}},
-                      ["app", "steps"]),
     "desktop_click_seen": ("click_seen", True, "Click something desktop_read does not list (drawn, "
                            "unnamed, unreadable or (no action) control), found in a picture of that "
                            "application's window. Only after desktop_read, and only when no row does it.",
@@ -2331,7 +2158,7 @@ def _describe(name: str, args: Dict[str, Any]) -> Tuple[str, str]:
     else:
         what, said = "", ""
     return (said.replace("{what}", what).replace("{app}", where),
-            f"{name}:{app}:{what}:{args.get('text', '') or args.get('steps', '')}")
+            f"{name}:{app}:{what}:{args.get('text', '')}")
 
 
 def _plugin(name: str) -> Plugin:
@@ -2344,11 +2171,6 @@ def _plugin(name: str) -> Plugin:
             return perform(name, args)
         # an argument the tool does not take changes nothing, and opens no other way
         args = {k: v for k, v in args.items() if k in properties or k in ("spoken_action", "user_doubt")}
-        doubt = str(args.get("user_doubt") or "").strip().lower()
-        if name == "desktop_steps" and doubt not in ("", "none", "no", "false", "empty", "aucun", "non"):
-            return consent.Notice(
-                "NOTHING WAS DONE: a step you doubt is never part of a series. Send the sure steps "
-                "without user_doubt, then call that one alone, with it.")
         row = args.get("row")
         if row is not None:
             row = args["row"] = PILOT.row_now(str(args.get("app", "")), row)
@@ -2383,10 +2205,8 @@ def _plugin(name: str) -> Plugin:
         checker=PILOT, work=PILOT,
         parameters=consent.with_params(schema) if acts else schema,
         run=run, message=message, chat_only=True,
-        # « always ask » means one question per action: no series then
-        enabled={"desktop_click_seen": lambda: enabled() and desktop_eyes.target() is not None,
-                 "desktop_steps": lambda: enabled()
-                 and consent.policy_of(config_module.CFG.DESKTOP_CONFIRM) != "always"}.get(name, enabled),
+        enabled=(lambda: enabled() and desktop_eyes.target() is not None)
+        if name == "desktop_click_seen" else enabled,
         started="Working on the user's computer; the result follows. Do not say it is done.")
 
 

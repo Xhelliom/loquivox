@@ -969,8 +969,7 @@ quiet(desktop.shutdown)
 sent, real_perform = [], desktop.perform
 desktop.perform = lambda name, args: sent.append((name, args)) or "ok"
 STRAY = (("desktop_keys", {"keys": ["shift", "delete"]}), ("desktop_focus", {}),
-         ("desktop_type", {"text": "x"}), ("desktop_click", {}),
-         ("desktop_steps", {"steps": [{"do": "keys", "keys": ["shift", "delete"]}]}))
+         ("desktop_type", {"text": "x"}), ("desktop_click", {}))
 for confirm in ("auto", "always"):
     cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR, TERM), DESKTOP_CONFIRM=confirm)
     for spoke, doubt in ((False, ""), (False, "not_asked"), (True, "not_asked")):
@@ -979,10 +978,6 @@ for confirm in ("auto", "always"):
             if spoke:
                 quiet(session.add_user, "regarde")
             desk = session.desks.get(name)
-            if desk is None:            # no series at all under « always ask »
-                assert name == "desktop_steps" and confirm == "always", (name, confirm)
-                session.desks.close()
-                continue
             status, content, _q = quiet(desk.execute, json.dumps(
                 {"app": EDITOR, "row": 3, "user_doubt": doubt, **args}))
             assert not sent and status != "done", (confirm, spoke, doubt, name, status, content, sent)
@@ -1157,33 +1152,26 @@ fresh()
 assert "nothing visible changed" in tool("desktop_keys", app=EDITOR, keys=["ctrl", "end"]) and not captured
 desktop.Driver = real_driver
 print("✓ a key chord the reading cannot show: no picture")
-# -- a series of gestures already decided: each rechecked, the first difference ends it --------
+# -- the reading handed back with an action --------------------------------------------------
 BUTTON = ["button", "Nouvel onglet", 90, 0, 34, 34]
 sends: list = []
-meanwhile: list = []           # what the world does after the n-th gesture is sent
-moves = [True]
-real_send, real_typed = desktop.Pilot._send, desktop.make_cursor
+real_send = desktop.Pilot._send
 
 
 def send(self, driver, win, tool_name, **args):
     out = real_send(self, driver, win, tool_name, **args)
     sends.append((tool_name, args))
-    if moves:                       # the application answers: something shows it
-        nodes[:] = [n for n in nodes if n[0] != "label"] + [["label", "", 0, 0, 0, 0, str(len(sends)), False]]
-    if meanwhile and meanwhile[0][0] == len(sends):
-        meanwhile.pop(0)[1]()
     return out
 
 
 desktop.Pilot._send = send
 desktop.Driver = REAL_DRIVER        # the fake binary again, not an earlier section's stand-in
 desktop.niri, desktop.probe = fake_niri, lambda pid: [list(n) for n in nodes]
-SERIES = [{"do": "click", "row": 1}, {"do": "type", "text": "bonjour"}, {"do": "keys", "keys": ["ctrl", "s"]}]
 
 
-def series(steps=SERIES, change=None, after=1, **config):
-    """A fresh request that has read the window, then sends ``steps``."""
-    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False, **config)
+def fresh_request():
+    """A new request that has read the window."""
+    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False)
     quiet(desktop.shutdown)
     fresh()
     nodes[:] = [list(BUTTON)]
@@ -1191,20 +1179,15 @@ def series(steps=SERIES, change=None, after=1, **config):
     for w in windows:
         w["is_focused"] = w["id"] == 1
     del sends[:]
-    meanwhile[:] = [(after, change)] if change else []
     assert not tool("desktop_read", app=EDITOR).startswith(plugins.FAILED)
-    return tool("desktop_steps", app=EDITOR, steps=steps)
 
 
-got = series()
-assert [n for n, _a in sends] == ["click", "type_text", "hotkey"], (sends, got)
-assert sends[0][1]["element_token"] == "s1:1" and desktop.PILOT.task.actions == 3, sends
-assert "The window now" in got and "STOPPED" not in got, got
-assert got.count("[10001] button") == 1, got                    # one reading, at the end
+fresh_request()
+got = tool("desktop_click", app=EDITOR, row=1)
+assert "The window now" in got and "[10001] button" in got, got
 assert not tool("desktop_click", app=EDITOR, row=1).startswith(plugins.FAILED)     # an old number…
 assert sends[-1][1]["element_token"] == "s1:1"                  # …stands for the same control
-nodes.append(["x", "", 0, 0, 0, 0, "", False])
-print("✓ a series: each gesture sent and counted, one reading back, an old number is found again")
+print("✓ an action hands back the window, and an old row number is found again")
 
 # an old number never lands on another control
 desktop.PILOT.task.read[EDITOR] = ("s2", {10001: ("button", "Supprimer"), 10002: ("button", "Envoyer")}, 10000)
@@ -1213,141 +1196,23 @@ desktop.PILOT.task.earlier[EDITOR] = {1: (("button", "Nouvel onglet"), 0, 1), 2:
 assert [desktop.PILOT.row_now(EDITOR, r) for r in (1, 2, 3, 4, 10001)] == [1, 10002, 3, 4, 10001]
 print("✓ gone, unnamed, or not as many as before: the old number names nothing")
 
-
-def stop_now():
-    quiet(desktop.PILOT.stop, "key")
-
-
-got = series(change=stop_now)
-assert [n for n, _a in sends] == ["click"] and got.startswith(plugins.FAILED) and "pressed a key" in got, got
-assert desktop.PILOT.task.actions == 1
-print("✓ a halt during a series: nothing more is sent")
-
-
-def other_window():
-    windows.append({"id": 9, "pid": 11, "app_id": EDITOR, "title": "?", "is_focused": False})
-
-
-def focus_gone():
-    for w in windows:
-        w["is_focused"] = w["id"] == 2
-
-
-two_clicks = [{"do": "click", "row": 1}, {"do": "click", "row": 1}, {"do": "keys", "keys": ["enter"]}]
-for why, change, steps in (
-        ("not there as it was", lambda: nodes.__setitem__(0, ["button", "Supprimer", 90, 0, 34, 34]), two_clicks),
-        ("not there as it was", lambda: nodes.append(list(BUTTON)), two_clicks),     # two of them now
-        ("a dialog appeared", lambda: nodes.append(["dialog", "Sure?", 0, 0, 300, 200]), SERIES),
-        ("a window opened", other_window, SERIES),
-        ("has the focus", focus_gone, SERIES),
-        ("said something", lambda: quiet(interrupt.user_turn, "non, plutôt autre chose"), SERIES)):
-    got = series(steps, change)
-    assert len(sends) == 1 and why in got and "were NOT sent" in got, (why, sends, got)
-print("✓ a control, a dialog, a window, the focus, a new sentence: the rest is not sent")
-
-del moves[:]
-got = series()
-assert len(sends) == 1 and "changed nothing visible" in got, (sends, got)
-got = series([{"do": "keys", "keys": ["ctrl", "a"]}, {"do": "keys", "keys": ["ctrl", "c"]}])
-assert len(sends) == 2 and "STOPPED" not in got, (sends, got)          # nothing to see, and normal
-moves.append(True)
-print("✓ a click that changes nothing ends the series, a key does not")
-
-
-def refuses(self, driver, win, tool_name, **args):
-    raise ValueError("no pointer for this element")
-
-
-series()
-desktop.Pilot._send = refuses
-assert tool("desktop_keys", app=EDITOR, keys=["home"]).startswith(plugins.FAILED)
-desktop.Pilot._send = send
-del sends[:]
-two = [{"do": "keys", "keys": ["home"]}, {"do": "type", "text": "bonjour"}]
-got = tool("desktop_steps", app=EDITOR, steps=two)
-assert len(sends) == 1 and "other 1 step(s) were NOT sent" in got and "The window now" in got, (sends, got)
-del sends[:]
-got = tool("desktop_steps", app=EDITOR, steps=two)        # seen since: still no blind typing
-assert len(sends) == 1 and "other 1 step(s) were NOT sent" in got, (sends, got)
-del sends[:]
-keys = [{"do": "keys", "keys": ["home"]}, {"do": "keys", "keys": ["end"]}]
-got = tool("desktop_steps", app=EDITOR, steps=keys)        # keys alone go on as a series
-assert len(sends) == 2 and "NOT sent" not in got, (sends, got)
-print("✓ after a gesture that failed: first step only, then no blind typing in a series")
-
 # a field with the focus and a selection: the text replaces it, as typed; by AT-SPI it was
 # added after what is selected, and the address bar led nowhere
-for name, focused, selected, by_keyboard in (("Nouvel onglet", True, True, True),
-                                             ("Nouvel onglet", True, False, False),
-                                             ("Nouvel onglet", False, True, False)):
-    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False)
-    quiet(desktop.shutdown)
-    fresh()
-    nodes[:] = [list(BUTTON)]
-    tool("desktop_read", app=EDITOR)
+for focused, selected, by_keyboard in ((True, True, True), (True, False, False), (False, True, False)):
+    fresh_request()
     nodes[:] = [list(BUTTON[:6]) + ["", False, [0, 0, False, focused], selected]]
-    del sends[:]
     tool("desktop_type", app=EDITOR, row=1, text="trash:///")
     assert sends[0][0] == "type_text" and ("element_token" not in sends[0][1]) == by_keyboard, sends
     assert (sends[0][1].get("delivery_mode") == "foreground") == by_keyboard, sends
-nodes[:] = [list(BUTTON)]
 print("✓ typed over a selection with the keyboard, else into the row")
 
-# the recheck is after the pointer's flight, just before sending
-class Moving(Cursor):
-    def act(self, point, gesture, text):
-        if sends:
-            nodes.append(["alert", "Supprimer ?", 0, 0, 300, 200])
-        return super().act(point, gesture, text)
-
-
-desktop.make_cursor = Moving
-cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=True)
-quiet(desktop.shutdown)
-fresh()
-nodes[:] = [list(BUTTON)]
-del sends[:]
-tool("desktop_read", app=EDITOR)
-got = tool("desktop_steps", app=EDITOR, steps=SERIES)
-assert len(sends) == 1 and "a dialog appeared" in got, (sends, got)
-desktop.make_cursor = real_typed
-print("✓ what changes while the pointer flies stops the gesture about to be sent")
-
-cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False)
-quiet(desktop.shutdown)
-fresh()
-nodes[:] = [list(BUTTON)]
-tool("desktop_read", app=EDITOR)
+fresh_request()
 assert "still open" not in tool("desktop_keys", app=EDITOR, keys=["ctrl", "n"])
 nodes.append(["dialog", "Nouveau dossier", 0, 0, 300, 200])
 got = tool("desktop_keys", app=EDITOR, keys=["ctrl", "n"])
 assert got.index("still open: 'Nouveau dossier'") < got.index("The window now"), got
 print("✓ a dialog left open is said before the rows of the reading")
-
-# nothing of a series that is not whole and sure
-for bad in ([], [{"do": "click"}], SERIES + [{"do": "keys", "keys": ["super", "l"]}],
-            SERIES + [{"do": "open", "name": "x"}], [{"do": "click", "row": 1}, {"do": "click", "row": 77}],
-            SERIES * 3):
-    got = series(bad)
-    assert got.startswith(plugins.FAILED) and not sends, (bad, got)
-got = series([{"do": "keys", "keys": ["right"]}] * 3)
-desktop.PILOT.task.actions = desktop.MAX_ACTIONS - 1
-del sends[:]
-got = tool("desktop_steps", app=EDITOR, steps=[{"do": "keys", "keys": ["right"]}] * 3)
-assert len(sends) == 1 and "30 actions" in got, (sends, got)
-quiet(desktop.shutdown)
-STATE.talk_session = session = quiet(TalkSession, write=False)
-quiet(session.add_user, "range tout ça")
-del sends[:]
-status, content, _q = quiet(session.desks.get("desktop_steps").execute, json.dumps(
-    {"app": EDITOR, "steps": SERIES, "user_doubt": "not_asked"}))
-assert status == "not_run" and "never part of a series" in content and not sends, (status, content)
-session.desks.close()
-cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CONFIRM="always")
-assert not plugins._REGISTRY["desktop_steps"].enabled() and plugins._REGISTRY["desktop_click"].enabled()
-STATE.talk_session = None
 desktop.Pilot._send = real_send
-print("✓ a step doubted, the « always ask » setting, a bad step or the limit: no series past them")
 AIService.complete = real_complete
 quiet(desktop.shutdown)
 config_module.CFG = BASE
