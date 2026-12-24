@@ -205,9 +205,10 @@ silence_idle_min = 10
 # Applied live from Settings → Appearance.
 bubble_style = "goutte"
 # Look of the cursor Desktop control shows before it acts: "goutte" (a drop, its
-# point on the target), "comete", "anneau" (a ring around the point), "eclat" (a
-# four-branched glint), "trait" (a streak of light) or "fleche" (the classic arrow);
-# and its length in px, 20 to 72. Colours follow the bubble. Applied at the next
+# point on the target), "comete" (a round head on it, three flames behind), "orbite" (a
+# small planet and its moon), "cerfvolant" (a kite and its tail), "plume" (a quill, its
+# nib on it) or "fleche" (the classic arrow); any other name = "goutte". And its length
+# in px, 20 to 72. Its colour is the bubble's blue. Applied at the next
 # gesture; Settings → Appearance has an animated preview.
 cursor_style = "goutte"
 cursor_size = 36

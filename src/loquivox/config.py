@@ -528,8 +528,8 @@ class Config:
     #: Trial: the desktop plugin's cursor leaves from the bubble and returns to it,
     #: and the bubble (which does not move) looks its way, each style in its own manner.
     COMPANION_CURSOR_FROM_BUBBLE: bool = False
-    #: Look of that cursor: "goutte" (the drop), "comete", "anneau", "eclat", "trait"
-    #: or "fleche" (the classic arrow); and its length in px (20-72).
+    #: Look of that cursor: "goutte" (the drop), "comete", "orbite", "cerfvolant",
+    #: "plume" or "fleche" (the classic arrow), any other name = the drop; and its length in px (20-72).
     COMPANION_CURSOR_STYLE: str = "goutte"
     COMPANION_CURSOR_SIZE: int = 36
     #: Leave the keyboard to the user during a conversation: no exclusive grab,
@@ -1060,7 +1060,7 @@ def _build_config() -> Config:
         overrides["COMPANION_WAKE_WORD"] = str(companion["wake_word"]).strip()
     if companion.get("bubble_style") in ("goutte", "plasma", "radar", "reacteur", "signal", "orbe", "regard"):
         overrides["COMPANION_BUBBLE_STYLE"] = companion["bubble_style"]
-    if companion.get("cursor_style") in ("goutte", "comete", "anneau", "eclat", "trait", "fleche"):
+    if companion.get("cursor_style") in ("goutte", "comete", "orbite", "cerfvolant", "plume", "fleche"):
         overrides["COMPANION_CURSOR_STYLE"] = companion["cursor_style"]
     size = companion.get("cursor_size")
     if isinstance(size, int) and not isinstance(size, bool):

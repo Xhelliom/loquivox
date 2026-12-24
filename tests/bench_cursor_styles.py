@@ -17,12 +17,13 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -46,44 +47,52 @@ def _label(cr, x: float, y: float, text: str, dark: bool, size: float = 15) -> N
     cr.show_text(text)
 
 
-def render(out: Path) -> None:
+def film(name: str, out: Path) -> None:
+    """One style playing every gesture, on dark and on light, as a GIF."""
     from loquivox.i18n import _, set_language
     from loquivox.ui import companion_cursor as cc
     from loquivox.ui import companion_cursor_styles as looks
     set_language("fr")
-    colors = cc.theme_colors()
-    out.mkdir(parents=True, exist_ok=True)
-    size = looks.SIZE_DEFAULT
+    color, size = cc.theme_color(), looks.SIZE_DEFAULT
     words = {"click": "clic", "double_click": "double clic", "type": "frappe", "wait": "attente"}
     w, h = 420, 300
-    for name, st in looks.STYLES.items():
-        demos = (cc.Demo(w, h), cc.Demo(w, h))
-        with tempfile.TemporaryDirectory() as frames:
-            for i in range(1000):
-                surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 2 * w, h)
-                cr = cairo.Context(surf)
-                for k, (demo, back) in enumerate(zip(demos, (DARK, LIGHT))):
-                    cr.save()
-                    cr.translate(k * w, 0)
-                    cr.rectangle(0, 0, w, h)
-                    cr.clip()
-                    cr.set_source_rgb(*back)
-                    cr.paint()
-                    demo.paint(cr, name, size, colors)
-                    _label(cr, 10, h - 12, f"{_(st.label)} · {words[demo.gesture]}", k == 0)
-                    cr.restore()
-                surf.write_to_png(f"{frames}/{i:04d}.png")
-                if demos[0].loop_end:
-                    break
-                for demo in demos:
-                    demo.step(1 / 30)
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "30", "-i",
-                            f"{frames}/%04d.png", "-vf", "split[a][b];[a]palettegen[p];[b][p]paletteuse",
-                            str(out / f"curseur-{name}.gif")], check=True)
-    board(out / "curseurs-planche.png", colors)
+    demo = cc.Demo(w, h)
+    with subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
+                           "-s", f"{2 * w}x{h}", "-framerate", "50", "-i", "-", "-vf",
+                           "split[a][b];[a]palettegen[p];[b][p]paletteuse",
+                           str(out / f"curseur-{name}.gif")], stdin=subprocess.PIPE) as ffmpeg:
+        while not demo.loop_end:
+            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 2 * w, h)
+            cr = cairo.Context(surf)
+            for k, back in enumerate((DARK, LIGHT)):
+                cr.save()
+                cr.translate(k * w, 0)
+                cr.rectangle(0, 0, w, h)
+                cr.clip()
+                cr.set_source_rgb(*back)
+                cr.paint()
+                demo.paint(cr, name, size, color)
+                _label(cr, 10, h - 12, f"{_(looks.style(name).label)} · {words[demo.gesture]}", k == 0)
+                cr.restore()
+            surf.flush()
+            ffmpeg.stdin.write(bytes(surf.get_data()))
+            demo.step(1 / 50)
+    if ffmpeg.returncode:
+        raise SystemExit(f"ffmpeg failed on {name}")
 
 
-def board(path: Path, colors) -> None:
+def render(out: Path) -> None:
+    from loquivox.i18n import set_language
+    from loquivox.ui import companion_cursor as cc
+    from loquivox.ui import companion_cursor_styles as looks
+    set_language("fr")
+    out.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:      # a style each
+        list(pool.map(film, looks.STYLES, [out] * len(looks.STYLES)))
+    board(out / "curseurs-planche.png", cc.theme_color())
+
+
+def board(path: Path, color) -> None:
     """Every style at rest, in flight, clicking, typing, waiting, and its three sizes."""
     from loquivox.i18n import _
     from loquivox.ui import companion_cursor_styles as looks
@@ -92,8 +101,8 @@ def board(path: Path, colors) -> None:
                ("en course", dict(heading=-0.25, speed=5000.0)),
                ("clic", dict(kind="click", since=0.2)),
                ("double clic", dict(kind="double_click", since=0.29)),
-               ("frappe", dict(kind="type", since=0.1, busy=True)),
-               ("attente", dict(kind="wait", since=0.3, busy=True)),
+               ("frappe", dict(kind="type", since=1.0, busy=1.0)),
+               ("attente", dict(kind="wait", since=0.75, busy=1.0)),
                (f"{looks.SIZE_MIN} px", dict(size=looks.SIZE_MIN)),
                (f"{looks.SIZE_MAX} px", dict(size=looks.SIZE_MAX)))
     cell, row, names, head = 170, 150, 170, 40
@@ -116,8 +125,8 @@ def board(path: Path, colors) -> None:
                 cr.rectangle(names + c * cell, head + r * row, cell, row)
                 cr.clip()
                 state = dict(state)
-                looks.paint(cr, (names + c * cell + 60, head + r * row + 55), name=name,
-                            size=state.pop("size", size), colors=colors, **state)
+                looks.paint(cr, (names + c * cell + (125 if "speed" in state else 60), head + r * row + 55), name=name,
+                            size=state.pop("size", size), color=color, **state)
                 cr.restore()
         cr.restore()
     surf.write_to_png(str(path))
@@ -136,7 +145,7 @@ def scenario(s, out: Path, report: dict) -> None:
 
     clicks: list = report["clicks_seen"]
     cursor = cc.CompanionCursor()
-    colors = cc.theme_colors()
+    color = cc.theme_color()
 
     def on_gtk(fn):
         done, box = threading.Event(), []
@@ -169,7 +178,7 @@ def scenario(s, out: Path, report: dict) -> None:
         cr.rectangle(screen.shape[1] / 2, 0, screen.shape[1] / 2, screen.shape[0])
         cr.fill()
         if name:
-            looks.paint(cr, point, name=name, size=size, colors=colors, kind="click", since=10.0)
+            looks.paint(cr, point, name=name, size=size, color=color, kind="click", since=10.0)
         surf.flush()
         data = np.frombuffer(bytes(surf.get_data()), np.uint8)
         return data.reshape(screen.shape[0], surf.get_stride() // 4, 4)[..., :3].astype(int)
@@ -181,7 +190,7 @@ def scenario(s, out: Path, report: dict) -> None:
     driver = desktop.Driver(lambda: None)
     try:
         points = ((600, 500), (1300, 500), (2, 2), (width - 3, height - 3), (width - 3, 2))
-        for name in looks.STYLES:
+        for name in report["wanted"]:
             result = report["styles"][name] = {}
             # 1. on screen: exactly the drawing, the point where aimed, at both ends of the sizes
             worst = 0
@@ -281,6 +290,8 @@ def main(argv=None) -> int:
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--tools", type=Path)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--only", nargs="+", default=[], metavar="STYLE",
+                    help="these styles (20 s each: run parts side by side, an --out each)")
     opts = ap.parse_args(argv)
     out = opts.out.resolve()
     if opts.render:
@@ -296,9 +307,12 @@ def main(argv=None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         read_only = [ROOT] + [Path(p) for p in {sys.prefix, sys.base_prefix} if not Path(p).is_relative_to("/usr")]
         ns.enter_sandbox([sys.executable, str(Path(__file__).resolve()), "--tools", str(tools),
-                          "--out", str(out)], tools, read_only, [out])
-    import os
-    report: dict = {"styles": {}, "clicks_seen": []}
+                          "--out", str(out)] + (["--only", *opts.only] if opts.only else []), tools, read_only, [out])
+    from loquivox.ui import companion_cursor_styles as looks
+    unknown = set(opts.only) - set(looks.STYLES)
+    if unknown:
+        ap.error(f"no such style: {', '.join(sorted(unknown))}")
+    report: dict = {"styles": {}, "clicks_seen": [], "wanted": opts.only or list(looks.STYLES)}
     ns.NIRI_CONFIG += "cursor {{\n  hide-after-inactive-ms 100\n}}\n"      # niri's pointer out of the pictures
     with ns.NiriSession(Path("/tmp/s0")) as s:
         os.environ.update(s.env)
@@ -326,7 +340,7 @@ def main(argv=None) -> int:
         window.destroy()
     del report["clicks_seen"]
     (out / "styles.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
-    good = "error" not in report and report.get("control_blocked") and len(report["styles"]) == 6 and all(
+    good = "error" not in report and report.get("control_blocked") and list(report["styles"]) == report["wanted"] and all(
         r["pixels_off"] == 0 and all(r[k] for k in ("click_through", "stopped", "gone_after_stop",
                                                      "idle", "bubble")) and r["stop_ms"] < 50
         for r in report["styles"].values())

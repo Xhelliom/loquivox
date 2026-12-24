@@ -2104,10 +2104,10 @@ class SettingsDialog:
     @classmethod
     def _draw_cursor_preview(cls, widget: Gtk.DrawingArea, cr) -> bool:
         """The cursor playing its gestures, painted by the cursor's own code."""
-        from loquivox.ui.companion_cursor import theme_colors
+        from loquivox.ui.companion_cursor import theme_color
         width, height = widget.get_allocated_width(), widget.get_allocated_height()
         name = cls._cursor_style.get_active_id()
-        size, colors = cls._cursor_size.get_value(), theme_colors()
+        size, color = cls._cursor_size.get_value(), theme_color()
         for i, (demo, back) in enumerate(zip(cls._cursor_boxes(width, height),
                                              ((0.09, 0.10, 0.14), (0.95, 0.95, 0.93)))):
             cr.save()
@@ -2116,7 +2116,7 @@ class SettingsDialog:
             cr.clip()
             cr.set_source_rgb(*back)
             cr.paint()
-            demo.paint(cr, name, size, colors)
+            demo.paint(cr, name, size, color)
             cr.restore()
         return True
 
