@@ -1142,6 +1142,25 @@ before every launch; `--install` or the Settings button is the only way in),
 `mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
 It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 
+- **One gesture, one model turn.** Every action hands back the window's new
+  reading (`_after`, made from the one AT-SPI look also used to judge the
+  gesture), so no call is spent on `desktop_read`. Its rows are numbered from
+  the next `ROW_STEP`; a number from an earlier reading (models reuse them, or
+  make two calls in one turn) is found again by identity (`row_now`: role, name,
+  rank, as many as before), never by its place, else refused.
+- A `dialog` / `alert` / `file chooser` still open is said before the rows
+  (measured: buried among them, the folder's name was typed, not confirmed, and
+  announced as created). The verification is unchanged.
+- `type` with a row goes by AT-SPI, which **adds** to the field. Into the focused
+  field whose text is selected (`_typed_over`) it goes by the keyboard instead,
+  so it replaces: since readings come back with each action the model names the
+  address bar after `ctrl+l`, and it read « …/Documentstrash:/// ».
+- The AT-SPI probe is started ahead (`keep_spare`, one spare, only while a
+  request is under way): each process still reads once, so nothing cached is
+  handed out.
+- **No series of gestures**: `desktop_steps` (several decided gestures in one
+  call) was measured and removed — 21/36 in 306 s with it, 22/36 in 285 s
+  without (`gpt-oss-120b`), and two folders created by blind typing on the way.
 - **Refused whatever the lists say** (`never`): Loquivox itself (by id and by
   pid; its Settings hold the lists), password managers, terminals,
   authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
@@ -1642,6 +1661,11 @@ Driver into one folder, installing nothing), 4 the private session broke.
 - The tools are the real `desktop` plugin; `configure()` points it at the private
   session, with no input device and no cursor (`bench_desktop_stop.py` has both).
 - `PRICES` is dated; an unlisted model shows `?` (or `--price in,cached,out`).
+- **Where the time goes**: `--profile` times each stage from outside the plugin
+  (`tests/desktop_profile.py`, exclusive; « vérification » keeps all of its
+  own), `--cursor` adds the pointer's real cost (window search, flight, the
+  text held when the place is unknown) without drawing it, and
+  `--compare before.json after.json` prints both, order by order.
 
 ## Training a wake word (`scripts/wakeword/`)
 

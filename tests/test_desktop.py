@@ -35,6 +35,7 @@ from loquivox.state import STATE  # noqa: E402
 TMP = Path(tempfile.mkdtemp(prefix="loquivox-test-desktop-plugin-"))
 EDITOR, TERM = "org.gnome.TextEditor", "Alacritty"
 BASE = config_module.CFG
+REAL_DRIVER = desktop.Driver
 
 
 def cfg(**changes):
@@ -307,7 +308,7 @@ tool("desktop_read", app=EDITOR)
 assert tool("desktop_click", app=EDITOR, row=1).startswith("snapshot_id")
 assert acted[0][1] == "click" and acted[0][2] == (10 + 107, 20 + 17) and acted[1] == ("posed",), acted
 assert "Nouvel onglet" in acted[0][3]
-assert "read the window first" in tool("desktop_click", app=EDITOR, row=1)   # it changed: read again
+assert "read the window first" in tool("desktop_click", app=EDITOR, row=77)  # no reading has it
 nodes[0] = ["button", "Nouvel onglet", 90, 0, 12, 12]     # too small to point at without being wrong
 tool("desktop_read", app=EDITOR)
 acted.clear()
@@ -976,7 +977,8 @@ for confirm in ("auto", "always"):
             STATE.talk_session = session = quiet(TalkSession, write=False)
             if spoke:
                 quiet(session.add_user, "regarde")
-            status, content, _q = quiet(session.desks.get(name).execute, json.dumps(
+            desk = session.desks.get(name)
+            status, content, _q = quiet(desk.execute, json.dumps(
                 {"app": EDITOR, "row": 3, "user_doubt": doubt, **args}))
             assert not sent and status != "done", (confirm, spoke, doubt, name, status, content, sent)
             session.desks.close()
@@ -1150,6 +1152,67 @@ fresh()
 assert "nothing visible changed" in tool("desktop_keys", app=EDITOR, keys=["ctrl", "end"]) and not captured
 desktop.Driver = real_driver
 print("✓ a key chord the reading cannot show: no picture")
+# -- the reading handed back with an action --------------------------------------------------
+BUTTON = ["button", "Nouvel onglet", 90, 0, 34, 34]
+sends: list = []
+real_send = desktop.Pilot._send
+
+
+def send(self, driver, win, tool_name, **args):
+    out = real_send(self, driver, win, tool_name, **args)
+    sends.append((tool_name, args))
+    return out
+
+
+desktop.Pilot._send = send
+desktop.Driver = REAL_DRIVER        # the fake binary again, not an earlier section's stand-in
+desktop.niri, desktop.probe = fake_niri, lambda pid: [list(n) for n in nodes]
+
+
+def fresh_request():
+    """A new request that has read the window."""
+    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False)
+    quiet(desktop.shutdown)
+    fresh()
+    nodes[:] = [list(BUTTON)]
+    del windows[2:]
+    for w in windows:
+        w["is_focused"] = w["id"] == 1
+    del sends[:]
+    assert not tool("desktop_read", app=EDITOR).startswith(plugins.FAILED)
+
+
+fresh_request()
+got = tool("desktop_click", app=EDITOR, row=1)
+assert "The window now" in got and "[10001] button" in got, got
+assert not tool("desktop_click", app=EDITOR, row=1).startswith(plugins.FAILED)     # an old number…
+assert sends[-1][1]["element_token"] == "s1:1"                  # …stands for the same control
+print("✓ an action hands back the window, and an old row number is found again")
+
+# an old number never lands on another control
+desktop.PILOT.task.read[EDITOR] = ("s2", {10001: ("button", "Supprimer"), 10002: ("button", "Envoyer")}, 10000)
+desktop.PILOT.task.earlier[EDITOR] = {1: (("button", "Nouvel onglet"), 0, 1), 2: (("button", "Envoyer"), 0, 1),
+                                      3: (("button", ""), 0, 1), 4: (("button", "Supprimer"), 0, 2)}
+assert [desktop.PILOT.row_now(EDITOR, r) for r in (1, 2, 3, 4, 10001)] == [1, 10002, 3, 4, 10001]
+print("✓ gone, unnamed, or not as many as before: the old number names nothing")
+
+# a field with the focus and a selection: the text replaces it, as typed; by AT-SPI it was
+# added after what is selected, and the address bar led nowhere
+for focused, selected, by_keyboard in ((True, True, True), (True, False, False), (False, True, False)):
+    fresh_request()
+    nodes[:] = [list(BUTTON[:6]) + ["", False, [0, 0, False, focused], selected]]
+    tool("desktop_type", app=EDITOR, row=1, text="trash:///")
+    assert sends[0][0] == "type_text" and ("element_token" not in sends[0][1]) == by_keyboard, sends
+    assert (sends[0][1].get("delivery_mode") == "foreground") == by_keyboard, sends
+print("✓ typed over a selection with the keyboard, else into the row")
+
+fresh_request()
+assert "still open" not in tool("desktop_keys", app=EDITOR, keys=["ctrl", "n"])
+nodes.append(["dialog", "Nouveau dossier", 0, 0, 300, 200])
+got = tool("desktop_keys", app=EDITOR, keys=["ctrl", "n"])
+assert got.index("still open: 'Nouveau dossier'") < got.index("The window now"), got
+print("✓ a dialog left open is said before the rows of the reading")
+desktop.Pilot._send = real_send
 AIService.complete = real_complete
 quiet(desktop.shutdown)
 config_module.CFG = BASE
