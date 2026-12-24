@@ -37,7 +37,7 @@ def isolate(script: str = __file__) -> int:
              "--setenv", "XDG_RUNTIME_DIR", "/run/meet", "--setenv", "HOME", home,
              "--unsetenv", "PULSE_SERVER", "--unsetenv", "PIPEWIRE_REMOTE",
              "--setenv", "MEETING_BENCH_ISOLATED", "1",
-             "dbus-run-session", "--", sys.executable, os.path.abspath(script)],
+             "dbus-run-session", "--", sys.executable, os.path.abspath(script), *sys.argv[1:]],
         ).returncode
 
 

@@ -482,7 +482,7 @@ class SettingsDialog:
           ("voice", N_("Spoken voice")))),
         (N_("Tools"), "tools",
          (("search", N_("Search")), ("writing", N_("Writing & screen")),
-          ("desktop", N_("Desktop")), ("chrome", N_("Chrome")), ("mcp", N_("MCP servers")), ("rules", N_("Rules")))),
+          ("desktop", N_("Desktop")), ("chrome", N_("Chrome")), ("mcp", N_("MCP servers")), ("rules", N_("Rules")), ("meetings", N_("Meetings")))),
         (N_("Models & keys"), "models",
          (("roles", N_("Models by role")), ("keys", N_("Keys")),
           ("presets", N_("Presets")))),
@@ -520,6 +520,7 @@ class SettingsDialog:
         cls._build_echo_section(*at("sound/echo"))
         cls._build_live_defaults(*at("companion/defaults"))
         cls._build_screen_section(*at("tools/writing"))
+        cls._build_meeting_section(*at("tools/meetings"))
         cls._build_talk_section(*at("legacy/flow"))
 
         cls._build_companion_section(at("companion/general"), at("companion/voice"),
@@ -3292,6 +3293,87 @@ class SettingsDialog:
         config_module.reload_config()
         cls._screen_status.set_markup(
             _("<small>✓ Saved — used from the next session.</small>"))
+
+    # -----------------------------------------------------------------
+    # Meeting notes: their own local model, fetched only on the button
+    # -----------------------------------------------------------------
+    @classmethod
+    def _build_meeting_section(cls, vbox: Gtk.Box, labels: Gtk.SizeGroup) -> None:
+        body = cls._group(
+            vbox, _("Meeting notes"),
+            _("A meeting is transcribed on this machine only, whatever the dictation "
+              "engine, and each sentence's sound is erased once written. Nothing "
+              "starts one yet."))
+        model = config_module.CFG.MEETING_MODEL
+        cls._meeting_combo = Gtk.ComboBoxText()
+        cls._meeting_combo.append("base", _("base — lighter and faster (148 MB)"))
+        cls._meeting_combo.append("small", _("small — fewer wrong words (465 MB)"))
+        if model not in config_module.CFG.MEETING_MODELS:
+            cls._meeting_combo.append(model, model)   # one of config.toml's own
+        cls._meeting_combo.set_active_id(model)
+        cls._field(body, _("Meeting model"), cls._meeting_combo, labels)
+
+        cls._meeting_download = Gtk.Button(label=_("Download this model"))
+        cls._meeting_download.set_halign(Gtk.Align.START)
+        cls._meeting_download.connect("clicked", cls._on_download_meeting_model)
+        cls._field(body, "", cls._meeting_download, labels)
+        cls._meeting_model_status = Gtk.Label(xalign=0)
+        cls._meeting_model_status.set_line_wrap(True)
+        cls._meeting_model_status.set_max_width_chars(48)
+        body.pack_start(cls._meeting_model_status, False, False, 0)
+        cls._meeting_combo.connect("changed", lambda _w: cls._refresh_meeting_model())
+        cls._refresh_meeting_model()
+
+        cls._meeting_status = Gtk.Label()
+        cls._actions(body, cls._on_apply_meeting, cls._meeting_status)
+
+    @classmethod
+    def _refresh_meeting_model(cls, error: str = "") -> None:
+        from loquivox.transcription.whispercpp_backend import WhisperCppBackend
+        model = cls._meeting_combo.get_active_id()
+        there = WhisperCppBackend(model).is_model_downloaded()
+        cls._meeting_download.set_sensitive(not there)
+        if error:
+            msg = _("❌ Download failed: {e}").format(e=error)
+        elif there:
+            msg = _("✅ Downloaded.")
+        else:
+            msg = _("⬇ Not downloaded: until it is, meetings use base.")
+        cls._meeting_model_status.set_markup(f"<small>{GLib.markup_escape_text(msg)}</small>")
+
+    @classmethod
+    def _on_download_meeting_model(cls, btn: Gtk.Button) -> None:
+        """The operator's gesture: the only thing that fetches a meeting's model."""
+        import threading
+        from loquivox.transcription.whispercpp_backend import WhisperCppBackend
+        model = cls._meeting_combo.get_active_id()
+        btn.set_sensitive(False)
+        cls._meeting_model_status.set_markup(
+            "<small>" + _("⏳ Downloading {model}…").format(model=model) + "</small>")
+
+        def work() -> None:
+            try:
+                WhisperCppBackend(model)._download_model()
+                error = ""
+            except Exception as e:
+                error = str(e)
+            GLib.idle_add(lambda: cls._refresh_meeting_model(error))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    @classmethod
+    def _on_apply_meeting(cls, _btn) -> None:
+        from loquivox.config_io import ConfigWriteError, update_section
+
+        model = cls._meeting_combo.get_active_id()
+        if model != config_module.CFG.MEETING_MODEL:
+            try:
+                update_section("meeting", {"model": model})
+            except ConfigWriteError as e:
+                cls._meeting_status.set_markup(f"<small>❌ {e}</small>")
+                return
+            config_module.reload_config()
+        cls._meeting_status.set_markup(_("<small>✓ Saved — used from the next meeting.</small>"))
 
     # -----------------------------------------------------------------
     # API keys section (#stored in secrets.env, applied live)

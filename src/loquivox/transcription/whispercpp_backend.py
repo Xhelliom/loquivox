@@ -45,6 +45,9 @@ from .util import WHISPER_RATE, download_file, to_mono_16k
 # never type them as dictated text.
 _NON_SPEECH = re.compile(r"^\s*[\[(].*?[\])]\s*$")
 
+# What whisper-cli puts before each segment on stdout when timestamps are on.
+_STAMP = re.compile(r"^\s*\[[\d:.]+ --> [\d:.]+\]")
+
 # Candidate executable names, newest first ("main" was the pre-2024 name).
 _BINARY_NAMES = ("whisper-cli", "whisper.cpp", "whisper-cpp", "main")
 
@@ -88,7 +91,10 @@ class WhisperCppBackend(TranscriptionBackend):
     _probe_lock = threading.Lock()
 
     def __init__(self, model: str, n_threads: int = 4, prompt: str = "",
-                 audio_ctx: int = 0) -> None:
+                 audio_ctx: int = 0, private: bool = False) -> None:
+        #: nothing on disk, neither sound nor text, and never a download: what a
+        #: meeting's sentences need (see ``_transcribe_in_memory``)
+        self._private = private
         self._model_name = model
         self._n_threads = n_threads
         self._prompt = prompt
@@ -200,6 +206,8 @@ class WhisperCppBackend(TranscriptionBackend):
                 "missing and none on PATH"
             )
         model = self._model_path()
+        if self._private:
+            return self._transcribe_in_memory(binary, model, audio, sample_rate, language)
         if not model.is_file():
             # Last-ditch: try to fetch it now (e.g. fallback fired before prewarm).
             self._download_model()
@@ -233,3 +241,45 @@ class WhisperCppBackend(TranscriptionBackend):
                 raise BackendUnavailable(f"whisper.cpp output parse error: {e}") from e
 
         return text or None
+
+    def _transcribe_in_memory(self, binary: str, model: Path, audio: np.ndarray,
+                              sample_rate: int, language: str) -> Optional[str]:
+        """
+        The same run with nothing on disk: the WAV is an anonymous ``memfd``,
+        which vanishes with the processes holding it (a kill included), and the
+        text comes back on stdout. A missing model is an error, never fetched.
+        """
+        if not model.is_file():
+            raise BackendUnavailable(f"whisper.cpp model not downloaded: {self._model_name}")
+        data = to_mono_16k(audio, sample_rate)
+        pcm16 = (np.clip(data, -1.0, 1.0) * 32767.0).astype(np.int16)
+        long = len(pcm16) > _WINDOW_SEC * WHISPER_RATE
+        fd = os.memfd_create("loquivox-sentence", 0)
+        try:
+            with os.fdopen(fd, "wb", closefd=False) as wav:
+                wav_write(wav, WHISPER_RATE, pcm16)
+            cmd = self._build_cmd(binary, model, f"/proc/self/fd/{fd}", "", language, long)
+            del cmd[cmd.index("-oj"):cmd.index("-of") + 2]
+            if not (long or self._audio_ctx):
+                # whisper encodes 30 s whatever the length: cut to the sentence,
+                # it is several times faster. Under ~10 s base starts inventing.
+                cmd += ["-ac", str(min(1500, max(512, len(pcm16) // 320 + 128)))]
+            # Greedy: as accurate as the beam of 5 here (measured) and twice as fast.
+            cmd += ["-bs", "1", "-bo", "1"]
+            leash = shutil.which("setpriv")  # must not outlive the app, holding the sound
+            if leash:
+                cmd = [leash, "--pdeathsig", "KILL", *cmd]
+            try:
+                proc = subprocess.run(cmd, capture_output=True, pass_fds=(fd,), timeout=600)
+            except Exception as e:
+                raise BackendUnavailable(
+                    f"whisper.cpp invocation failed: {type(e).__name__}") from None
+        finally:
+            os.ftruncate(fd, 0)
+            os.close(fd)
+            pcm16[:] = 0
+        if proc.returncode != 0:  # no stderr here: it could quote the audio's words
+            raise BackendUnavailable(f"whisper.cpp failed (rc={proc.returncode})")
+        lines = (_STAMP.sub("", line) for line in
+                 proc.stdout.decode(errors="replace").splitlines())
+        return " ".join(" ".join(t for t in lines if not _NON_SPEECH.match(t)).split()) or None
