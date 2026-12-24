@@ -12,8 +12,9 @@ it reads public-domain French speech (MLS French = LibriVox, CC BY 4.0).
         --cli <venv>/lib/loquivox/whisper-cli \
         --model ~/.local/share/loquivox/models/ggml-base.bin --model ggml-small.bin
 
-``whole``: one call on the whole excerpt, ``-nt`` as ``WhisperCppBackend`` does;
-``whole-ts``: the same with timestamps (notes at the end). ``clips``: one call
+``whole``: one call on the whole excerpt, with ``-nt`` (what ``WhisperCppBackend``
+did until 24/12/2026; it now keeps ``-nt`` for 30 s of audio or less);
+``whole-ts``: the same with timestamps, as it does past 30 s (notes at the end). ``clips``: one call
 per utterance (notes as the meeting goes), model reloaded each time, as
 ``WhisperCppBackend`` does today.
 """
