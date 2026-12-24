@@ -1,0 +1,47 @@
+[
+ {
+  "model": "Qwen2.5-Coder-7B-Instruct-Q4_K_M (CPU)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 209.52893442999994,
+  "words": 3634,
+  "wer": 0.10309829059829057,
+  "load": 7.525390625,
+  "text": "{\n  \"decisions\": [\n    \"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7.\",\n    \"Pas de paiements en plusieurs fois dans cette version.\",\n    \"On reste chez notre hébergeur, pas de migration avant juin au moins.\",\n    \"On enlève l'inscription par SMS, courriel seulement.\"\n  ],\n  \"actions\": [\n    {\n      \"qui\": \"Karim\",\n      \"quoi\": \"Bug de fuseau avant vendredi\",\n      \"echeance\": \"vendredi\"\n    },\n    {\n      \"qui\": \"Julie\",\n      \"quoi\": \"Les maquettes de l'écran de confirmation\",\n      \"echeance\": \"mardi\"\n    },\n    {\n      \"qui\": \"Thomas\",\n      \"quoi\": \"Les tests de charge la semaine du 4 janvier\",\n      \"echeance\": \"semaine du 4 janvier\"\n    },\n    {\n      \"qui\": \"MOI\",\n      \"quoi\": \"Prévenir la mairie du report\",\n      \"echeance\": \"\"\n    },\n    {\n      \"qui\": \"MOI\",\n      \"quoi\": \"Relire le contrat d'hébergement\",\n      \"echeance\": \"\"\n    },\n    {\n      \"qui\": \"Toma\",\n      \"quoi\": \"Documentation de l'API pour les partenaires\",\n      \"echeance\": \"\"\n    }\n  ]\n}",
+  "in": 8098,
+  "out": 311,
+  "cost": 0.0,
+  "read_tps": 53.59242010199396,
+  "write_tps": 5.306839036450588
+ },
+ {
+  "model": "Qwen2.5-Coder-7B-Instruct-Q4_K_M (CPU)",
+  "case": "seminaire",
+  "run": 1,
+  "seconds": 328.848206906001,
+  "words": 3748,
+  "wer": 0.09735202492211836,
+  "load": 9.9736328125,
+  "text": "{\n  \"decisions\": [\n    {\n      \"texte\": \"Le séminaire se fait à Lyon.\"\n    },\n    {\n      \"texte\": \"Les dates sont fixées : dix-huit et dix-neuf mars.\"\n    },\n    {\n      \"texte\": \"Le budget est plafonné à douze mille euros.\"\n    },\n    {\n      \"texte\": \"Il n'y a pas d'intervenant externe cette année.\"\n    },\n    {\n      \"texte\": \"Nadia demande des devis à trois hôtels avant le quinze janvier.\"\n    },\n    {\n      \"texte\": \"Benoît réserve les billets de train quand l'hôtel est confirmé.\"\n    },\n    {\n      \"texte\": \"Sophie prépare l'atelier sur la feuille de route avec une demi-journée.\"\n    },\n    {\n      \"texte\": \"Le sondage sur les régimes alimentaires est envoyé lundi.\"\n    },\n    {\n      \"texte\": \"Le budget est validé par Marc.\"\n    }\n  ],\n  \"actions\": [\n    {\n      \"qui\": \"Nadia\",\n      \"quoi\": \"Demander des devis à trois hôtels avant le quinze janvier.\",\n      \"echeance\": \"Avant le quinze janvier\"\n    },\n    {\n      \"qui\": \"Benoît\",\n      \"quoi\": \"Réserver les billets de train quand l'hôtel est confirmé.\",\n      \"echeance\": \"Une fois l'hôtel confirmé\"\n    },\n    {\n      \"qui\": \"Sophie\",\n      \"quoi\": \"Préparer l'atelier sur la feuille de route avec une demi-journée.\",\n      \"echeance\": \"L'après-midi du jeudi\"\n    },\n    {\n      \"qui\": \"MOI\",\n      \"quoi\": \"Envoyer le sondage sur les régimes alimentaires lundi.\",\n      \"echeance\": \"Lundi\"\n    },\n    {\n      \"qui\": \"MOI\",\n      \"quoi\": \"Faire valider le budget par Marc.\",\n      \"echeance\": \"À la fin de la réunion\"\n    }\n  ]\n}",
+  "in": 9834,
+  "out": 472,
+  "cost": 0.0,
+  "read_tps": 48.32911662527951,
+  "write_tps": 3.7609981347285832
+ },
+ {
+  "model": "Qwen2.5-Coder-7B-Instruct-Q4_K_M (CPU)",
+  "case": "erp",
+  "run": 1,
+  "seconds": 705.6701790219995,
+  "words": 7301,
+  "wer": 0.09761936427716456,
+  "load": 16.37158203125,
+  "text": "{\n  \"decisions\": [\n    {\n      \"texte\": \"La machine à café est un risque projet majeur.\"\n    },\n    {\n      \"texte\": \"La date de bascule est fixée au 1er avril.\"\n    },\n    {\n      \"texte\": \"Les saisies comptables seront gelées les deux derniers jours de mars.\"\n    },\n    {\n      \"texte\": \"La formation se fera en présentiel, par groupes de huit.\"\n    },\n    {\n      \"texte\": \"La formation se tiendra dans la grande salle de l'étage.\"\n    }\n  ],\n  \"actions\": [\n    {\n      \"qui\": \"Claire\",\n      \"quoi\": \"Chiffrer le coût de l'archivage (options avec coûts par an).\",\n      \"echeance\": \"À voir les montants.\"\n    },\n    {\n      \"qui\": \"Laurence\",\n      \"quoi\": \"Nettoyer la base de données des clients avant l'importation.\",\n      \"echeance\": \"Avant fin février.\"\n    },\n    {\n      \"qui\": \"Rachid\",\n      \"quoi\": \"Ouvrir un ticket chez l'éditeur pour le connecteur bancaire.\",\n      \"echeance\": \"À faire.\"\n    },\n    {\n      \"qui\": \"Claire\",\n      \"quoi\": \"Vérifier les imprimantes d'étiquettes pour le nouveau logiciel.\",\n      \"echeance\": \"À faire.\"\n    },\n    {\n      \"qui\": \"Amélie\",\n      \"quoi\": \"Rédiger le plan de formation pour le 20 janvier.\",\n      \"echeance\": \"À faire.\"\n    },\n    {\n      \"qui\": \"MOI\",\n      \"quoi\": \"Présenter le nouveau planning à la direction le jeudi prochain.\",\n      \"echeance\": \"À faire.\"\n    }\n  ]\n}",
+  "in": 17707,
+  "out": 416,
+  "cost": 0.0,
+  "read_tps": 32.600485214597384,
+  "write_tps": 2.5563424182847747
+ }
+]

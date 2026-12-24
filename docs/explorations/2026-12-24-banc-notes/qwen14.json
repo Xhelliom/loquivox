@@ -1,0 +1,32 @@
+[
+ {
+  "model": "Qwen3-14B-Q4_K_M (CPU)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 423.85515742699863,
+  "words": 3634,
+  "wer": 0.10309829059829057,
+  "load": 10.84716796875,
+  "text": "{\n  \"decisions\": [\n    \"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7 janvier.\",\n    \"On supprime l'inscription par SMS, on garde uniquement le courriel.\",\n    \"On ne fait pas de paiement en plusieurs fois dans cette version, on paie en une seule fois.\",\n    \"On garde l'hébergement actuel, pas de migration avant juin au moins.\",\n    \"On ne met pas en place le mode sombre.\"\n  ],\n  \"actions\": [\n    {\"qui\": \"Karim\", \"quoi\": \"Corriger le bug de fuseau horaire avant vendredi\", \"echeance\": \"vendredi\"},\n    {\"qui\": \"Karim\", \"quoi\": \"Écrire la documentation de l'API pour les partenaires\", \"echeance\": \"\"},\n    {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation\", \"echeance\": \"mardi\"},\n    {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge la semaine du 4 janvier\", \"echeance\": \"semaine du 4 janvier\"},\n    {\"qui\": \"MOI\", \"quoi\": \"Prévenir la mairie du report de la mise en production\", \"echeance\": \"\"},\n    {\"qui\": \"MOI\", \"quoi\": \"Relire le contrat d'hébergement\", \"echeance\": \"\"},\n    {\"qui\": \"Inconnu\", \"quoi\": \"Mettre à jour la foire aux questions\", \"echeance\": \"\"}\n  ]\n}",
+  "in": 8102,
+  "out": 351,
+  "cost": 0.0,
+  "read_tps": 29.10777606764903,
+  "write_tps": 2.405687694558274
+ },
+ {
+  "model": "Qwen3-14B-Q4_K_M (CPU)",
+  "case": "seminaire",
+  "run": 1,
+  "seconds": 663.0698143470036,
+  "words": 3748,
+  "wer": 0.09735202492211836,
+  "load": 6.37353515625,
+  "text": "{\n  \"decisions\": [\n    \"Le séminaire d'équipe aura lieu à Lyon les 18 et 19 mars.\",\n    \"Le budget plafonné à 12 000 euros couvre tout, y compris les hébergements, les repas, les trains, les salles et les activités.\",\n    \"Aucun intervenant externe ne sera invité cette année.\"\n  ],\n  \"actions\": [\n    {\n      \"qui\": \"Nadia\",\n      \"quoi\": \"Demander des devis à trois hôtels à Lyon avec une salle de réunion incluse, avant le 15 janvier.\",\n      \"echeance\": \"15 janvier\"\n    },\n    {\n      \"qui\": \"Nadia\",\n      \"quoi\": \"Proposer deux options d'activité d'équipe pour le jeudi soir.\",\n      \"echeance\": \"\"\n    },\n    {\n      \"qui\": \"Benoît\",\n      \"quoi\": \"Réserver les billets de train une fois que l'hôtel est confirmé.\",\n      \"echeance\": \"\"\n    },\n    {\n      \"qui\": \"Sophie\",\n      \"quoi\": \"Préparer l'atelier sur la feuille de route avec une demi-journée dédiée.\",\n      \"echeance\": \"\"\n    },\n    {\n      \"qui\": \"MOI\",\n      \"quoi\": \"Envoyer un sondage sur les régimes alimentaires lundi.\",\n      \"echeance\": \"lundi\"\n    },\n    {\n      \"qui\": \"MOI\",\n      \"quoi\": \"Faire valider le budget par Marc.\",\n      \"echeance\": \"\"\n    }\n  ]\n}",
+  "in": 9838,
+  "out": 356,
+  "cost": 0.0,
+  "read_tps": 28.27834272136657,
+  "write_tps": 1.1276076438953058
+ }
+]

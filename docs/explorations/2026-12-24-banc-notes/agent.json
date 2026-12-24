@@ -1,0 +1,80 @@
+[
+ {
+  "model": "claude-sonnet-5-6",
+  "case": "appli",
+  "run": 1,
+  "seconds": 7.490696478000245,
+  "words": 3634,
+  "wer": 0.10309829059829057,
+  "load": 43.53173828125,
+  "text": "{\"decisions\": [{\"texte\": \"La mise en production de la version 2 est reportée au 14 janvier, au lieu du 7.\"}, {\"texte\": \"L'inscription par SMS est supprimée : l'inscription se fait uniquement par courriel.\"}, {\"texte\": \"Pas de paiement en plusieurs fois dans la version 2 : le paiement se fait en une fois.\"}, {\"texte\": \"L'hébergeur actuel est conservé, sans migration avant juin au moins.\"}, {\"texte\": \"Pas de mode sombre.\"}], \"actions\": [{\"qui\": \"Karim\", \"quoi\": \"Corriger le bug de fuseau horaire à l'affichage des créneaux du calendrier.\", \"echeance\": \"avant vendredi\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation (téléphone et ordinateur), avec récapitulatif, ajout à l'agenda et mention claire que la demande est en attente de validation.\", \"echeance\": \"mardi\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge par paliers sur l'environnement de recette.\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production au 14 janvier, avec les explications.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Relire le contrat d'hébergement (reconduction tacite, engagement de disponibilité, sauvegardes).\", \"echeance\": \"\"}, {\"qui\": \"Karim\", \"quoi\": \"Rédiger la documentation de l'API pour les partenaires, en expliquant notamment le champ « dispo2 ».\", \"echeance\": \"\"}, {\"qui\": \"inconnu\", \"quoi\": \"Mettre à jour la foire aux questions pour la version 2 (captures d'écran, suppression du code par SMS, montant de la caution).\", \"echeance\": \"\"}]}",
+  "in": 11349,
+  "out": 1126,
+  "cost": 0.033958
+ },
+ {
+  "model": "claude-sonnet-5-6",
+  "case": "appli",
+  "run": 2,
+  "seconds": 6.416987696000433,
+  "words": 3634,
+  "wer": 0.10309829059829057,
+  "load": 42.76806640625,
+  "text": "{\"decisions\": [{\"texte\": \"Pas de mode sombre.\"}, {\"texte\": \"Suppression de l'inscription par SMS : inscription par courriel uniquement.\"}, {\"texte\": \"Pas de paiement en plusieurs fois dans la version 2 : le paiement se fait en une fois.\"}, {\"texte\": \"On garde l'hébergeur actuel : pas de migration avant juin au moins.\"}, {\"texte\": \"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7.\"}], \"actions\": [{\"qui\": \"Karim\", \"quoi\": \"Corriger le bug de fuseau horaire à l'affichage des créneaux du calendrier.\", \"echeance\": \"avant vendredi\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation (versions téléphone et ordinateur, avec récapitulatif, ajout à l'agenda et mention claire « en attente de validation »).\", \"echeance\": \"mardi\"}, {\"qui\": \"moi\", \"quoi\": \"Relire le contrat d'hébergement (reconduction tacite, engagement de disponibilité, sauvegardes).\", \"echeance\": \"\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge de la version 2.\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production et l'expliquer.\", \"echeance\": \"\"}, {\"qui\": \"Karim\", \"quoi\": \"Rédiger la documentation de l'API pour les partenaires, en expliquant notamment le champ « dispo2 ».\", \"echeance\": \"\"}, {\"qui\": \"inconnu\", \"quoi\": \"Mettre à jour la foire aux questions pour la version 2 (captures d'écran, suppression du code par SMS, montant de la caution).\", \"echeance\": \"\"}]}",
+  "in": 11349,
+  "out": 1067,
+  "cost": 0.033368
+ },
+ {
+  "model": "claude-sonnet-5-6",
+  "case": "seminaire",
+  "run": 1,
+  "seconds": 6.085489675000645,
+  "words": 3748,
+  "wer": 0.09735202492211836,
+  "load": 43.12451171875,
+  "text": "{\"decisions\": [{\"texte\": \"Le séminaire d'équipe se tiendra à Lyon (Annecy est écartée).\"}, {\"texte\": \"Il aura lieu les jeudi 18 et vendredi 19 mars.\"}, {\"texte\": \"Le budget est plafonné à 12 000 € tout compris (hôtel, repas, train, salle, activité, cafés), sous réserve de validation par Marc.\"}, {\"texte\": \"Les déplacements se feront en train, pas en minibus.\"}, {\"texte\": \"Il n'y aura pas d'intervenant externe cette année.\"}], \"actions\": [{\"qui\": \"Nadia\", \"quoi\": \"Demander des devis à trois hôtels à Lyon, salle de réunion incluse, en essayant d'en avoir un près d'une gare\", \"echeance\": \"avant le 15 janvier\"}, {\"qui\": \"Nadia\", \"quoi\": \"Proposer deux options d'activité d'équipe pour le jeudi soir, avec leur prix (une calme, une plus remuante)\", \"echeance\": \"\"}, {\"qui\": \"Benoît\", \"quoi\": \"Réserver les billets de train\", \"echeance\": \"une fois l'hôtel confirmé\"}, {\"qui\": \"Sophie\", \"quoi\": \"Préparer l'atelier sur la feuille de route (prévu sur une demi-journée)\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Envoyer le sondage sur les régimes alimentaires et allergies, avec une case libre\", \"echeance\": \"lundi\"}, {\"qui\": \"moi\", \"quoi\": \"Faire valider le budget de 12 000 € par Marc\", \"echeance\": \"\"}]}",
+  "in": 13476,
+  "out": 961,
+  "cost": 0.036562
+ },
+ {
+  "model": "claude-sonnet-5-6",
+  "case": "seminaire",
+  "run": 2,
+  "seconds": 5.151390566999908,
+  "words": 3748,
+  "wer": 0.09735202492211836,
+  "load": 42.9541015625,
+  "text": "{\"decisions\": [{\"texte\": \"Le séminaire d'équipe aura lieu à Lyon (Annecy est écartée).\"}, {\"texte\": \"Le séminaire se tiendra les jeudi 18 et vendredi 19 mars.\"}, {\"texte\": \"Le budget est plafonné à 12 000 € tout compris (hôtel, repas, train, salle, activité), sous réserve de validation par Marc.\"}, {\"texte\": \"Pas d'intervenant externe cette année.\"}, {\"texte\": \"Les déplacements se feront en train (pas de minibus).\"}, {\"texte\": \"Le programme comprendra un atelier sur la feuille de route.\"}], \"actions\": [{\"qui\": \"Nadia\", \"quoi\": \"Demander des devis à trois hôtels à Lyon, salle de réunion incluse, en essayant d'en avoir un près de la gare\", \"echeance\": \"avant le 15 janvier\"}, {\"qui\": \"Nadia\", \"quoi\": \"Proposer deux options d'activité d'équipe pour le jeudi soir (une calme, une plus remuante), avec leur prix\", \"echeance\": \"\"}, {\"qui\": \"Benoît\", \"quoi\": \"Réserver les billets de train\", \"echeance\": \"une fois l'hôtel confirmé\"}, {\"qui\": \"Sophie\", \"quoi\": \"Préparer l'atelier sur la feuille de route\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Envoyer le sondage sur les régimes alimentaires et allergies, avec une case libre\", \"echeance\": \"lundi\"}, {\"qui\": \"moi\", \"quoi\": \"Faire valider le budget de 12 000 € par Marc\", \"echeance\": \"\"}]}",
+  "in": 13476,
+  "out": 868,
+  "cost": 0.035632
+ },
+ {
+  "model": "claude-sonnet-5-6",
+  "case": "erp",
+  "run": 1,
+  "seconds": 9.243772325999089,
+  "words": 7301,
+  "wer": 0.09761936427716456,
+  "load": 43.6787109375,
+  "text": "{\"decisions\": [{\"texte\": \"La bascule vers le nouveau logiciel se fera le 1er avril (le 1er janvier et le 1er mars sont écartés).\"}, {\"texte\": \"Seuls deux ans d'historique seront migrés dans le nouveau logiciel, au lieu de cinq.\"}, {\"texte\": \"L'ancien logiciel restera en lecture seule pendant six mois après la bascule.\"}, {\"texte\": \"Les bons de livraison suivront le modèle standard, sans aucun développement spécifique.\"}, {\"texte\": \"Les saisies comptables seront gelées les deux derniers jours de mars.\"}, {\"texte\": \"La formation se fera en présentiel, par groupes de huit (la formation à distance est abandonnée).\"}], \"actions\": [{\"qui\": \"Laurence\", \"quoi\": \"Supprimer les doublons de la base clients.\", \"echeance\": \"avant fin février\"}, {\"qui\": \"Claire\", \"quoi\": \"Chiffrer le coût de l'archivage (deux ou trois options, avec le coût annuel).\", \"echeance\": \"\"}, {\"qui\": \"Rachid\", \"quoi\": \"Faire un essai de migration à blanc et examiner les rejets.\", \"echeance\": \"mi-février\"}, {\"qui\": \"Rachid\", \"quoi\": \"Ouvrir un ticket chez l'éditeur au sujet du connecteur bancaire, avec le nom de la banque et le format des relevés.\", \"echeance\": \"\"}, {\"qui\": \"inconnu\", \"quoi\": \"Vérifier les imprimantes d'étiquettes.\", \"echeance\": \"\"}, {\"qui\": \"Laurence\", \"quoi\": \"Vérifier les droits d'accès (profils utilisateurs).\", \"echeance\": \"\"}, {\"qui\": \"Amélie\", \"quoi\": \"Rédiger le plan de formation.\", \"echeance\": \"20 janvier\"}, {\"qui\": \"Amélie\", \"quoi\": \"Désigner un référent par service, après en avoir parlé aux chefs d'équipe.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Présenter le nouveau planning à la direction.\", \"echeance\": \"jeudi prochain\"}, {\"qui\": \"moi\", \"quoi\": \"Réserver la salle de formation.\", \"echeance\": \"\"}]}",
+  "in": 24341,
+  "out": 1526,
+  "cost": 0.063942
+ },
+ {
+  "model": "claude-sonnet-5-6",
+  "case": "erp",
+  "run": 2,
+  "seconds": 8.733108730999447,
+  "words": 7301,
+  "wer": 0.09761936427716456,
+  "load": 44.05126953125,
+  "text": "{\"decisions\": [{\"texte\": \"La bascule vers le nouveau logiciel se fait le 1er avril (les dates du 1er janvier et du 1er mars sont abandonnées).\"}, {\"texte\": \"Seuls deux ans d'historique sont migrés dans le nouveau logiciel, au lieu de cinq.\"}, {\"texte\": \"L'ancien logiciel reste en lecture seule pendant six mois après la bascule.\"}, {\"texte\": \"Les bons de livraison suivent le modèle standard du nouveau logiciel, sans développement spécifique.\"}, {\"texte\": \"Les saisies comptables sont gelées les deux derniers jours de mars.\"}, {\"texte\": \"La formation se fait en présentiel, par groupes de huit (la formation à distance est abandonnée).\"}], \"actions\": [{\"qui\": \"Laurence\", \"quoi\": \"Supprimer les doublons de la base clients.\", \"echeance\": \"avant fin février\"}, {\"qui\": \"Claire\", \"quoi\": \"Chiffrer le coût des options d'archivage (coût annuel).\", \"echeance\": \"\"}, {\"qui\": \"Rachid\", \"quoi\": \"Faire un essai de migration à blanc et examiner les rejets.\", \"echeance\": \"mi-février\"}, {\"qui\": \"Rachid\", \"quoi\": \"Ouvrir un ticket chez l'éditeur au sujet du connecteur bancaire, avec le nom de la banque et le format des relevés.\", \"echeance\": \"\"}, {\"qui\": \"inconnu\", \"quoi\": \"Vérifier les imprimantes d'étiquettes.\", \"echeance\": \"\"}, {\"qui\": \"Laurence\", \"quoi\": \"Vérifier le paramétrage des droits d'accès.\", \"echeance\": \"\"}, {\"qui\": \"Amélie\", \"quoi\": \"Rédiger le plan de formation, en présentiel par groupes de huit.\", \"echeance\": \"20 janvier\"}, {\"qui\": \"Amélie\", \"quoi\": \"Désigner un référent par service, après avoir parlé aux chefs d'équipe.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Présenter le nouveau planning à la direction.\", \"echeance\": \"jeudi prochain\"}, {\"qui\": \"moi\", \"quoi\": \"Réserver la salle de formation (prévoir prises et chauffage).\", \"echeance\": \"\"}]}",
+  "in": 24341,
+  "out": 1484,
+  "cost": 0.063522
+ }
+]
