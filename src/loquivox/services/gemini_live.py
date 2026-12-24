@@ -74,6 +74,7 @@ from loquivox.i18n import _
 from loquivox.services import media
 from loquivox.services.consent import STILL_WAITING, TRANSCRIPT_WAIT
 from loquivox.services.live_audio import SPEECH_TAIL_TIMEOUT, LiveAudio  # noqa: F401
+from loquivox.services.talk import ALREADY_WORKING
 from loquivox.state import STATE
 from loquivox.transcription.streaming import float32_to_pcm16
 
@@ -116,6 +117,13 @@ HELD_HINT: str = (
     "else, call " + CONSULT_TOOL + ".]")
 
 
+#: the result of a call the server cancelled (the user spoke again): a response
+#: to that id is discarded, so it goes back as a message the model has to say
+ORPHAN_FRAME: str = (
+    "[The task the user asked for is over, and you have not told them yet. Say "
+    "this result now, in their language, in your own words:]\n{output}")
+
+
 #: after a go_away, how long the current reply may finish on the old connection:
 #: ``time_left`` minus the margin, or the fallback when the server gives none
 GOAWAY_MARGIN = 3.0
@@ -147,6 +155,12 @@ class GeminiLive(LiveAudio):
         #: or ``interrupted``
         self._speaking = False
         self._context_pushed = ""
+        #: calls the server cancelled, what was answered to each id, and the
+        #: results waiting to be said another way (``push_result``)
+        self._cancelled: set = set()
+        self._answered: Dict[str, str] = {}
+        self._orphans: list = []
+        self._calls_lock = threading.Lock()
         #: latest ``session_resumption_update.new_handle``; a go_away reopens with it
         self._handle_token: Optional[str] = None
         self._goaway = False
@@ -265,11 +279,15 @@ class GeminiLive(LiveAudio):
         Hand a desk's message to the model between two turns — what a *source*
         sends (nothing called it, so there is no call to answer; a tool's answer
         goes back on its own call). ``take()`` has framed it as data.
+
+        Also the way out for the result of a cancelled call (``ORPHAN_FRAME``).
         """
-        if self._conn is None or self._stop or not self._session.desks.ready():
+        if self._conn is None or self._stop or not (self._orphans or self._session.desks.ready()):
             return False
         if not self._quiet() or "user" in self._live:
             return False
+        if self._orphans:
+            return self._say_orphan()
         found = self._session.desks.take(voice=self._session.turns)
         if found is None:
             return False
@@ -286,6 +304,29 @@ class GeminiLive(LiveAudio):
             print(f"⚠️  {plugin.name} result not sent to the Gemini session: {e}")
             return False
         return True
+
+    def _say_orphan(self) -> bool:
+        """Hand over, between two turns, the oldest result whose call was cancelled."""
+        try:
+            asyncio.run_coroutine_threadsafe(self._conn.send_client_content(
+                turns={"role": "user", "parts": [
+                    {"text": ORPHAN_FRAME.format(output=self._orphans[0])}]},
+                turn_complete=True), self._loop)
+        except Exception as e:      # kept: the next tick tries again
+            print(f"⚠️  Cancelled call's result not sent to the Gemini session: {e}")
+            return False
+        self._orphans.pop(0)
+        self._asked_at = time.monotonic()
+        return True
+
+    def _on_cancellation(self, ids) -> None:
+        """The server gave up on these calls; the work ran, so its result is still owed."""
+        with self._calls_lock:
+            for key in ids:
+                print(f"🧠 Call {key} cancelled by the server: its result will be said apart")
+                self._cancelled.add(key)
+                if key in self._answered:       # sent, but too late to be taken
+                    self._orphans.append(self._answered.pop(key))
 
     # --- the screen, on request ----------------------------------------------
 
@@ -388,16 +429,25 @@ class GeminiLive(LiveAudio):
         except Exception as e:
             print(f"⚠️  Function call {name} failed: {e}")
             output = f"Error: {e}"
-        if output == STILL_WAITING:
+        if output == ALREADY_WORKING:
+            scheduling = "SILENT"   # the call in progress brings the result
+        elif output == STILL_WAITING:
             # A question is already out and nobody has answered it: asking again
             # would only repeat it (measured: the voice model re-called ten times a
             # second). The answer, when it comes, runs the action without this call.
             scheduling = "SILENT"
         if self._stop:
             return   # the session is closing: nobody is left to hear it
+        key = getattr(call, "id", None)
         try:
+            with self._calls_lock:
+                if scheduling != "SILENT":
+                    if key in self._cancelled:
+                        self._orphans.append(output)
+                        return
+                    self._answered[key] = output
             asyncio.run_coroutine_threadsafe(self._conn.send_tool_response(
-                function_responses=[{"id": getattr(call, "id", None), "name": name,
+                function_responses=[{"id": key, "name": name,
                                      "response": {"output": output},
                                      "scheduling": scheduling}]), self._loop)
             if scheduling != "SILENT":
@@ -413,7 +463,7 @@ class GeminiLive(LiveAudio):
         started = time.time()
         answer = self._session.consult()
         print(f"🧠 Consult ({time.time() - started:.1f}s): '{answer}'")
-        if answer and answer != STILL_WAITING and self._session.desks.consent.awaiting:
+        if answer and answer not in (STILL_WAITING, ALREADY_WORKING) and self._session.desks.consent.awaiting:
             # Measured: told only the question, the voice model — which had just
             # heard a yes — called again at once, ten times a second, instead of asking.
             answer += HELD_HINT
@@ -596,6 +646,9 @@ class GeminiLive(LiveAudio):
                 left = GOAWAY_FALLBACK
             self._goaway = True
             self._goaway_deadline = time.monotonic() + max(left - GOAWAY_MARGIN, 0.0)
+        cancelled = getattr(getattr(message, "tool_call_cancellation", None), "ids", None)
+        if cancelled:
+            self._on_cancellation(cancelled)
         for call in getattr(getattr(message, "tool_call", None), "function_calls", None) or []:
             self._working[id(call)] = time.monotonic()
             threading.Thread(target=self._call, args=(call,), daemon=True).start()

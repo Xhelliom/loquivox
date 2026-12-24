@@ -27,6 +27,7 @@ LONG = 60.0
 def _elapse(talk, seconds: float = LONG) -> None:
     """As if nothing had happened for that long, work included."""
     talk._last_activity -= seconds
+    talk._renewed -= seconds
     for key in talk._working:
         talk._working[key] -= seconds
 
@@ -115,7 +116,7 @@ def test_stuck_work_openai():
 
 def test_stuck_plugin_answer():
     talk = types.SimpleNamespace(idle_for=lambda: LONG)
-    session = types.SimpleNamespace(desks=types.SimpleNamespace(coming=lambda: True))
+    session = types.SimpleNamespace(desks=types.SimpleNamespace(coming=lambda: True, works=lambda: []))
     seen = [float("-inf")]
     assert ModeHandler._companion_idle(talk, session, seen) == 0.0
     seen[0] -= live_audio.work_max() + 1

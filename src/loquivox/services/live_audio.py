@@ -47,12 +47,14 @@ REPLY_WAIT: float = 8.0
 HEARD_LEVEL: float = 0.02
 
 
-def work_max() -> float:
+def work_max(desks=None) -> float:
     """
     How long work in flight may hold a silent session open: the agent loop's own
-    bound plus its last tool call. Past that it is stuck, not slow.
+    bound, or the longer one of a plugin that bounds its own work, plus the last
+    tool call. Past that it is stuck, not slow.
     """
-    return config_module.CFG.AGENT_MAX_SEC + 90.0
+    own = [w.seconds for w in getattr(desks, "works", list)()]
+    return max([config_module.CFG.AGENT_MAX_SEC, *own]) + 90.0
 
 
 class LiveAudio:
@@ -60,6 +62,7 @@ class LiveAudio:
 
     IN_RATE: int = 24000
     OUT_RATE: int = 24000
+    _renewed: float = 0.0
 
     def _init_turns(self) -> None:
         #: the turn being transcribed right now, per role: text and when the
@@ -78,6 +81,8 @@ class LiveAudio:
         self._asked_at: Optional[float] = None
         #: delegations / function calls in flight, with when each started
         self._working: Dict[object, float] = {}
+        #: when the user last spoke while something was at work
+        self._renewed = 0.0
 
     def _init_audio(self) -> None:
         #: the jitter buffer, all under ``_audio_lock``: output chunks as
@@ -263,7 +268,10 @@ class LiveAudio:
         transcript) and nothing at work, unless stuck (``work_max``).
         """
         now = time.monotonic()
-        if self._live or any(now - t < work_max() for t in list(self._working.values())):
+        # a sentence said during a long task restarts it (``TalkSession._with_tools``)
+        longest = work_max(getattr(getattr(self, "_session", None), "desks", None))
+        if self._live or any(now - max(t, self._renewed) < longest
+                             for t in list(self._working.values())):
             return 0.0
         return now - self._last_activity
 
@@ -331,6 +339,8 @@ class LiveAudio:
         from loquivox.managers.chat import ChatManager
 
         ChatManager.add_message("user", f"🗣️ {text}")
+        if self._working:
+            self._renewed = time.monotonic()
         self._session.add_user(text)
         # Only a briefing ends on a phrase: a chat ends on the key, and
         # "vas-y, écris ça" is the model's cue to call the write tool.

@@ -89,6 +89,9 @@ EXPLAIN_FRAME = (
     "has asked for it out loud, never on your own."
 )
 
+#: the longest a plugin that bounds its own work (``Plugin.work``) may run
+LONG_WORK_SEC = 180.0
+
 #: several held messages (the user was away or silent) are handed over as one
 #: summary to give, never one session per message
 DIGEST_FRAME = (
@@ -209,6 +212,12 @@ class Plugin:
     #: was done that nothing has checked yet, ``unverified(turns, reply)`` gives
     #: the sentence to say instead of the reply, or "" (the agent loop only).
     checker: Any = None
+    #: for a plugin whose work is longer than the agent loop's bounds, and which
+    #: bounds it itself: ``going()`` = a round that used the tool is not cut by
+    #: the loop's; ``cut()`` = why it was stopped before the end, "" if it was
+    #: not; ``mark()`` then ``done(mark)`` = what really ran since, one line each;
+    #: ``seconds`` = the longest it lasts
+    work: Any = None
     #: not offered until ``Desks.load`` / ``Desks.find`` put it on the table:
     #: dozens of tools slow the voice and lose the model, so most of a big
     #: family waits for ``find_tools``.
@@ -664,6 +673,16 @@ class Desks:
         return held[0][0].plugin, {"role": "system", "content": DIGEST_FRAME.format(
             total=total, shown=shown, items=items)}
 
+    def works(self) -> list:
+        """Every plugin's own bounds (``Plugin.work``), once each."""
+        return list({id(w): w for d in self._desks.values()
+                     if (w := d.plugin.work) is not None and d.plugin.enabled()}.values())
+
+    def going(self, names: List[str]) -> bool:
+        """Whether one of these tools is at work within bounds of its own."""
+        return any((d := self._desks.get(n)) is not None and d.plugin.work is not None
+                   and d.plugin.work.going() for n in names)
+
     def _checkers(self) -> list:
         return list({id(c): c for d in self._desks.values()
                      if (c := d.plugin.checker) is not None}.values())
@@ -671,6 +690,11 @@ class Desks:
     def pending_check(self) -> bool:
         """Something was done that no checker has looked at: say nothing of it yet."""
         return any(c.pending() for c in self._checkers())
+
+    def settle_checks(self) -> None:
+        """What was done has been told from the code's own record: nothing left to check."""
+        for checker in self._checkers():
+            checker.forget()
 
     def unverified(self, turns: list, reply: str) -> str:
         """What to say instead of ``reply`` when what it claims cannot be seen, or ""."""

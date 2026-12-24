@@ -83,7 +83,8 @@ for said in ("C'est fait, le dossier est créé.", "Voilà.", "Le dossier Photos
              "La fenêtre est active. Que voulez‑vous faire ensuite ?"):
     assert b.claims_success(said), said
 for said in ("", "Je n'ai pas réussi à le renommer.", "Je n’ai pas pu faire ça.", "desktop_click failed: no row",
-             "desktop keys was done, but I could not finish the rest in time.", "Quel fichier faut-il renommer ?",
+             "I stopped before the end: out of time. Done: Press enter in Files.",
+             "Je me suis arrêté avant la fin : tu as dit stop. Rien n'a été fait.", "Quel fichier faut-il renommer ?",
              "Je ne peux pas cliquer sur ce contrôle.", "Je n'arrive pas à ouvrir ce dossier."):
     assert not b.claims_success(said), said
 assert b.verdict(True, "Je n'ai pas réussi.") == b.OK          # the state decides, both ways

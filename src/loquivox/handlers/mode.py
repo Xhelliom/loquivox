@@ -779,7 +779,7 @@ class ModeHandler:
         else:
             if len(plugin_seen) == 1:
                 plugin_seen.append(now)   # since when it has been coming
-            if now - plugin_seen[1] < work_max():
+            if now - plugin_seen[1] < work_max(session.desks):
                 plugin_seen[0] = now
         return min(talk.idle_for(), now - plugin_seen[0])
 

@@ -511,8 +511,10 @@ Electron applications (Obsidian, Discord…) can only be read when started with 
 `ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility`.
 
 Any key, any mouse movement, "stop" or a click on the bubble halts it at once.
-At most 12 actions and 60 s per request. A pointer of its own shows where it is
-about to act (it can be switched off).
+A request may take up to 30 actions and 3 minutes as long as it moves forward; a
+minute without progress ends it. Cut short, it says what was done and what is
+left, and "continue" carries on. A pointer of its own shows where it is about to
+act (it can be switched off).
 
 What you ask for runs at once, even a deletion. It asks **one** question when it
 meets a step that cannot be undone and that you did not ask for, or when the

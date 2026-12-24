@@ -13,7 +13,9 @@ The model never sees it: it gets the plugin's own few tools, and this module hol
   every action;
 * **the halt**: any physical key or mouse movement (evdev), « stop », a click on
   the bubble (``services/interrupt.py``) cancel the request and kill the driver;
-* **bounds**: ``MAX_ACTIONS`` actions and ``MAX_SECONDS`` per request;
+* **bounds**: ``MAX_ACTIONS`` actions and ``MAX_SECONDS`` per request while it
+  moves forward; ``STALL_SECONDS`` or ``STALL_CALLS`` without anything new ends
+  it before (``Pilot`` is the plugin's ``Plugin.work``);
 * **the companion's cursor** says where it is about to act. niri does not say
   where a tiled window is: it is then found in a LOCAL capture by the focus ring
   around it. Position unknown: no pointer, only the text of the action.
@@ -49,7 +51,7 @@ from loquivox.i18n import N_, _
 from loquivox.services import consent, desktop_eyes, interrupt
 from loquivox.services.desktop_driver import BINARY_SHA256, VERSION, driver_path, install, sha256
 from loquivox.services.mcp_tools import RESULT_FRAME
-from loquivox.services.plugins import FAILED, Plugin, register
+from loquivox.services.plugins import FAILED, LONG_WORK_SEC, Plugin, register
 
 # -- the driver's environment ------------------------------------------------------
 #: what the driver is given of our environment: no key, no token
@@ -453,11 +455,14 @@ def walk(node, depth, page):
         if showing and len(out) <= 1500:
             r = node.get_extents(Atspi.CoordType.WINDOW)
             text, t = "", node.get_text_iface()
+            moved = []          # what the capped text does not show: length, caret, selection
             if t is not None and node.get_role_name() != "password text":
                 text = Atspi.Text.get_text(t, 0, min(Atspi.Text.get_character_count(t), 400))
+                moved = [Atspi.Text.get_character_count(t), Atspi.Text.get_caret_offset(t)]
             s = node.get_state_set()
             out.append([node.get_role_name(), node.get_name() or "", r.x, r.y, r.width, r.height, text,
-                        s.contains(Atspi.StateType.CHECKED) or s.contains(Atspi.StateType.PRESSED)])
+                        s.contains(Atspi.StateType.CHECKED) or s.contains(Atspi.StateType.PRESSED),
+                        moved + [s.contains(Atspi.StateType.SELECTED), s.contains(Atspi.StateType.FOCUSED)]])
         count = node.get_child_count()
         if count > 2000: marks.add("truncated")
         for i in range(min(count, 2000)):
@@ -813,7 +818,12 @@ LABEL_SEC = 1.0      # the text shown for an unknown place stays at least that l
 
 
 # -- the pilot -------------------------------------------------------------------------
-MAX_ACTIONS, MAX_SECONDS = 12, 60.0
+MAX_ACTIONS, MAX_SECONDS = 30, LONG_WORK_SEC
+#: without progress (a gesture leaving the window in a state not seen before):
+#: this long, or this many calls that brought nothing new (same reading, failure)
+STALL_SECONDS, STALL_CALLS = 60.0, 8
+#: ends that are the request's own bounds, not the user's halt: nothing latches
+BOUNDS = ("time", "stall", "actions")
 MAX_TEXT, MAX_ROWS = 2000, 6000
 MAX_PAGE = 16000        # a browser: its own controls come before the page
 
@@ -822,6 +832,13 @@ _BOXES = ("generic", "panel", "section", "frame")
 _WHY = {
     "key": "the user pressed a key", "mouse": "the user moved the mouse", "voice": "the user said stop",
     "click": "the user clicked the bubble", "time": f"the {int(MAX_SECONDS)} seconds allowed are over",
+    "stall": "nothing has moved forward for a while", "actions": f"{MAX_ACTIONS} actions already done",
+}
+#: the same, as the user is told (``Pilot.cut``)
+_CUT = {
+    "key": N_("you pressed a key"), "mouse": N_("you moved the mouse"), "voice": N_("you said stop"),
+    "click": N_("you clicked the bubble"), "time": N_("out of time"),
+    "stall": N_("it was not moving forward"), "actions": N_("too many actions for one request"),
 }
 
 
@@ -846,6 +863,11 @@ class Task:
 
     def __init__(self, session: Any) -> None:
         self.session, self.actions, self.stopped = session, 0, ""
+        #: a call has been refused since it was stopped: the request was cut short
+        self.refused = False
+        self.started = self.progressed = time.monotonic()
+        #: calls since the last progress that brought nothing new, and what was seen
+        self.sterile, self.seen = 0, set()
         self.driver: Optional[Driver] = None
         self.watcher: Any = None
         self.ear: Any = None
@@ -862,6 +884,8 @@ class Task:
 class Pilot:
     """The tools' work, one at a time. ``stop`` comes from any other thread."""
 
+    seconds = MAX_SECONDS
+
     def __init__(self) -> None:
         self.task: Optional[Task] = None
         #: why the user halted, kept with or without a task until a turn they
@@ -870,6 +894,8 @@ class Pilot:
         #: what was attempted and not yet checked: {"session", "before": {app: state},
         #: "did": [line]}. It outlives the task: the user's yes starts a new one.
         self.evidence: Optional[Dict[str, Any]] = None
+        #: every gesture sent, as the user would be told it (``done``)
+        self.log: List[str] = []
         self._lock = threading.Lock()           # one tool call at a time
         self._gate = threading.RLock()          # the task's state, never held long
 
@@ -890,7 +916,7 @@ class Pilot:
 
     def stop(self, why: str) -> None:
         with self._gate:
-            if why != "time":
+            if why not in BOUNDS:
                 self.halted, self._said = why, False
             task = self.task
             if task is None or task.stopped:
@@ -938,14 +964,51 @@ class Pilot:
                 task = self.task = Task(session)
                 task.watcher = Watcher(devices, self.stop)
                 task.ear = make_ear()
-                task.timer = threading.Timer(MAX_SECONDS, self._expire, (task,))
-                task.timer.daemon = True
-                task.timer.start()
+                self._arm(task, min(STALL_SECONDS, MAX_SECONDS))
             return self.task
 
+    def _arm(self, task: Task, seconds: float) -> None:
+        task.timer = threading.Timer(seconds, self._expire, (task,))
+        task.timer.daemon = True
+        task.timer.start()
+
     def _expire(self, task: Task) -> None:
-        if self.task is task:
-            self.stop("time")
+        with self._gate:
+            if self.task is not task or task.stopped:
+                return
+            now = time.monotonic()
+            total, still = task.started + MAX_SECONDS - now, task.progressed + STALL_SECONDS - now
+            if min(total, still) > 0.01:        # it has moved since the timer was set
+                self._arm(task, min(total, still))
+                return
+        self.stop("time" if total <= still else "stall")
+
+    def _sterile(self, task: Optional[Task]) -> None:
+        """One more call that brought nothing new."""
+        if task and not task.stopped:
+            task.sterile += 1
+            if task.sterile >= STALL_CALLS:
+                self.stop("stall")
+
+    # ------------------------------------------------------------- its own bounds (Plugin.work)
+    def going(self) -> bool:
+        # stopped with nothing refused yet: the model still gets to answer
+        task = self.task
+        return bool(task and not task.refused and task.stopped in ("", *BOUNDS))
+
+    def cut(self) -> str:
+        task = self.task
+        why = self.halted or (task.stopped if task and task.refused else "")
+        return _(_CUT[why]) if why in _CUT else ""
+
+    def mark(self) -> int:
+        return len(self.log)
+
+    def done(self, mark: int) -> List[str]:
+        return self.log[mark:]
+
+    def forget(self) -> None:
+        self.evidence = None
 
     def _stopped(self, why: str) -> Stopped:
         return Stopped(f"STOPPED: {_WHY.get(why, 'a new request came in')}. Do not call any desktop "
@@ -954,6 +1017,7 @@ class Pilot:
 
     def _guard(self, task: Task) -> None:
         if task.stopped or self.task is not task:
+            task.refused = True
             raise self._stopped(task.stopped)
 
     def _driver(self, task: Task) -> Driver:
@@ -1059,6 +1123,18 @@ class Pilot:
             return f"{app}: {e}"
         return f"{seen}\n{app} shows:\n{shown[:MAX_ROWS]}"
 
+    def _trace(self, win: Dict[str, Any], nodes: Optional[List[list]] = None) -> str:
+        """
+        The window as progress is judged: all the probe says but the places, so a
+        long document growing past what ``state`` shows, or a caret or selection
+        moving through a list, is not mistaken for nothing happening.
+        """
+        try:
+            titles = [(w["app_id"], w.get("title"), w.get("is_focused")) for w in self._windows()]
+            return repr((titles, [n[:2] + n[6:] for n in nodes or probe(win["pid"])]))
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            return ""
+
     def _evidence(self) -> Dict[str, Any]:
         from loquivox.state import STATE
         if self.evidence is None or self.evidence["session"] is not STATE.talk_session:
@@ -1082,7 +1158,7 @@ class Pilot:
         ev, self.evidence = self.evidence, None
         sorry = _("I could not verify that it is done.")
         task = self.task
-        if task and task.stopped not in ("", "time"):      # out of time: reading is still fine
+        if task and task.stopped not in ("", *BOUNDS):     # out of time: reading is still fine
             return f"{sorry} " + _("I was stopped on the way.")
         from loquivox.services.ai import AIService
         said = [f"{t['role']}: {t['content']}" for t in turns[-6:] if t.get("role") in ("user", "assistant")]
@@ -1240,6 +1316,9 @@ class Pilot:
         text, index = rows(tree, MAX_PAGE if web else MAX_ROWS)
         task.read[app] = (found[1], index)
         dead = {int(m) for m in re.findall(r"^\[(\d+)\] .*\((?:no action|disabled)\)", text, re.M)}
+        if (app, text) in task.seen:        # the same reading again
+            self._sterile(task)
+        task.seen.add((app, text))
         task.looked[app] = {name: row for row, (_role, name) in index.items()
                             if name and row not in dead and (app, name) not in task.unclickable}
         more = written(nodes, text, web)
@@ -1369,8 +1448,8 @@ class Pilot:
         task = self._begin()
         self._guard(task)
         if task.actions >= MAX_ACTIONS:
-            raise ValueError(f"{MAX_ACTIONS} actions already done for this request: stop here and "
-                             "say where you are")
+            self.stop("actions")
+            self._guard(task)
         task.actions += 1
         win = self._front(app)
         # a window that cannot be read can still be seen: a picture click goes on
@@ -1385,21 +1464,34 @@ class Pilot:
         win = self._front(app)                    # again: the pointer took half a second
         evidence = self._evidence()
         before = self.state(app, nodes or None)      # read just above: not twice
+        was = self._trace(win, nodes or None)
         evidence["before"].setdefault(app, before)
         try:
             done = send(driver, win)
         except (Stopped, ValueError) as e:
             evidence["did"].append(f"{label}: failed, {e}")
+            self.log.append((_("{what} (interrupted, perhaps half done)") if isinstance(e, Stopped)
+                             else _("{what} (failed)")).format(what=label))
             raise
         finally:
             if cursor:
                 cursor.finish()
         evidence["did"].append(label)
+        self.log.append(_("{what} (effect not seen)").format(what=label))
+        line = len(self.log) - 1
+        if gesture == "wait":
+            self.log[line] = label
         self._guard(task)
         task.read.pop(app, None)                  # the window changed: rows must be read again
         time.sleep(SETTLE)
         evidence["app"], evidence["seen"] = app, False     # a later action outdates a picture
-        if self.state(app) == before and gesture != "wait":
+        after = self.state(app)
+        now = self._trace(win)
+        shown_new = now != was and now not in task.seen
+        task.seen.update((was, now))
+        if after != before or now != was:
+            self.log[line] = label
+        if after == before and gesture != "wait":
             if point is None and target:
                 point = control_centre(nodes, *target)
             # a picture only for what was aimed at: a key that moves the caret,
@@ -1407,6 +1499,9 @@ class Pilot:
             # own check still looks if it claims what the text does not show)
             aimed = point is not None or target is not None
             seen = self._look(app, point, label) if aimed and desktop_eyes.target() else ""
+            shown_new = seen.startswith("YES")
+            if shown_new:
+                self.log[line] = label
             if seen:
                 evidence["seen"] = True
                 evidence["did"].append(f"PICTURE after {label}: {seen}")
@@ -1415,6 +1510,10 @@ class Pilot:
             else:
                 done += (" — sent, but nothing visible changed. Do NOT try it again another way (that "
                          "could undo it): say you could not verify it.")
+        if shown_new:
+            task.progressed, task.sterile = time.monotonic(), 0
+        elif gesture != "wait":
+            self._sterile(task)
         return done
 
     def _show(self, task: Task, win: Dict[str, Any], nodes: List[list], gesture: str, label: str,
@@ -1524,12 +1623,14 @@ def perform(name: str, args: Dict[str, Any]) -> str:
     with PILOT._lock:
         try:
             return getattr(PILOT, TOOLS[name][0])(**args) or "ok"
-        except (Stopped, ValueError) as e:
+        except Stopped as e:
+            return f"{FAILED}{e}"
+        except (ValueError, OSError, subprocess.TimeoutExpired) as e:
+            PILOT._sterile(PILOT.task)
             return f"{FAILED}{e}"
         except TypeError:
+            PILOT._sterile(PILOT.task)
             return f"{FAILED}wrong arguments for {name}"
-        except (OSError, subprocess.TimeoutExpired) as e:
-            return f"{FAILED}{e}"
 
 
 def _frame(tool: str) -> Callable[[str], str]:
@@ -1582,6 +1683,7 @@ def _plugin(name: str) -> Plugin:
         row = args.get("row")
         if row is not None and row not in PILOT.rows_of(str(args.get("app", ""))):
             # a stale row: nothing to agree to, and nothing is sent from here
+            PILOT._sterile(PILOT.task)
             return f"{FAILED}read the window first: rows come from the last desktop_read"
         describe, key = _describe(name, args)
         policy = consent.policy_of(config_module.CFG.DESKTOP_CONFIRM)
@@ -1599,7 +1701,7 @@ def _plugin(name: str) -> Plugin:
 
     return Plugin(
         name=name, description=f"{description} {_STEPS} {consent.ACTS}" if acts else description,
-        checker=PILOT,
+        checker=PILOT, work=PILOT,
         parameters=consent.with_params(schema) if acts else schema,
         run=run, message=message, chat_only=True,
         enabled=(lambda: enabled() and desktop_eyes.target() is not None)

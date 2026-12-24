@@ -29,7 +29,7 @@ except ImportError:
 import loquivox.config as config_module  # noqa: E402
 import loquivox.managers.chat as chat_module  # noqa: E402
 from loquivox.services import ai as ai_module, mcp_tools  # noqa: E402
-from loquivox.services.talk import TalkSession  # noqa: E402
+from loquivox.services.talk import LEFT_PROMPT, TalkSession  # noqa: E402
 from loquivox.state import STATE  # noqa: E402
 
 chat_module.ChatManager.add_message = staticmethod(lambda *a, **k: None)
@@ -54,6 +54,8 @@ def drive(script, session):
     def fake(messages, on_delta=None, tools=None, tool_calls_out=None, **kw):
         seen.append((messages, [t["function"]["name"] for t in (tools or [])]))
         step = script(messages)
+        if tool_calls_out is None:      # asked what is left of a cut task: no tool
+            return step if isinstance(step, str) else ""
         if isinstance(step, str):
             return step
         tool_calls_out.extend(step)
@@ -135,7 +137,8 @@ try:
     config_module.CFG = config_module.CFG.__class__(
         **{**config_module.CFG.__dict__, "AGENT_MAX_TURNS": 4})
     answer, seen = drive(lambda m: [call("find_lot", project="x")], session)
-    assert len(seen) == 4 and all(names for _m, names in seen), len(seen)
+    rounds = [n for m, n in seen if m[0]["content"] != LEFT_PROMPT]
+    assert len(rounds) == 4 and all(rounds), len(rounds)
     assert answer and "13" not in answer
     print("✓ the loop stops at its bound with the tools still on the table")
 
@@ -144,9 +147,10 @@ try:
     session.add_user("lance")
     config_module.CFG = config_module.CFG.__class__(
         **{**config_module.CFG.__dict__, "AGENT_MAX_TURNS": 1})
-    answer, _s = drive(lambda m: [call("find_lot", project="x")], session)
-    assert "find_lot" in answer.lower() or "find lot" in answer.lower(), answer
-    assert "was done" in answer or "a été fait" in answer, answer
+    answer, _s = drive(lambda m: "open the lot" if m[0]["content"] == LEFT_PROMPT
+                       else [call("find_lot", project="x")], session)
+    assert "find lot" in answer.lower() and "open the lot" in answer, answer
+    assert "Done:" in answer or "Fait :" in answer, answer
     print("✓ the bound after a done call does not say nothing was done")
 
     # 4c. the words written before a tool call are said at once, once, marker-free
