@@ -538,6 +538,43 @@ def test_choosing_a_theme_restyles_the_bubble_at_once():
     print("✓ choosing a theme writes it and restyles the bubble, without Apply")
 
 
+def test_the_cursor_look_is_chosen_in_appearance_and_applies_at_once():
+    import types
+    import cairo
+    from loquivox import config as config_module
+    from loquivox.ui import companion_cursor as cc
+    from loquivox.ui import companion_cursor_styles as looks
+    cls = SettingsDialog
+    appearance = _widgets(_tab("Appearance"))
+    assert {cls._cursor_style, cls._cursor_size, cls._cursor_area} <= set(appearance)
+    assert [row[1] for row in cls._cursor_style.get_model()] == list(looks.STYLES)
+    restore = _tmp_config()
+    try:
+        cls._cursor_style.set_active_id("eclat")
+        cls._cursor_size.set_value(looks.SIZE_MAX)
+        assert cc.chosen_look() == ("eclat", looks.SIZE_MAX), cc.chosen_look()   # no Apply
+        text = config_module.CONFIG_FILE.read_text()
+        assert 'cursor_style = "eclat"' in text and f"cursor_size = {looks.SIZE_MAX}" in text
+        config_module.reload_config()                       # as at the next start
+        assert cc.chosen_look() == ("eclat", looks.SIZE_MAX)
+        height = cls._cursor_area.get_size_request()[1]
+        assert height >= looks.SIZE_MAX * 3, height
+        widget = types.SimpleNamespace(get_allocated_width=lambda: PREVIEW_WIDTH,
+                                       get_allocated_height=lambda: height)
+        cls._cursor_demos = ()
+        seen = set()
+        for _ in range(60):                                  # it moves
+            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, PREVIEW_WIDTH, height)
+            cls._draw_cursor_preview(widget, cairo.Context(surf))
+            cls._step_cursor_preview()
+            surf.flush()
+            seen.add(bytes(surf.get_data()))
+        assert len(seen) > 5, len(seen)
+    finally:
+        restore()
+    print("✓ the cursor's style and size apply at once, are kept, and are previewed moving")
+
+
 def test_the_bubble_preview_shows_every_state_and_the_stowed_form():
     """Every theme, drawn by the bubble's own code: all states by name, open and stowed."""
     from loquivox.ui import companion_bubble_styles as styles
@@ -1705,6 +1742,7 @@ if __name__ == "__main__":
     test_the_bubble_theme_and_size_are_chosen_in_appearance_only()
     test_choosing_a_size_resizes_the_bubble_and_the_preview_at_once()
     test_choosing_a_theme_restyles_the_bubble_at_once()
+    test_the_cursor_look_is_chosen_in_appearance_and_applies_at_once()
     test_the_bubble_preview_shows_every_state_and_the_stowed_form()
     test_the_preview_timer_stops_with_its_page_and_window()
     test_tray_only_settings_are_set_from_the_dialog()
