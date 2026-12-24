@@ -779,6 +779,45 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Une recommandation : curseur de Cua, calque maison, ou repli, pour chaque version de niri
   - [x] Ce qui est essayé est séparé de ce qui est déduit
 
+### Lot — Lot 54 — Curseur : rapide, et à ton goût (launched, one at a time)
+
+- **Curseur du compagnon : choisir son style dans les Réglages** — done
+  - after: Plugin Bureau : trouver la fenêtre plus vite, et s'arrêter pendant la recherche
+
+  Demande de l'opérateur (23/12) : « pour le curseur, j'aimerais un truc fluide avec un style différent du curseur classique ; on a déjà fait un truc fluide qui s'oriente mais on n'a pas choisi son style ; et on pourrait le régler dans les Settings ».
+  
+  Le mouvement existe déjà et se garde (src/loquivox/ui/companion_cursor.py : ressort amorti, orientation dans la course, onde au clic). Il manque l'apparence : aujourd'hui une flèche classique d'environ 24 px, petite sur son écran 3840x2160 à l'échelle 1.
+  
+  À faire :
+  1. Dessiner 4 à 5 styles vraiment différents les uns des autres et de la flèche système (pistes, à toi de juger : comète avec traînée, goutte qui s'étire, anneau avec point, éclat ou losange lumineux, trait de lumière). Chacun s'oriente dans sa course, montre sans ambiguïté le point exact visé, réagit au clic, au double clic, à la frappe et à l'attente. Couleurs reprises du thème de la bulle, comme aujourd'hui ; lisible sur fond clair et sur fond sombre. La flèche actuelle reste un choix.
+  2. Réglage du style et de la taille dans Réglages › Apparence, à côté de la bulle du compagnon, avec un aperçu animé fait par le code du curseur lui-même, comme l'aperçu de la bulle (`_build_bubble_theme`, src/loquivox/ui/settings_dialog.py) et son minuteur partagé. Appliqué tout de suite, comme le reste de cette page, sans redémarrage. Clés [companion] dans config.toml et config.example.toml.
+  3. Style par défaut : l'un des nouveaux, le plus lisible à ton avis ; l'opérateur choisira dans les Réglages.
+  4. Publier sur la carte une vidéo ou un GIF par style (déplacement, clic, frappe) et une planche comparative sur fond clair et sombre.
+  
+  À garder : le point visé reste exact ; une seule petite surface traversée par les clics ; aucun minuteur au repos ; arrêt immédiat ; `erase()` avant capture ; animations GTK coupées = déplacement simple ; l'option cursor_from_bubble continue de marcher avec tous les styles. Un ajustement de la taille ne doit pas couper le dessin (PAD).
+  
+  Garde-fous : aucun essai sur le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox ; rendus et essais dans la session niri isolée (tests/niri_session.py). Textes de l'interface par _() avec leur ligne dans src/loquivox/locale_fr.py. Tenir CLAUDE.md à jour.
+
+  - [x] 4 styles nouveaux au moins, plus la flèche actuelle, choisis avec leur taille dans Réglages › Apparence, avec un aperçu animé
+  - [x] Le changement s'applique au prochain geste sans redémarrer Loquivox, et il est gardé à la réouverture
+  - [x] Pour chaque style et aux tailles extrêmes, le point visé est exact et le dessin n'est pas coupé (test)
+  - [x] Aucun minuteur au repos, arrêt immédiat et clics à travers la surface vérifiés pour chaque style
+  - [x] Une vidéo ou un GIF par style et une planche sur fond clair et sombre sont publiés sur la carte
+- **Plugin Bureau : trouver la fenêtre plus vite, et s'arrêter pendant la recherche** — done
+
+  Constat de l'orchestrateur sur main 768ca71, le 23/12. Avant chaque geste, `find_windows` (src/loquivox/services/desktop.py) cherche la fenêtre dans une capture d'écran : environ 0,9 s de temps processeur sur une image 3840x2160 synthétique avec deux fenêtres 1905x2100 (2,2 s avant le lot 53), 3 à 6 s réelles quand la machine est très chargée. L'écran de l'opérateur est en 3840x2160.
+  
+  Un arrêt (touche, souris, « stop ») demandé pendant cette recherche n'est regardé qu'à la fin : rien n'est envoyé, mais le retour tarde. C'est l'explication probable, lue dans `_show` / `_spot`, de l'échec intermittent de tests/test_desktop.py, à confirmer : « a halt while the text is up cuts it at once » attend moins de 0,5 s et a mesuré de 0,78 à 1,35 s (5 échecs sur 9 passages, machine chargée ; l'ancienne version de ce test, sans ce cas, passe 5 fois sur 5).
+  
+  À faire : accélérer la recherche sans changer ce qu'elle trouve (par exemple sur une image réduite puis affinée, ou en limitant les calculs), et faire qu'un arrêt demandé pendant la recherche rende la main sans l'attendre. Ne pas se contenter de relâcher la borne du test : le test doit dire vrai même sur une machine chargée.
+  
+  Garde-fous : aucun essai sur le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox ; rendus et essais dans la session niri isolée (tests/niri_session.py). Textes de l'interface par _() avec leur ligne dans src/loquivox/locale_fr.py. Tenir CLAUDE.md à jour.
+
+  - [x] La recherche sur une image 3840x2160 avec deux fenêtres de même taille est nettement plus rapide ; mesures avant / après en temps processeur données dans le bilan
+  - [x] Les cas de tests/test_desktop.py et de tests/bench_desktop_pointer.py trouvent la même fenêtre qu'avant ; aucun pointeur deviné
+  - [x] Un arrêt demandé pendant la recherche rend la main sans attendre sa fin, et rien n'est envoyé : un test échoue sans la correction
+  - [x] tests/test_desktop.py passe 10 fois de suite, y compris pendant que d'autres tests chargent la machine
+
 ### Lot — Lot 50 — Bulle qui suit le curseur (launched, one at a time)
 
 - **Bulle du compagnon : elle suit du regard le curseur qui agit** — done
@@ -792,6 +831,32 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] L'option est éteinte par défaut et se règle dans Apparence
   - [x] La bulle ne se déplace pas et son état reste lisible dans chaque style
   - [x] Aucun coût au repos
+
+### Lot — Lot 55 — Styles du curseur, repris par Opus (planned, one at a time)
+
+- **Curseur du compagnon : reprendre le dessin des styles avec Opus** — backlog
+  - after: Curseur du compagnon : choisir son style dans les Réglages
+
+  Demande de l'opérateur (23/12) : la carte « Curseur du compagnon : choisir son style dans les Réglages » a été faite avec Sonnet ; il veut une reprise du dessin par Opus 5.6. Sa demande d'origine : « un truc fluide avec un style différent du curseur classique ».
+  
+  Le réglage, l'aperçu animé et le mouvement existent après la carte précédente : les garder. Ici, c'est la qualité du dessin et de l'animation qui compte (src/loquivox/ui/companion_cursor.py et ce que la carte précédente a ajouté).
+  
+  À faire :
+  1. Regarder d'abord les rendus publiés sur la carte précédente et lire son fil : les retours de l'opérateur, s'il y en a, passent avant tout.
+  2. Juger chaque style sans complaisance (silhouette, lisibilité à taille réelle sur un écran 3840x2160 à l'échelle 1, orientation, traînée, clic, frappe, attente, accord avec la bulle) ; redessiner, remplacer ou retirer ceux qui ne tiennent pas. Viser 4 styles au moins, vraiment distincts et soignés, plus la flèche d'origine.
+  3. Soigner les passages : départ, virage, freinage, impact, repos. Regarder les images une à une, pas seulement les tests.
+  4. Choisir le meilleur comme style par défaut. Un style retiré qui serait déjà enregistré dans la configuration retombe sur le défaut sans erreur.
+  5. Publier sur la carte une vidéo ou un GIF par style, et une planche avant / après sur fond clair et sombre.
+  
+  À garder : point visé exact et évident ; une petite surface traversée par les clics ; aucun minuteur au repos ; arrêt immédiat ; `erase()` avant capture ; animations GTK coupées = déplacement simple ; cursor_from_bubble avec tous les styles.
+  
+  Garde-fous : aucun essai sur le vrai bureau de l'opérateur, ne rien installer, ne pas redémarrer Loquivox ; rendus dans la session niri isolée (tests/niri_session.py). Textes par _() avec leur ligne dans src/loquivox/locale_fr.py. Tenir CLAUDE.md à jour.
+
+  - [ ] Au moins 4 styles soignés et nettement distincts, plus la flèche d'origine, au choix dans Réglages › Apparence
+  - [ ] Une vidéo ou un GIF par style et une planche avant / après sur fond clair et sombre sont publiés ; le bilan dit ce qui a changé pour chaque style et pourquoi
+  - [ ] Pour chaque style et aux tailles extrêmes : point visé exact, dessin non coupé (tests)
+  - [ ] Aucun minuteur au repos, arrêt immédiat, clics à travers la surface
+  - [ ] Un style enregistré mais retiré retombe sur le défaut sans erreur
 
 ### Lot — Lot 48 — Plugin Chrome (launched, one at a time)
 

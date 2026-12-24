@@ -35,6 +35,8 @@ class SettingsDialog:
     _bubble_sim = None                   # the companion bubble's simulated springs
     _bubble_look = None
     _bubble_rigs = ()                    # one per drawing: open, stowed on a side, on top
+    _cursor_area: Optional[Gtk.DrawingArea] = None
+    _cursor_demos = ()                   # one per background: dark, light
     BUBBLE_STATE_SEC = 2.5               # time each state stays in the bubble preview
     #: state -> its name under the bubble preview
     _BUBBLE_STATES = {"idle": N_("Standby"), "cloud": N_("Session open"),
@@ -268,7 +270,7 @@ class SettingsDialog:
     def _on_destroy(cls, _w: Gtk.Widget) -> None:
         cls._instance = None
         cls._stop_preview()
-        cls._preview_area = cls._bubble_area = None
+        cls._preview_area = cls._bubble_area = cls._cursor_area = None
 
     @classmethod
     def _tick_preview(cls) -> bool:
@@ -278,8 +280,10 @@ class SettingsDialog:
             return False
         cls._preview_tick += 1
         cls._step_bubble_preview()
+        cls._step_cursor_preview()
         cls._preview_area.queue_draw()
         cls._bubble_area.queue_draw()
+        cls._cursor_area.queue_draw()
         return True
 
     @classmethod
@@ -1948,6 +1952,7 @@ class SettingsDialog:
         body.pack_start(scrolled, True, True, 0)
 
         cls._build_bubble_theme(vbox, labels)
+        cls._build_cursor_look(vbox, labels)
 
         # Screen-edge hotkey cheat sheet (applies immediately) — a different
         # window entirely, so it gets its own group rather than trailing the
@@ -2009,12 +2014,6 @@ class SettingsDialog:
         cls._bubble_size_handler = cls._bubble_size.connect(
             "value-changed", cls._on_bubble_size_changed)
         cls._field(body, _("Bubble size (px)"), cls._bubble_size, labels)
-        gaze = Gtk.CheckButton(label=_("Cursor comes out of the bubble, which watches it (trial)"))
-        gaze.set_tooltip_text(_("For the cursor of Desktop control: it returns into the bubble, "
-                                "and the bubble looks its way without moving."))
-        gaze.set_active(config_module.CFG.COMPANION_CURSOR_FROM_BUBBLE)
-        gaze.connect("toggled", cls._on_cursor_from_bubble_toggled)
-        body.pack_start(gaze, False, False, 0)
         cls._fit_bubble_preview()
         cls._bubble_status = Gtk.Label()
         cls._bubble_status.set_xalign(0)
@@ -2022,6 +2021,104 @@ class SettingsDialog:
         cls._bubble_status.set_max_width_chars(48)
         cls._bubble_status.set_no_show_all(True)     # only to report a failed write
         body.pack_start(cls._bubble_status, False, False, 0)
+
+    @classmethod
+    def _build_cursor_look(cls, vbox: Gtk.Box, labels: Gtk.SizeGroup) -> None:
+        """The look and size of the Desktop control cursor, previewed; written at once."""
+        from loquivox.ui import companion_cursor_styles as looks
+        body = cls._group(
+            vbox, _("Companion cursor"),
+            _("The cursor Desktop control shows where it is about to act, in the colours "
+              "of the bubble. Previewed below on a dark and a light background; applies "
+              "at its next gesture."))
+        cls._cursor_demos = ()
+        cls._cursor_area = Gtk.DrawingArea()
+        cls._cursor_area.connect("draw", cls._draw_cursor_preview)
+        body.pack_start(cls._cursor_area, False, False, 0)
+
+        cls._cursor_style = Gtk.ComboBoxText()
+        for name, look in looks.STYLES.items():
+            cls._cursor_style.append(name, _(look.label))
+        cls._cursor_style.set_active_id(config_module.CFG.COMPANION_CURSOR_STYLE)
+        cls._cursor_style.connect("changed", cls._on_cursor_look_changed)
+        cls._field(body, _("Cursor style"), cls._cursor_style, labels)
+        cls._cursor_size = Gtk.SpinButton.new_with_range(looks.SIZE_MIN, looks.SIZE_MAX,
+                                                         looks.SIZE_STEP)
+        cls._cursor_size.set_value(looks.clamp_size(config_module.CFG.COMPANION_CURSOR_SIZE))
+        cls._cursor_size.connect("value-changed", cls._on_cursor_look_changed)
+        cls._field(body, _("Cursor size (px)"), cls._cursor_size, labels)
+        gaze = Gtk.CheckButton(label=_("Cursor comes out of the bubble, which watches it (trial)"))
+        gaze.set_tooltip_text(_("For the cursor of Desktop control: it returns into the bubble, "
+                                "and the bubble looks its way without moving."))
+        gaze.set_active(config_module.CFG.COMPANION_CURSOR_FROM_BUBBLE)
+        gaze.connect("toggled", cls._on_cursor_from_bubble_toggled)
+        body.pack_start(gaze, False, False, 0)
+        cls._cursor_status = Gtk.Label()
+        cls._cursor_status.set_xalign(0)
+        cls._cursor_status.set_line_wrap(True)
+        cls._cursor_status.set_max_width_chars(48)
+        cls._cursor_status.set_no_show_all(True)     # only to report a failed write
+        body.pack_start(cls._cursor_status, False, False, 0)
+        cls._fit_cursor_preview()
+
+    @classmethod
+    def _write_cursor(cls, values: dict) -> bool:
+        """One key of the cursor, written and applied at once."""
+        from loquivox.config_io import ConfigWriteError, update_section
+        try:
+            update_section("companion", values)
+        except ConfigWriteError as e:
+            cls._cursor_status.set_text(f"❌ {e}")
+            cls._cursor_status.show()
+            return False
+        cls._cursor_status.hide()
+        config_module.reload_config()
+        print("🖱️  Companion cursor: " + ", ".join(f"{k}={v}" for k, v in values.items()))
+        return True
+
+    @classmethod
+    def _on_cursor_look_changed(cls, _widget) -> None:
+        cls._write_cursor({"cursor_style": cls._cursor_style.get_active_id(),
+                           "cursor_size": int(cls._cursor_size.get_value())})
+        cls._fit_cursor_preview()
+
+    @classmethod
+    def _fit_cursor_preview(cls) -> None:
+        cls._cursor_area.set_size_request(-1, max(150, int(cls._cursor_size.get_value()) * 3))
+        cls._cursor_area.queue_draw()
+
+    @classmethod
+    def _cursor_boxes(cls, width: int, height: int) -> tuple:
+        """The two playing fields, built again when the preview changes size."""
+        from loquivox.ui.companion_cursor import Demo
+        half = width / 2
+        if not cls._cursor_demos or (cls._cursor_demos[0].width, cls._cursor_demos[0].height) != (half, height):
+            cls._cursor_demos = (Demo(half, height), Demo(half, height))
+        return cls._cursor_demos
+
+    @classmethod
+    def _step_cursor_preview(cls) -> None:
+        for demo in cls._cursor_demos:
+            demo.step(0.04)
+
+    @classmethod
+    def _draw_cursor_preview(cls, widget: Gtk.DrawingArea, cr) -> bool:
+        """The cursor playing its gestures, painted by the cursor's own code."""
+        from loquivox.ui.companion_cursor import theme_colors
+        width, height = widget.get_allocated_width(), widget.get_allocated_height()
+        name = cls._cursor_style.get_active_id()
+        size, colors = cls._cursor_size.get_value(), theme_colors()
+        for i, (demo, back) in enumerate(zip(cls._cursor_boxes(width, height),
+                                             ((0.09, 0.10, 0.14), (0.95, 0.95, 0.93)))):
+            cr.save()
+            cr.translate(i * width / 2, 0)
+            cr.rectangle(0, 0, width / 2, height)
+            cr.clip()
+            cr.set_source_rgb(*back)
+            cr.paint()
+            demo.paint(cr, name, size, colors)
+            cr.restore()
+        return True
 
     @classmethod
     def _on_bubble_style_changed(cls, combo: Gtk.ComboBoxText) -> None:
@@ -2041,16 +2138,7 @@ class SettingsDialog:
 
     @classmethod
     def _on_cursor_from_bubble_toggled(cls, check: Gtk.CheckButton) -> None:
-        from loquivox.config_io import ConfigWriteError, update_section
-        try:
-            update_section("companion", {"cursor_from_bubble": check.get_active()})
-        except ConfigWriteError as e:
-            cls._bubble_status.set_text(f"❌ {e}")
-            cls._bubble_status.show()
-            return
-        cls._bubble_status.hide()
-        config_module.reload_config()
-        print(f"🫧 Companion cursor from the bubble: {'on' if check.get_active() else 'off'}")
+        cls._write_cursor({"cursor_from_bubble": check.get_active()})
 
     @classmethod
     def _on_bubble_size_changed(cls, spin: Gtk.SpinButton) -> None:

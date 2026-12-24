@@ -1170,7 +1170,10 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   that size fits too: `pick_window` takes the one with a ring around it
   (`has_ring`; niri draws it on the focused window only), else, with borders on
   every window, the one at its column when all of them are on screen; otherwise
-  none, never a guess. Unknown place: the text alone, held `LABEL_SEC` (1 s)
+  none, never a guess. The search compares only the pixels it reads (≈ 55 ms
+  of CPU on a 4K capture, `_differ` in uint8) and runs on a thread of its own
+  (`Pilot._unless_halted`): a halt leaves it behind instead of waiting for it,
+  and what is left behind only looks. Unknown place: the text alone, held `LABEL_SEC` (1 s)
   before anything is sent. One journal line per gesture says what was drawn and
   why (`pointer shown` / `text only: …` / `no pointer: …`), never the content.
   `tests/bench_desktop_pointer.py` checks it on a private 4K niri. Control rects
@@ -1237,7 +1240,17 @@ Shows where the companion is about to act; only the desktop plugin calls it
 (gesture `label` = a line of text alone, for an unknown place). It clicks nothing and looks for nothing: `act(position, gesture,
 text)` → `Gesture.wait()` = `posed` (click now) / `absent` (no cursor: unknown
 position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
-`stop()` is immediate; `erase()` before a whole-screen capture. Positions are
+`stop()` is immediate; `erase()` before a whole-screen capture.
+
+**Looks** (`ui/companion_cursor_styles.py`, pure cairo): `goutte` (default),
+`comete`, `anneau`, `eclat`, `trait`, `fleche` (the old arrow), 20-72 px;
+`[companion] cursor_style` / `cursor_size`, read at every gesture, set in
+Settings › Appearance with a preview (`Demo`, the page's shared timer). The
+window, the preview and the rendered GIFs all paint through `looks.paint`.
+Contract of a style: the aimed point at the origin (the rim's sharp end, or a
+centred dot), a press scales about it, nothing past `reach()` (it sizes the
+window). `tests/test_cursor_styles.py`; `tests/bench_cursor_styles.py` (private
+niri: screen vs drawing, click-through, idle timers; `--render`: GIFs, board). Positions are
 niri's global logical coordinates. One small click-through surface moved by its
 margins, no timer at rest; the motion is pure (`Motion` / `aim` / `advance`,
 `tests/test_companion_cursor.py`). Colours are read from the bubble's theme.
