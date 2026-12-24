@@ -245,7 +245,7 @@ envoyer hors de la machine ».
 2. Seulement l'application d'appel. Plus propre ; il faut la choisir, la suivre
    quand son flux disparaît, et un raté fait perdre les autres sans bruit.
 
-*Recommandation : 1* pour la v1, avec casque.
+*Recommandation : 1* pour la v1, avec casque. **Tranché par l'opérateur le 24/12 : 1.**
 
 **D. Comment prévient-on les autres ?**
 1. Rien dans le logiciel : à vous d'y penser.
