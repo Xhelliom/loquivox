@@ -48,6 +48,12 @@ _NON_SPEECH = re.compile(r"^\s*[\[(].*?[\])]\s*$")
 # Candidate executable names, newest first ("main" was the pre-2024 name).
 _BINARY_NAMES = ("whisper-cli", "whisper.cpp", "whisper-cpp", "main")
 
+# whisper reads 30 s at a time. Past that it needs its timestamps to know where
+# the next window starts: with -nt it jumps 30 s whatever it transcribed, and
+# whole stretches are lost (68 % of words wrong on 69 s of French with base).
+# Up to one window -nt loses nothing, and short utterances keep it.
+_WINDOW_SEC = 30
+
 # HuggingFace mirror of the official ggml models.
 _MODEL_BASE_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main"
 
@@ -156,16 +162,18 @@ class WhisperCppBackend(TranscriptionBackend):
     # -- transcription -------------------------------------------------------
 
     def _build_cmd(self, binary: str, model: Path, wav: str, out_base: str,
-                   language: str) -> List[str]:
+                   language: str, long: bool = False) -> List[str]:
         cmd = [
             binary,
             "-m", str(model),
             "-f", wav,
             "-oj", "-of", out_base,   # JSON output to <out_base>.json
-            "-nt", "-np",             # no timestamps, no progress prints
+            "-np",                    # no progress prints
             "-t", str(self._n_threads),
             "-l", language or "auto",
         ]
+        if not long:  # see _WINDOW_SEC
+            cmd.append("-nt")
         if self._prompt:  # vocabulary hint (same role as Groq's `prompt`)
             cmd += ["--prompt", self._prompt]
         if self._audio_ctx:
@@ -175,12 +183,14 @@ class WhisperCppBackend(TranscriptionBackend):
     @staticmethod
     def _parse_json(out_json: Path) -> str:
         data = json.loads(out_json.read_text(encoding="utf-8"))
+        # Timestamps live in their own fields, never in "text". A segment's text
+        # carries its leading space: joined as is, a word cut in two stays whole.
         parts = []
         for seg in data.get("transcription", []):
-            t = (seg.get("text") or "").strip()
-            if t and not _NON_SPEECH.match(t):
+            t = seg.get("text") or ""
+            if not _NON_SPEECH.match(t):
                 parts.append(t)
-        return " ".join(parts).strip()
+        return " ".join("".join(parts).split())
 
     def transcribe(self, audio: np.ndarray, sample_rate: int, language: str) -> Optional[str]:
         binary = self._binary()
@@ -202,7 +212,8 @@ class WhisperCppBackend(TranscriptionBackend):
             out_base = os.path.join(tmp, "out")
             wav_write(wav_path, WHISPER_RATE, pcm16)
 
-            cmd = self._build_cmd(binary, model, wav_path, out_base, language)
+            cmd = self._build_cmd(binary, model, wav_path, out_base, language,
+                                  long=len(pcm16) > _WINDOW_SEC * WHISPER_RATE)
             try:
                 proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
             except Exception as e:

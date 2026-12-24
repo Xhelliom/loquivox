@@ -94,8 +94,11 @@ uv run tests/bench_meeting_transcribe.py \
 soit à la fin une attente de cet ordre, soit au fil de l'eau environ 1,2 cœur
 occupé en moyenne (8 % de la machine). 60 min : le double.
 
-- `WhisperCppBackend` passe `-nt` : sur 69 s il rend **91 mots sur 202** (vérifié
-  avec la classe elle-même). La dictée longue hors ligne est touchée aussi.
+- `WhisperCppBackend` passait `-nt` : sur 69 s il rendait **91 mots sur 202** (vérifié
+  avec la classe elle-même). La dictée longue hors ligne était touchée aussi.
+  **Corrigé le 24/12** : au-delà de 30 s, plus de `-nt` ; la classe rend 212 mots,
+  24,8 % de mots faux au lieu de 67,8 % (`base`). Les « comme aujourd'hui » du
+  tableau désignent l'état d'avant (`tests/test_whispercpp_long.py`).
 - Limites : lecture à voix haute, 5 extraits, un son propre. Une vraie réunion
   (hésitations, voix superposées, noms propres, son d'une visio) fera moins bien
   **[S]**. Sur les silences whisper invente : découper par détection de voix avant.

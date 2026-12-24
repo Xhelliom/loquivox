@@ -1783,6 +1783,10 @@ transcript (wait sized by `streaming.finish_timeout`, or connection slower than
 `CONNECT_TIMEOUT`) it raises `BackendUnavailable` and the dispatcher transcribes
 the whole buffered audio with the fallback (`tests/test_stream_timeout.py`).
 
+`WhisperCppBackend` passes `-nt` only up to 30 s of audio (whisper's window):
+past it, `-nt` jumps 30 s whatever was transcribed and drops whole stretches
+(`tests/test_whispercpp_long.py`).
+
 The offline `whisper-cli` binary is built by `.github/workflows/build-whisper-engine.yml`
 and shipped by the packaging recipes — it is NOT a Python dependency.
 
