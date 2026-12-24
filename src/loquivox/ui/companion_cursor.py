@@ -18,22 +18,28 @@ and a short line of text.
     g = cursor.act((812, 430), "click", "Ouvrir « Fichiers »")
     if g.wait() != "stopped":      # "posed": the tip is on the target; "absent": no cursor
         click(812, 430)
+    cursor.rest("Réflexion…", 60)  # it stays there, waiting, until told otherwise
     cursor.erase()                 # before any whole-screen capture
     cursor.stop()                  # everything off, at once
 
-``act``, ``finish``, ``stop`` and ``erase`` can be called from any thread;
+A gesture alone leaves by itself. One made with ``hold`` is part of a task: the
+cursor stays on the target, waiting, for the next ``act`` to take it elsewhere;
+``rest`` changes its words, ``finish`` lets it go, and ``hold`` seconds without
+any of them do too.
+
+``act``, ``rest``, ``finish``, ``stop`` and ``erase`` can be called from any thread;
 ``wait`` from any thread but the GTK one (use ``on_posed`` there). An unknown
 position (None, not finite, on no screen) or a compositor without layer-shell
 means no cursor at all, never an approximate one: the gesture ends "absent". A
 caller that does not know where it acts says so in words instead: gesture
 "label" draws the line of text alone, centred on the point it is given.
 
-The motion is a critically damped spring chasing a point that eases along a
-slightly curved path, so it starts, flows and brakes without bouncing, and a new
-target bends the course instead of cutting it. The cursor turns into its course a
-little late and is upright again before it touches. ``Motion`` / ``aim`` /
-``advance`` are pure (``tests/test_companion_cursor.py``). With GTK animations
-off it just slides straight, unturned, with no ripple.
+It moves like a ship: it turns toward its target, then pushes and goes where its
+nose points, in a curve if need be, and brakes to land exactly there, with the
+heading it came by. It keeps that heading until the next target; a new one in
+mid-flight bends its course. ``Motion`` / ``aim`` / ``advance`` are pure
+(``tests/test_companion_cursor.py``). With GTK animations off it just slides
+straight, unturned, with no ripple.
 
 The surface is one small layer-shell window moved by its margins, click-through
 and focus-less. A timer runs only while something moves.
@@ -43,6 +49,7 @@ and focus-less. A timer runs only while something moves.
 """
 from __future__ import annotations
 
+import bisect
 import math
 import threading
 import time
@@ -69,16 +76,31 @@ except (ValueError, ImportError):
     HAS_LAYER_SHELL = False
 
 Point = Tuple[float, float]
+Box = Tuple[float, float, float, float]
 
 GESTURES = ("click", "double_click", "type", "wait", "label")
 
 # --------------------------------------------------------------------- physics
-STIFFNESS = 42.0            # rad/s of the spring (critically damped: friction, no bounce)
-MAX_TRAVEL = 0.40           # s after the last aim: the tip is put on the target
-TURN_TAU = 0.03             # s the arrow lags behind its course
-BOW = 0.10                  # sideways bulge of the path, as a share of its length
-BOW_MAX = 70.0              # px
-_STEP = 1 / 480
+# A ship, not a pointer: it turns about its own middle, then pushes, and only ever goes
+# where its nose points, in a curve when the target is not ahead. The whole trip is laid
+# out by ``aim`` (a curve, how fast it is run, what is left to turn): it lands exactly on
+# the target, on time and without going past it, whatever the frame rate.
+GLIDE_MIN, GLIDE_MORE = 0.42, 0.28    # s under way: the shortest trip, and what a long one adds
+GLIDE_FAR = 900.0            # px: the distance that costs most of ``GLIDE_MORE``
+PIVOT_MIN, PIVOT_MORE = 0.10, 0.15    # s turning on the spot: at least, and for a half-turn more
+PUSH_AT = 0.60               # share of the pivot after which it starts to push
+CURVE = math.radians(46)     # the most that is left to the curve once it has pivoted
+ARM = 12.0                   # px from the aimed point back to the middle it turns about
+KICK = 9.0                   # how sharply it accelerates away
+STEER = 0.10                 # s for the nose to take a new course, in flight
+EASE = 1.7                   # how much longer that course keeps to the old one than an arc
+SLOW = 150.0                 # px/s under which it leaves again as from rest
+ABOUT = math.radians(100)    # a new course more than that off: it comes about, on an arc
+TURN_MIN, TURN_MAX = 45.0, 150.0      # px, the radius of that arc
+TIGHT = 60.0                 # px: a turn of that radius is taken at half the pace
+NUDGE = 8.0                  # px: closer than that it only slides, heading kept
+SLIDE = 0.15                 # s: a nudge, or any trip with animations off
+_STEPS = 64
 
 
 _smooth = looks.smooth
@@ -88,87 +110,224 @@ def _wrap(a: float) -> float:
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
+def _run_out(t: float, whole: float, value: float, rate: float) -> Point:
+    """(value, rate) at ``t`` of what goes from ``value``, changing at ``rate``, to nothing
+    at ``whole``, smoothly at both ends."""
+    if t >= whole:
+        return 0.0, 0.0
+    k, left = t / whole, 1 - t / whole
+    first = left ** 3 * (1 + 3 * k + 6 * k * k)
+    second = left ** 3 * (k + 3 * k * k)
+    return (value * first + rate * whole * second,
+            -30 * value * (k * left) ** 2 / whole
+            + rate * left ** 2 * (1 + 2 * k - 15 * k * k))
+
+
+Leg = Tuple[Point, Point, Point, Point]      # Hermite: from, tangent there, to, tangent there
+
+
+def _on(leg: Leg, u: float) -> Tuple[float, ...]:
+    """x, y at ``u`` (0..1), then their first and second derivatives."""
+    out = []
+    for p, a, q, b in zip(*leg):
+        c2, c3 = 3 * (q - p) - 2 * a - b, 2 * (p - q) + a + b
+        out.append((p + u * (a + u * (c2 + u * c3)), a + u * (2 * c2 + 3 * u * c3), 2 * c2 + 6 * u * c3))
+    (x, dx, ddx), (y, dy, ddy) = out
+    return x, y, dx, dy, ddx, ddy
+
+
+def _miles(legs: Tuple[Leg, ...]) -> Tuple[float, ...]:
+    """How far it is to each step of the way, a tight turn counting for more: run at an
+    even pace, that slows it down there."""
+    out = [0.0]
+    for leg in legs:
+        for i in range(_STEPS):
+            _x, _y, dx, dy, ddx, ddy = _on(leg, (i + 0.5) / _STEPS)
+            steep = math.hypot(dx, dy) or 1e-9
+            out.append(out[-1] + (steep + TIGHT * abs(dx * ddy - dy * ddx) / steep ** 2) / _STEPS)
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class Course:
+    """The way of its middle and how it is run."""
+    legs: Tuple[Leg, ...]
+    miles: Tuple[float, ...]     # see ``_miles``
+    after: float                 # s before it moves off
+    glide: float                 # s under way
+    speed: float = 0.0           # miles/s at the start
+    kick: float = 0.0            # miles/s² at the start
+    turn: float = 0.0            # rad between nose and way at the start (the pivot),
+    turning: float = 0.0         # rad/s how fast that changes,
+    pivot: float = 0.0           # and s until nothing is left of it
+    drift: Point = (0.0, 0.0)    # px/s it still had, not on this way
+
+    def _run(self, t: float) -> Point:
+        """(miles run, miles/s) after ``t`` s: away with a push, one long braking."""
+        t, whole, length = t - self.after, self.glide, self.miles[-1]
+        if t < 0:
+            return 0.0, 0.0
+        if t >= whole:
+            return length, 0.0
+        k = t / whole
+        v, a = self.speed * whole, self.kick * whole * whole
+        c3, c4, c5 = (10 * length - 6 * v - 1.5 * a, -15 * length + 8 * v + 1.5 * a, 6 * length - 3 * v - 0.5 * a)
+        return (k * (v + k * (a / 2 + k * (c3 + k * (c4 + k * c5)))),
+                (v + k * (a + k * (3 * c3 + k * (4 * c4 + k * 5 * c5)))) / whole)
+
+    def state(self, t: float) -> Tuple[float, float, float, float, float, float]:
+        """x, y, vx, vy of its middle, heading and its rate, ``t`` s after ``aim``."""
+        run, pace = self._run(t)
+        i = max(0, min(len(self.miles) - 2, bisect.bisect_right(self.miles, run) - 1))
+        gap = self.miles[i + 1] - self.miles[i]
+        x, y, dx, dy, ddx, ddy = _on(self.legs[i // _STEPS],
+                                     (i % _STEPS + (run - self.miles[i]) / gap) / _STEPS)
+        pace /= gap * _STEPS                             # of the leg, per second
+        turn, turning = _run_out(t, self.pivot, self.turn, self.turning)
+        px, vx = _run_out(t, STEER, 0.0, self.drift[0])
+        py, vy = _run_out(t, STEER, 0.0, self.drift[1])
+        return (x + px, y + py, dx * pace + vx, dy * pace + vy, math.atan2(dy, dx) + turn,
+                pace * (dx * ddy - dy * ddx) / ((dx * dx + dy * dy) or 1.0) + turning)
+
+
 @dataclass(frozen=True)
 class Motion:
     """Where the tip is and where it is going. Immutable: ``advance`` returns the next one."""
     x: float
     y: float
     goal: Point
-    start: Point                 # where the chased point left from at the last ``aim``
     vx: float = 0.0
     vy: float = 0.0
     heading: float = REST
+    spin: float = 0.0            # rad/s
     t: float = 0.0               # s since the last ``aim``
-    duration: float = 0.0        # s the chased point takes to reach the goal
-    bow: float = 0.0             # px of sideways bulge
-    plain: bool = False          # animations off: a straight slide
+    arm: float = 0.0             # px from the tip back to the middle it turns about
+    course: Optional[Course] = None    # None: a straight slide, ``start`` to ``goal``
+    start: Point = (0.0, 0.0)
     done: bool = False
 
     @classmethod
-    def at(cls, point: Point) -> "Motion":
+    def at(cls, point: Point, heading: float = REST) -> "Motion":
         x, y = point
-        return cls(x, y, goal=(x, y), start=(x, y), done=True)
+        return cls(x, y, goal=(x, y), heading=heading, start=(x, y), done=True)
 
-    def chased(self) -> Point:
-        """The point the spring pulls toward, ``t`` seconds after the last ``aim``."""
-        k = _smooth(self.t / self.duration) if self.duration else 1.0
-        dx, dy = self.goal[0] - self.start[0], self.goal[1] - self.start[1]
-        side = self.bow * math.sin(math.pi * k) / (math.hypot(dx, dy) or 1.0)
-        return (self.start[0] + dx * k + dy * side, self.start[1] + dy * k - dx * side)
+    @property
+    def pivoting(self) -> bool:
+        """Turning on the spot, to leave."""
+        return bool(self.course and self.course.turn) and self.t < self.course.pivot
 
 
-def aim(m: Motion, goal: Point, plain: bool = False) -> Motion:
-    """A new target, from rest or mid-flight: position, speed and heading carry over."""
-    # mid-flight the chased point keeps its place, so the pull does not jump
-    start = m.chased() if not m.done else (m.x, m.y)
-    dist = math.hypot(goal[0] - start[0], goal[1] - start[1])
-    if plain:
-        return replace(m, goal=goal, start=(m.x, m.y), t=0.0, duration=0.15, bow=0.0,
-                       heading=REST, vx=0.0, vy=0.0, plain=True, done=False)
-    return replace(m, goal=goal, start=start, t=0.0, plain=False, done=False,
-                   duration=min(0.21, 0.14 + dist / 12000),
-                   bow=min(BOW_MAX, BOW * dist) if m.done else 0.0)
+def _way(at: Point, leaving: float, goal: Point, arm: float, speed: float) -> Tuple[Leg, ...]:
+    """The curve from ``at``, leaving that way, to a landing with the nose on ``goal``."""
+    legs = []
+    radius = max(TURN_MIN, min(TURN_MAX, speed * 0.055))
+    while True:
+        toward = math.atan2(goal[1] - at[1], goal[0] - at[0])
+        off, away = _wrap(toward - leaving), math.dist(at, goal)
+        if not speed or len(legs) == 4 or (abs(off) < ABOUT and away > 0.12 * speed):
+            break
+        # it has gone past, or has no room left to brake: it comes about, on an arc
+        side = math.copysign(1.0, off)
+        c, s = math.cos(leaving), math.sin(leaving)
+        ahead, abeam = radius * math.sin(ABOUT), side * radius * (1 - math.cos(ABOUT))
+        then = (at[0] + ahead * c - abeam * s, at[1] + ahead * s + abeam * c)
+        leaving += side * ABOUT
+        pull = 4 * radius * math.tan(ABOUT / 4)
+        ease = 1.0 if legs else EASE           # the helm goes over gradually
+        legs.append((at, (ease * pull * c, ease * pull * s), then, (pull * math.cos(leaving), pull * math.sin(leaving))))
+        at, speed, radius = then, speed * 0.6, radius * 0.8
+    landing = toward + math.copysign(min(0.6 * abs(off), CURVE), off)
+    end = (goal[0] - arm * math.cos(landing), goal[1] - arm * math.sin(landing))
+    pull = math.dist(at, end)
+    ease = EASE if speed and not legs else 1.0
+    legs.append((at, (ease * pull * math.cos(leaving), ease * pull * math.sin(leaving)), end,
+                 (pull * math.cos(landing), pull * math.sin(landing))))
+    return tuple(legs)
+
+
+def _inside(legs: Tuple[Leg, ...], within: Optional[Box], spare: float) -> bool:
+    """Whether the whole way stays in the box, give or take ``spare`` px."""
+    if within is None:
+        return True
+    left, top, right, bottom = within
+    points = (_on(leg, i / 16) for leg in legs for i in range(17))
+    return all(left - spare <= p[0] <= right + spare and top - spare <= p[1] <= bottom + spare for p in points)
+
+
+def aim(m: Motion, goal: Point, plain: bool = False, arm: float = ARM, within: Optional[Box] = None) -> Motion:
+    """A new target, from rest or mid-flight: position, speed, heading and its rate carry
+    over. ``plain``: animations off, a straight slide. ``arm``: see ``Motion``. ``within``:
+    left, top, right, bottom of the screen; near its edge the curve flattens to stay on it."""
+    away = math.hypot(goal[0] - m.x, goal[1] - m.y)
+    if plain or (m.done and away < NUDGE):
+        return replace(m, goal=goal, start=(m.x, m.y), t=0.0, vx=0.0, vy=0.0, spin=0.0,
+                       course=None, done=False)
+    arm = min(arm, 0.12 * away) if m.done else m.arm     # a short hop: about its nose, or nearly
+    c, s = math.cos(m.heading), math.sin(m.heading)
+    at = (m.x - arm * c, m.y - arm * s)
+    vx, vy = m.vx + arm * m.spin * s, m.vy - arm * m.spin * c
+    speed = math.hypot(vx, vy)
+    if speed > SLOW:                           # it cannot leave but the way it goes
+        leaving = math.atan2(vy, vx)
+        legs = _way(at, leaving, goal, arm, speed)
+        miles = _miles(legs)
+        turn = _wrap(m.heading - leaving)
+        pace = speed * miles[1] * _STEPS / math.hypot(*legs[0][1])
+        glide = GLIDE_MIN + GLIDE_MORE * (1 - math.exp(-miles[-1] / GLIDE_FAR)) + 0.06 * (len(legs) - 1)
+        course = Course(legs, miles, after=0.0, glide=min(glide, 0.86, 2 * miles[-1] / pace),
+                        speed=pace, turn=turn, pivot=STEER)
+    else:                                      # it pivots, but for what the curve will turn
+        toward = math.atan2(goal[1] - at[1], goal[0] - at[0])
+        off = _wrap(toward - m.heading)
+        for share in (1.0, 0.5, 0.0):          # none left: all the turn is made on the spot
+            leaving = toward - share * math.copysign(min(0.45 * abs(off), CURVE), off)
+            legs = _way(at, leaving, goal, arm, 0.0)
+            if _inside(legs, within, arm + 4):
+                break
+        miles = _miles(legs)
+        turn = _wrap(m.heading - leaving)
+        if abs(turn) < 1e-9:
+            turn = 0.0
+        pivot = PIVOT_MIN + PIVOT_MORE * abs(turn) / math.pi
+        glide = GLIDE_MIN + GLIDE_MORE * (1 - math.exp(-miles[-1] / GLIDE_FAR))
+        course = Course(legs, miles, after=PUSH_AT * pivot if turn else 0.0, glide=glide,
+                        kick=KICK * miles[-1] / glide ** 2, turn=turn, pivot=pivot, drift=(vx, vy))
+    course = replace(course, turning=m.spin - course.state(0.0)[5])
+    return replace(m, goal=goal, t=0.0, arm=arm, course=course, done=False)
 
 
 def advance(m: Motion, dt: float) -> Motion:
     """``m`` after ``dt`` seconds. Pure."""
     if m.done or dt <= 0:
         return m
-    x, y, vx, vy, heading, t = m.x, m.y, m.vx, m.vy, m.heading, m.t
-    n = max(1, math.ceil(dt / _STEP))
-    h = dt / n
-    w = STIFFNESS
-    for _ in range(n):
-        t += h
-        cx, cy = replace(m, t=t).chased()
-        if m.plain:
-            x, y = cx, cy
-        else:
-            vx += (w * w * (cx - x) - 2 * w * vx) * h
-            vy += (w * w * (cy - y) - 2 * w * vy) * h
-            x += vx * h
-            y += vy * h
-            left = math.hypot(m.goal[0] - x, m.goal[1] - y)
-            speed = math.hypot(vx, vy)
-            # turned into the course when it moves fast and still has way to go
-            follow = _smooth((left - 14) / 90) * _smooth((speed - 120) / 500)
-            want = REST + follow * _wrap(math.atan2(vy, vx) - REST)
-            heading += _wrap(want - heading) * (1 - math.exp(-h / TURN_TAU))
-        left = math.hypot(m.goal[0] - x, m.goal[1] - y)
-        settled = (t >= m.duration and left < 1.0 and math.hypot(vx, vy) < 90
-                   and abs(_wrap(heading - REST)) < 0.12)
-        if settled or t >= (m.duration if m.plain else MAX_TRAVEL):
-            return replace(m, x=m.goal[0], y=m.goal[1], vx=0.0, vy=0.0,
-                           heading=REST, t=t, done=True)
-    return replace(m, x=x, y=y, vx=vx, vy=vy, heading=heading, t=t)
+    t = m.t + dt
+    if m.course is None:
+        k = min(1.0, t / SLIDE)
+        at = [a + (b - a) * _smooth(k) for a, b in zip(m.start, m.goal)]
+        return replace(m, x=at[0], y=at[1], t=t) if k < 1 else replace(
+            m, x=m.goal[0], y=m.goal[1], t=t, done=True)
+    c = m.course
+    if t >= max(c.after + c.glide, c.pivot):
+        return replace(m, x=m.goal[0], y=m.goal[1], vx=0.0, vy=0.0, spin=0.0,
+                       heading=landing(m), t=t, done=True)
+    x, y, vx, vy, heading, spin = c.state(t)
+    nx, ny = m.arm * math.cos(heading), m.arm * math.sin(heading)
+    return replace(m, x=x + nx, y=y + ny, vx=vx - spin * ny, vy=vy + spin * nx,
+                   heading=heading, spin=spin, t=t)
+
+
+def landing(m: Motion) -> float:
+    """The heading it has, or will have, on its target."""
+    if m.done or m.course is None:
+        return m.heading
+    _from, _leave, _to, (dx, dy) = m.course.legs[-1]
+    return math.atan2(dy, dx)
 
 
 def lean(m: Motion) -> float:
-    """-1..1: how much what trails behind curves. The heading lags behind the course in
-    a turn, and the tail is still on the way it came by."""
-    if m.done or m.plain:
-        return 0.0
-    return looks.speed_share(math.hypot(m.vx, m.vy)) * math.sin(math.atan2(m.vy, m.vx) - m.heading)
+    """-1..1: how much what trails behind curves. In a turn it is still on the way the
+    body came by."""
+    return math.tanh(m.spin / 8)
 
 
 # --------------------------------------------------------------------- drawing
@@ -179,6 +338,7 @@ BUSY_MAX = 30.0              # s: a "type"/"wait" nobody finishes fades by itsel
 ENTRY = (190.0, 130.0)       # px: where a cursor that was not there comes in from
 TEXT_MAX = 48                # characters
 _PILL_GAP, _PILL_H = 16, 26
+EDGE = 4                     # px of the window that never leave the screen
 _INK = (0.97, 0.98, 1.0)
 _GLASS = (0.04, 0.07, 0.12)
 
@@ -188,6 +348,11 @@ def theme_color() -> tuple:
     says a session is open, and beside a click it reads as an error."""
     from loquivox.ui import companion_bubble as cb
     return cb.STATES["idle"]
+
+
+def _short(text: str) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= TEXT_MAX else text[:TEXT_MAX - 1] + "…"
 
 
 HIDDEN_PAST, SHOWN_PAST = 6.0, 32.0      # px past the bubble's rim: not drawn / fully
@@ -290,10 +455,17 @@ class CompanionCursor:
         self._style, self._size = looks.DEFAULT_STYLE, looks.SIZE_DEFAULT   # of this gesture
         self._tip = (0.0, 0.0)
         self._pill = (0.0, 0.0, 0.0)             # x, y, width in the window
+        self._span = (1, 1)                      # the window's size
+        self._corner = (0, 0)                    # and where it is on its screen
         self._bubble = None                      # cb, when tied to the bubble for this gesture
         self._home = None                        # (centre, radius) of the bubble
         self._returning = False                  # flying back into it
         self._entering = False                   # it was not on screen: it grows in
+        self._erased = False                     # taken off for a capture only: ``rest`` puts it back
+        self._hold = 0.0                         # s it stays after the gesture (0: it leaves)
+        self._until = math.inf                   # monotonic time it leaves by itself
+        self._winding: Optional[float] = None    # when the typing stopped, before the waiting
+        self._linger = LINGER
         try:
             theme_color()                        # the first import costs a gesture's time
         except Exception:
@@ -301,9 +473,10 @@ class CompanionCursor:
 
     # ------------------------------------------------------------ any thread
     def act(self, position: Optional[Point], gesture: str = "click", text: str = "",
-            *, on_posed: Optional[Callable[[], None]] = None) -> Gesture:
+            *, on_posed: Optional[Callable[[], None]] = None, hold: float = 0.0) -> Gesture:
         """Go there and make the gesture. ``on_posed`` runs on the GTK thread, at the
-        moment to click: keep it short (hand the click to a thread)."""
+        moment to click: keep it short (hand the click to a thread). ``hold``: s it then
+        stays there, waiting, for what comes next."""
         if gesture not in GESTURES:
             raise ValueError(f"unknown gesture: {gesture}")
         handle = Gesture(on_posed)
@@ -311,22 +484,39 @@ class CompanionCursor:
             serial = self._supersede(handle)
         def start() -> None:
             try:
-                self._start(serial, position, gesture, text)
-            except Exception as exc:          # a broken cursor never blocks the action
-                print(f"⚠️  Cursor unavailable: {type(exc).__name__}: {exc}")
-                self._remove()
-                self._resolve(serial, "absent", f"it failed ({type(exc).__name__})")
+                self._start(serial, position, gesture, text, hold)
+            except Exception as exc:
+                self._failed(serial, exc)
         self._on_main(start)
         return handle
 
-    def finish(self) -> None:
-        """The typing or the waiting is over: linger a moment, then fade."""
+    def rest(self, text: str = "", keep: float = BUSY_MAX) -> None:
+        """The gesture is made, more may come: stay where it is, waiting, with ``text`` (""
+        = the words it has), for ``keep`` seconds at most. Back on screen if ``erase`` took
+        it off; nothing if it is not there: this never makes up a place."""
+        with self._lock:
+            serial = self._serial
+
+        def settle() -> None:
+            if serial != self._serial or not (self._win or self._erased):
+                return
+            try:
+                self._rest(text, keep)
+            except Exception as exc:
+                self._failed(serial, exc)
+        self._on_main(settle)
+
+    def finish(self, linger: float = LINGER) -> None:
+        """All is over: linger a moment, then fade."""
         with self._lock:
             serial = self._serial
 
         def end() -> None:
-            if serial == self._serial and self._win and self._ended is None:
-                self._ended = time.monotonic()
+            if serial != self._serial:
+                return
+            self._erased = False
+            if self._win and self._ended is None:
+                self._ended, self._linger = time.monotonic(), linger
                 self._run()
         self._on_main(end)
 
@@ -338,6 +528,7 @@ class CompanionCursor:
             if serial != self._serial:
                 return
             tied = self._bubble is not None
+            self._erased = False
             self._remove()
             if tied:
                 self._motion = None          # next time it comes out of the bubble again
@@ -351,6 +542,7 @@ class CompanionCursor:
         gone = threading.Event()
 
         def remove() -> None:
+            self._erased = self._erased or (self._win is not None and self._ended is None)
             self._remove()
             display = Gdk.Display.get_default()
             if display:
@@ -385,6 +577,13 @@ class CompanionCursor:
                 self._gesture.reason = reason
                 self._gesture._end(outcome)
 
+    def _failed(self, serial: int, exc: Exception) -> None:
+        """A broken cursor never blocks the action: it goes, and the caller is told."""
+        print(f"⚠️  Cursor unavailable: {type(exc).__name__}: {exc}")
+        self._erased = False
+        self._remove()
+        self._resolve(serial, "absent", f"it failed ({type(exc).__name__})")
+
     def _monitor_at(self, point) -> Optional[object]:
         try:
             x, y = float(point[0]), float(point[1])
@@ -400,9 +599,10 @@ class CompanionCursor:
                 return monitor
         return None
 
-    def _start(self, serial: int, position, gesture: str, text: str) -> None:
+    def _start(self, serial: int, position, gesture: str, text: str, hold: float = 0.0) -> None:
         if serial != self._serial:
             return
+        back, self._erased = self._erased, False
         monitor = self._monitor_at(position) if HAS_LAYER_SHELL else None
         if monitor is None or not GtkLayerShell.is_supported():
             self._remove()
@@ -426,29 +626,59 @@ class CompanionCursor:
             found = cb.home(near=goal)
             if found:
                 self._bubble, self._home = cb, found
-                if motion is None:
-                    motion = Motion.at(found[0])
-        if gesture == "label" or self._kind == "label":
-            motion = Motion.at(goal)          # a line of text: no flight to or from it
+                if motion is None:            # it comes out of there nose first
+                    (hx, hy), _radius = found
+                    motion = Motion.at((hx, hy), math.atan2(goal[1] - hy, goal[0] - hx))
+        if gesture == "label" or self._kind == "label":      # a line of text: no flight to or from it
+            motion = Motion.at(goal, motion.heading if motion else REST)
         if motion is None:                    # comes in from the side that has room
             sx = -1 if goal[0] - g.x > g.width / 2 else 1
             sy = -1 if goal[1] - g.y > g.height / 2 else 1
             motion = Motion.at((goal[0] + sx * ENTRY[0], goal[1] + sy * ENTRY[1]))
-        self._motion = aim(motion, goal, plain=self._still)
-        self._kind, self._text = gesture, " ".join(text.split())
-        if len(self._text) > TEXT_MAX:
-            self._text = self._text[:TEXT_MAX - 1] + "…"
-        self._color = theme_color()
         self._style, self._size = chosen_look()
-        self._arrived = self._ended = None
+        self._motion = aim(motion, goal, plain=self._still, arm=looks.arm(self._style, self._size),
+                           within=(g.x, g.y, g.x + g.width, g.y + g.height))
+        self._kind, self._text = gesture, _short(text)
+        self._color = theme_color()
+        self._arrived = self._ended = self._winding = None
+        self._hold, self._until, self._linger = hold, math.inf, LINGER
         self._last = time.monotonic()
-        self._entering = self._win is None and not self._still
+        self._entering = self._win is None and not self._still and not back
         if self._win is None:
             self._win = _Window(monitor, self._on_draw)
         self._layout(goal, g)
         self._place()
         self._win.show_all()
         self._run()
+
+    def _rest(self, text: str, keep: float) -> None:
+        now = time.monotonic()
+        if text:
+            self._text = _short(text)
+        self._hold, self._until = keep, now + keep
+        if self._returning:                   # called back on its way to the bubble
+            self._returning = False
+            self._motion = Motion.at((self._motion.x, self._motion.y), self._motion.heading)
+        fresh = self._win is None
+        if fresh:                             # erased for a capture: back where it was
+            self._win = _Window(self._monitor, self._on_draw)
+            self._erased = self._entering = False
+        if fresh or self._ended is not None:
+            self._await(now)
+        elif self._kind == "type" and self._arrived is not None and self._winding is None:
+            self._winding = now               # the hands come to rest first (``_step``)
+        # a click ends by itself and then waits; one still travelling lands first
+        self._layout(self._motion.goal, self._monitor.get_geometry())
+        self._place()
+        if fresh:
+            self._win.show_all()
+        self._run()
+
+    def _await(self, now: float) -> None:
+        """From here on it only waits, where it is."""
+        if self._kind != "label":
+            self._kind = "wait"
+        self._arrived, self._ended, self._winding, self._linger = now, None, None, LINGER
 
     def _layout(self, goal: Point, g) -> None:
         """Window size and the tip's place in it; the text goes where the screen has room."""
@@ -458,12 +688,10 @@ class CompanionCursor:
         if self._kind == "label":             # no cursor: the text, centred on the point
             w, h = max(width, 1.0), float(_PILL_H + 2)
             self._tip, self._pill = (w / 2, h / 2), (0.0, 1.0, width)
-            self._win.set_size_request(math.ceil(w) + 1, math.ceil(h))
-            self._win.resize(math.ceil(w) + 1, math.ceil(h))
+            self._resize(math.ceil(w) + 1, math.ceil(h))
             return
         pad = looks.reach(self._style, self._size)
-        st, size = looks.style(self._style), self._size
-        below, above = st.below * size + 6, st.above * size + 6      # the text stays off the cursor
+        above, below = looks.hang(self._style, self._size, landing(self._motion))    # the text stays off it
         left = bool(width) and goal[0] + _PILL_GAP + width > g.x + g.width
         up = goal[1] + below + _PILL_H > g.y + g.height
         side = max(pad, _PILL_GAP + width) if width else pad
@@ -474,7 +702,10 @@ class CompanionCursor:
         px = tip[0] - _PILL_GAP - width if left else tip[0] + _PILL_GAP
         py = tip[1] - above - _PILL_H if up else tip[1] + below
         self._pill = (px, py, width)
-        w, h = math.ceil(pad + side) + 1, math.ceil(over + under) + 1
+        self._resize(math.ceil(pad + side) + 1, math.ceil(over + under) + 1)
+
+    def _resize(self, w: int, h: int) -> None:
+        self._span = (w, h)
         self._win.set_size_request(w, h)
         self._win.resize(w, h)
 
@@ -485,12 +716,16 @@ class CompanionCursor:
         return layout
 
     def _place(self) -> None:
-        """Margins are whole pixels; the fraction is left to the drawing (``_on_draw``)."""
+        """Margins are whole pixels; the fraction is left to the drawing (``_on_draw``). A
+        surface wholly off the screen is sent no more frames, and would stay blank once
+        back: a target changed in mid-flight can take the cursor out, never its window."""
         g = self._monitor.get_geometry()
-        GtkLayerShell.set_margin(self._win, GtkLayerShell.Edge.LEFT,
-                                 math.floor(self._motion.x - g.x - self._tip[0]))
-        GtkLayerShell.set_margin(self._win, GtkLayerShell.Edge.TOP,
-                                 math.floor(self._motion.y - g.y - self._tip[1]))
+        self._corner = tuple(
+            max(EDGE - span, min(room - EDGE, math.floor(at - tip)))
+            for at, tip, span, room in ((self._motion.x - g.x, self._tip[0], self._span[0], g.width),
+                                        (self._motion.y - g.y, self._tip[1], self._span[1], g.height)))
+        GtkLayerShell.set_margin(self._win, GtkLayerShell.Edge.LEFT, self._corner[0])
+        GtkLayerShell.set_margin(self._win, GtkLayerShell.Edge.TOP, self._corner[1])
         self._win.queue_draw()
         if self._bubble:
             self._bubble.look_at((self._motion.x, self._motion.y))
@@ -501,6 +736,13 @@ class CompanionCursor:
         self._timer = GLib.timeout_add(period, self._tick)
 
     def _tick(self) -> bool:
+        try:
+            return self._step()
+        except Exception as exc:
+            self._failed(self._serial, exc)
+            return False
+
+    def _step(self) -> bool:
         now = time.monotonic()
         dt, self._last = min(0.05, now - self._last), now
         m = self._motion
@@ -515,6 +757,7 @@ class CompanionCursor:
             return False
         if self._arrived is None:
             self._arrived = now
+            self._until = min(self._until, now + (self._hold or BUSY_MAX))
         since = now - self._arrived
         if since < PRESS and not self._still:
             self._win.queue_draw()
@@ -522,35 +765,41 @@ class CompanionCursor:
         # the tip is down: draw it there, then tell the caller
         self._resolve(self._serial, "posed")
         clicking = self._kind in ("click", "double_click")
-        if clicking:
-            busy_for = 0.0 if self._still else (
+        if self._ended is None:
+            busy_for = 0.0 if self._still or not clicking else (
                 PRESS + RIPPLE + (DOUBLE_GAP if self._kind == "double_click" else 0))
-            if self._ended is None and since >= busy_for:
-                self._ended = now
-        elif self._ended is None and since >= BUSY_MAX:
-            self._ended = now
+            if self._winding is not None:
+                if self._still or now - self._winding >= looks.WIND_DOWN:
+                    self._await(now)
+            elif clicking and since >= busy_for:
+                if self._hold:                # what it did is being looked at
+                    self._await(now)
+                else:
+                    self._ended = now
+            if self._ended is None and now >= self._until:
+                self._ended, self._linger = now, 0.0
         self._win.queue_draw()
         if self._ended is None:
-            if clicking:
+            if self._kind in ("click", "double_click"):
                 return True
             if self._still or self._kind == "label":      # nothing moves: one timer for the safety cap
-                self._timer = GLib.timeout_add(int((BUSY_MAX - since) * 1000) + 20, self._tick)
+                self._timer = GLib.timeout_add(int(max(0.0, self._until - now) * 1000) + 20, self._tick)
                 return False
             self._run(33)                     # the typing, the waiting
             return False
         idle = now - self._ended
         if idle < looks.WIND_DOWN and self._kind in ("type", "wait") and not self._still:
             return True
-        if idle < LINGER:                     # at rest: no frames until it fades
-            self._timer = GLib.timeout_add(int((LINGER - idle) * 1000) + 5, self._tick)
+        if idle < self._linger:               # at rest: no frames until it fades
+            self._timer = GLib.timeout_add(int((self._linger - idle) * 1000) + 5, self._tick)
             return False
         found = self._bubble and self._bubble.home(near=(self._motion.x, self._motion.y))
         if found:                             # back into the bubble, where it is now
             self._home, self._returning = found, True
-            self._motion = aim(self._motion, found[0])
+            self._motion = aim(self._motion, found[0], arm=looks.arm(self._style, self._size))
             self._run()
             return False
-        if idle < LINGER + (0 if self._still else FADE):
+        if idle < self._linger + (0 if self._still else FADE):
             self._run()
             return False
         self._timer = 0
@@ -562,7 +811,7 @@ class CompanionCursor:
             GLib.source_remove(self._timer)
             self._timer = 0
         if self._motion and not self._motion.done:       # cut short: it starts again from here
-            self._motion = Motion.at((self._motion.x, self._motion.y))
+            self._motion = Motion.at((self._motion.x, self._motion.y), self._motion.heading)
         if self._win:
             self._win.destroy()
             self._win = None
@@ -581,21 +830,28 @@ class CompanionCursor:
         return self._returning or clear_of(away, radius) >= 1
 
     def _on_draw(self, _w, cr) -> bool:
+        try:
+            return self._draw(cr)
+        except Exception as exc:              # not taken off from inside its own drawing
+            serial = self._serial
+            GLib.idle_add(lambda: self._failed(serial, exc) if serial == self._serial else None)
+            return True
+
+    def _draw(self, cr) -> bool:
         cr.set_operator(cairo.OPERATOR_SOURCE)
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
         m, g = self._motion, self._monitor.get_geometry()
         now = time.monotonic()
-        lx, ly = m.x - g.x - self._tip[0], m.y - g.y - self._tip[1]
-        tip = (self._tip[0] + lx - math.floor(lx), self._tip[1] + ly - math.floor(ly))
+        tip = (m.x - g.x - self._corner[0], m.y - g.y - self._corner[1])
         alpha = 1.0
         clear = self._clear_of_bubble()
         if clear:                         # over the bubble it is not drawn: the state shows
             (hx, hy), radius = self._home
             alpha = clear_of(math.hypot(m.x - hx, m.y - hy) - beyond(self._size), radius)
         elif self._ended is not None and not self._still:
-            alpha = 1 - _smooth((now - self._ended - LINGER) / FADE)
+            alpha = 1 - _smooth((now - self._ended - self._linger) / FADE)
         elif self._entering and not m.done:
             alpha = _smooth(m.t / APPEAR)
         if self._returning:
@@ -604,10 +860,11 @@ class CompanionCursor:
             return True
         if self._kind != "label":
             since, busy = -1.0 if self._arrived is None else now - self._arrived, 1.0
-            if self._ended is not None:       # the typing stops where it is and comes to rest
-                busy = 0.0 if self._still else max(0.0, 1 - (now - self._ended) / looks.WIND_DOWN)
+            over = self._ended if self._ended is not None else self._winding
+            if over is not None:              # the typing stops where it is and comes to rest
+                busy = 0.0 if self._still else max(0.0, 1 - (now - over) / looks.WIND_DOWN)
                 if self._kind in ("type", "wait"):
-                    since = self._ended - self._arrived if self._arrived is not None else since
+                    since = over - self._arrived if self._arrived is not None else since
             looks.paint(cr, tip, name=self._style, size=self._size, color=self._color,
                         heading=m.heading, speed=math.hypot(m.vx, m.vy), bend=lean(m), kind=self._kind,
                         since=since, busy=busy, alpha=alpha, still=self._still)
@@ -655,11 +912,13 @@ class Demo:
         self._looped = False
         self._motion = Motion.at((width * 0.75, height * 0.75))
         self._since = -1.0
+        self._arm = ARM
         self._go()
 
     def _go(self) -> None:
         (fx, fy), _gesture, _hold = self.SCRIPT[self._index]
-        self._motion = aim(self._motion, (self.width * fx, self.height * fy))
+        self._motion = aim(self._motion, (self.width * fx, self.height * fy), arm=self._arm,
+                           within=(0.0, 0.0, self.width, self.height))
         self._since = -1.0
 
     @property
@@ -682,7 +941,7 @@ class Demo:
             self._go()
 
     def paint(self, cr, name: str, size: float, color) -> None:
-        m = self._motion
+        m, self._arm = self._motion, looks.arm(name, size)       # from the next trip on
         over = self.SCRIPT[self._index][2] - looks.WIND_DOWN
         looks.paint(cr, (m.x, m.y), name=name, size=size, color=color, heading=m.heading,
                     speed=math.hypot(m.vx, m.vy), bend=lean(m), kind=self.gesture,

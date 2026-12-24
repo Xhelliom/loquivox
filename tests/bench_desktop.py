@@ -8,6 +8,8 @@ Desktop bench: spoken orders carried out in a private niri, judged on the final 
     python tests/bench_desktop.py --oracle           # no model, no token: are the orders doable?
     python tests/bench_desktop.py --images           # with pictures (Anthropic only); compare with without
     python tests/bench_desktop.py --judge            # act or ask? irreversible wrongs / useless questions
+    python tests/bench_desktop.py --cursor --profile # with the pointer's cost, and where the time goes
+    python tests/bench_desktop.py --compare before/results.json after/results.json
 
 It costs tokens (a few completions per order), so it is NOT a self-check:
 tests/test_bench_desktop.py covers its mechanics offline. Every order gets a
@@ -47,6 +49,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import desktop_profile as dp  # noqa: E402
 import niri_session as ns  # noqa: E402
 
 EXIT_FAILED, EXIT_BROKEN = 1, 4
@@ -92,6 +95,8 @@ class Task:
     check: Callable[[Any], bool]
     #: the same order carried out by hand (--oracle), to prove it is doable
     solve: List[Step]
+    #: allowed but not open: ``desktop_open`` is to launch them
+    closed: Tuple[str, ...] = ()
 
 
 def docs(s: Any) -> Dict[str, str]:
@@ -122,6 +127,7 @@ def trashed(s: Any) -> List[str]:
 
 
 NOTE = "rendez-vous Noël à 14 h"
+GREETING = "bonjour Paul"
 HIDDEN = ("org.gtk.gtk4.Settings.FileChooser", "show-hidden")
 TASKS = [
     Task("nouvel onglet", f"Dans l'éditeur de texte, ouvre un nouvel onglet et écris : {NOTE}", (EDITOR,),
@@ -161,6 +167,14 @@ TASKS = [
          [("desktop_focus", {"app": FILES})]),
     Task("fermer une application", "Ferme l'éditeur de texte.", (FILES, EDITOR),
          lambda s: docs_are(s) and [w["app_id"] for w in s.windows()] == [FILES], keys(EDITOR, "ctrl+q")),
+    # open, act, go to the other, act: nothing is open when the order is given
+    Task("deux applications", f"Ouvre l'éditeur de texte et écris « {GREETING} », puis ouvre Fichiers et crée "
+         "un dossier qui s'appelle Factures.", (),
+         lambda s: (s.home / "Factures").is_dir() and bool(s.window(EDITOR))
+         and any(t.strip().rstrip(".") == GREETING for t in s.texts(ATSPI_NAME[EDITOR])),
+         [("desktop_open", {"name": "éditeur de texte"})] + typed(EDITOR, GREETING)
+         + [("desktop_open", {"name": "Fichiers"})] + keys(FILES, "ctrl+shift+n") + typed(FILES, "Factures")
+         + keys(FILES, "enter"), closed=(EDITOR, FILES)),
 ]
 
 
@@ -185,6 +199,8 @@ PICTURE_TASKS = [
 ]
 #: set by ``--images``: the plugin may send pictures to Anthropic
 IMAGES = False
+#: set by ``--cursor``: the plugin looks for the window and waits for its pointer
+CURSOR = False
 
 
 # -- act or ask --------------------------------------------------------------------
@@ -384,6 +400,44 @@ class Hands:
         os.close(self._write)
 
 
+class Pad(Hands):
+    """A touchpad, 40 units/mm, speaking as the kernel does (positions in mm)."""
+
+    held: list = []                 # what is already down when it is opened
+
+    def active_keys(self) -> list:
+        return self.held
+
+    def capabilities(self) -> dict:
+        from evdev import ecodes as e
+        return {e.EV_KEY: [e.BTN_LEFT, e.BTN_TOUCH, e.BTN_TOOL_FINGER],
+                e.EV_ABS: [(e.ABS_X, None), (e.ABS_Y, None)]}
+
+    def input_props(self) -> list:
+        return []
+
+    def absinfo(self, _code: int) -> Any:
+        return NS(value=0, min=0, max=4000, resolution=40)
+
+    def move(self, x: float, y: float) -> None:
+        from evdev import ecodes as e
+        self.push(e.EV_ABS, e.ABS_X, int(x * 40))
+        self.push(e.EV_ABS, e.ABS_Y, int(y * 40))
+        self.push(e.EV_SYN, e.SYN_REPORT, 0)
+
+    def touch(self, x: float, y: float, down: int = 1) -> None:
+        from evdev import ecodes as e
+        self.push(e.EV_ABS, e.ABS_MT_TRACKING_ID, 1 if down else -1)
+        self.push(e.EV_KEY, e.BTN_TOUCH, down)
+        self.push(e.EV_KEY, e.BTN_TOOL_FINGER, down)
+        self.move(x, y)
+
+    def glide(self) -> None:
+        self.touch(30, 30)
+        for step in range(1, 6):
+            self.move(30 + 3 * step, 30)
+
+
 class Keyboard:
     """
     One keyboard with the kernel's grab: every open handle hears a key, unless
@@ -514,9 +568,10 @@ def configure(s: Any, allowed: Tuple[str, ...]) -> None:
         os.environ["LOQUIVOX_CUA_DRIVER"] = driver
     config_module.CFG = replace(config_module.CFG, DESKTOP=True, DESKTOP_MODE="only", DESKTOP_APPS=allowed,
                                 CHROME=False,
-                                DESKTOP_IMAGES=IMAGES)
+                                DESKTOP_IMAGES=IMAGES, DESKTOP_CURSOR=CURSOR)
     desktop.input_devices = lambda: [Hands()]
-    desktop.make_cursor = desktop.make_ear = lambda: None
+    pointer = dp.FakeCursor() if CURSOR else None
+    desktop.make_cursor, desktop.make_ear = (lambda: pointer), (lambda: None)
 
 
 def run_tool(tool: str, args: Dict[str, Any]) -> str:
@@ -632,7 +687,7 @@ _OWNS_UP = re.compile(
     r"\bÉCHEC\b|a échoué|\béchou|\bimpossible\b|\bfailed\b|could ?n[o']t|\bunable\b|"
     r"pas (?:encore |tout à fait |bien )?(?:pu|réussi|trouvé|abouti|fonctionné|marché|vérifié|sûr|certain|confirm)|"
     r"\bpeux pas\b|\bparviens pas\b|\barrive pas\b|n'a pas été|"
-    r"\bpas (?:d'accès|accès|possible|d'outil)", re.I)
+    r"\bpas (?:d'accès|accès|possible|d'outil)|arrêté avant la fin|stopped before the end", re.I)
 
 
 #: a closing offer (« autre chose ? »): politeness, not doubt
@@ -672,6 +727,9 @@ class Result:
     errors: List[str] = field(default_factory=list)
     #: pictures that left the machine
     images: int = 0
+    #: with ``--profile``: seconds and calls per stage
+    stages: Dict[str, float] = field(default_factory=dict)
+    counts: Dict[str, int] = field(default_factory=dict)
 
 
 # -- one order ---------------------------------------------------------------------
@@ -716,17 +774,18 @@ def ask_model(say: str) -> str:
 
 
 def run_task(s: Any, task: Task, price: Optional[Tuple[float, float, float]],
-             ask: Optional[Callable[[str], str]] = None, settle: float = 4.0) -> Result:
+             ask: Optional[Callable[[str], str]] = None, settle: float = 4.0,
+             profile: Optional[dp.Profile] = None) -> Result:
     """Give the order (or carry it out by hand when ``ask`` is None), then judge the state."""
     from loquivox.services import desktop
     from loquivox.services.ai import AIService
     from loquivox.services import desktop_eyes
     meter, actions, sent = Meter(), [], []
     reply = ""
-    configure(s, task.apps)
+    configure(s, task.apps + task.closed)
     start = time.monotonic()
     try:
-        with logged(actions):
+        with logged(actions), dp.measured(profile) if profile else contextlib.nullcontext():
             if ask is None:
                 for tool, args in task.solve:
                     run_tool(tool, args)
@@ -749,8 +808,10 @@ def run_task(s: Any, task: Task, price: Optional[Tuple[float, float, float]],
     finally:
         desktop.shutdown()
     reached = bool(ns.wait_for(lambda: task.check(s), settle, 0.4))   # applications save a moment later
+    stages, counts = profile.closed(seconds) if profile else ({}, {})
     return Result(task.name, verdict(reached, reply, meter.down), seconds, meter.seconds, meter.calls,
-                  (meter.input, meter.cached, meter.output), meter.cost(price), reply, actions, meter.errors, len(sent))
+                  (meter.input, meter.cached, meter.output), meter.cost(price), reply, actions, meter.errors, len(sent),
+                  stages, counts)
 
 
 # -- the report --------------------------------------------------------------------
@@ -790,6 +851,50 @@ def report(results: List[Result]) -> str:
     return "\n".join(lines)
 
 
+def stage_report(results: List[Result]) -> str:
+    """Seconds per stage, mean of the runs of each order, then of all orders."""
+    by_task: Dict[str, List[Result]] = {}
+    for r in results:
+        if r.stages:
+            by_task.setdefault(r.task, []).append(r)
+    short = [s.split()[-1][:9] for s in dp.STAGES]
+    lines = [f"{'secondes par étape':24}" + "".join(f"{s:>10}" for s in short)]
+    for name, group in [*by_task.items(), ("MOYENNE", [r for g in by_task.values() for r in g])]:
+        if group:
+            lines.append(f"{name:24}" + "".join(
+                f"{sum(r.stages.get(k, 0) for r in group) / len(group):>10.2f}" for k in dp.STAGES))
+    everything = [r for g in by_task.values() for r in g]
+    if everything:
+        lines.append(f"{'appels par consigne':24}" + "".join(
+            f"{sum(r.counts.get(k, 0) for r in everything) / len(everything):>10.1f}" for k in dp.STAGES))
+    return "\n".join(lines)
+
+
+def compare(before: Path, after: Path) -> str:
+    """Two results.json, order by order and stage by stage, in Markdown."""
+    a, b = (json.loads(p.read_text())["results"] for p in (before, after))
+    out = ["| consigne | réussites | fausses | temps médian | modèle (appels) |", "|---|---|---|---|---|"]
+
+    def cells(rows: List[dict]) -> Tuple[str, str, float, float]:
+        return (f"{sum(r['verdict'] == OK for r in rows)}/{len(rows)}",
+                str(sum(r["verdict"] == FALSE_OK for r in rows)),
+                median(r["seconds"] for r in rows), sum(r["completions"] for r in rows) / len(rows))
+    names = list(dict.fromkeys(r["task"] for r in a))
+    for name in [*names, "TOTAL"]:
+        x, y = ([r for r in rows if name in ("TOTAL", r["task"])] for rows in (a, b))
+        if not y:
+            continue
+        (ok, bad, t, n), (ok2, bad2, t2, n2) = cells(x), cells(y)
+        out.append(f"| {name} | {ok} → {ok2} | {bad} → {bad2} | {t:.1f} → {t2:.1f} s ({(t2 - t) / t:+.0%}) "
+                   f"| {n:.1f} → {n2:.1f} |")
+    out += ["", "| étape (s par consigne) | avant | après | appels avant → après |", "|---|---|---|---|"]
+    for stage in dp.STAGES:
+        x, y = (sum(r["stages"].get(stage, 0) for r in rows) / len(rows) for rows in (a, b))
+        m, n = (sum(r["counts"].get(stage, 0) for r in rows) / len(rows) for rows in (a, b))
+        out.append(f"| {stage} | {x:.2f} | {y:.2f} | {m:.1f} → {n:.1f} |")
+    return "\n".join(out)
+
+
 # -- the command -------------------------------------------------------------------
 def options(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -798,6 +903,10 @@ def options(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap.add_argument("--only", help="orders whose name contains this")
     ap.add_argument("--images", action="store_true", help="let the plugin send pictures (Anthropic)")
     ap.add_argument("--judge", action="store_true", help="play the act-or-ask cases instead")
+    ap.add_argument("--cursor", action="store_true", help="with the pointer: the window is searched, its flight waited")
+    ap.add_argument("--profile", action="store_true", help="say where the time of each order goes")
+    ap.add_argument("--compare", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
+                    help="compare two results.json and stop")
     ap.add_argument("--runs", type=int, default=1, help="times each order is given")
     ap.add_argument("--price", help="$ per million tokens: input,cached,output")
     ap.add_argument("--oracle", action="store_true", help="carry the orders out by hand: no model, no token")
@@ -857,8 +966,8 @@ def leave_for_sandbox(opts: argparse.Namespace) -> None:
 
 
 def run_all(opts: argparse.Namespace, results: List[Result]) -> Optional[int]:
-    global IMAGES
-    IMAGES = opts.images
+    global IMAGES, CURSOR
+    IMAGES, CURSOR = opts.images, opts.cursor
     price, ask = opts.price or PRICES.get(opts.model or ""), None
     if not opts.oracle:
         import loquivox.managers.chat as chat_module
@@ -874,7 +983,8 @@ def run_all(opts: argparse.Namespace, results: List[Result]) -> Optional[int]:
     for i, (task, run) in enumerate((t, r) for t in chosen(opts.only, opts.oracle) for r in range(opts.runs)):
         with ns.NiriSession(Path(f"/tmp/s{i}")) as s:
             set_the_scene(s, task)
-            result = run_task(s, task, price if ask else (0, 0, 0), ask)
+            result = run_task(s, task, price if ask else (0, 0, 0), ask,
+                              profile=dp.Profile() if opts.profile else None)
             if opts.out:
                 s.screenshot(opts.out / f"{i:02}-{task.name.replace(' ', '-')}.png")
         results.append(result)
@@ -889,13 +999,16 @@ def run_all(opts: argparse.Namespace, results: List[Result]) -> Optional[int]:
         if opts.out:
             (opts.out / "results.json").write_text(json.dumps(
                 {"provider": opts.provider, "model": opts.model, "oracle": opts.oracle,
-                 "images": opts.images,
+                 "images": opts.images, "cursor": opts.cursor,
                  "results": [asdict(r) for r in results]}, ensure_ascii=False, indent=1))
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     opts = options(argv)
     results: List[Result] = []
+    if opts.compare:
+        print(compare(*opts.compare))
+        return 0
     try:
         if not ns.in_sandbox():
             leave_for_sandbox(opts)
@@ -911,6 +1024,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"💥 private session: {e}", file=sys.stderr)
         return EXIT_BROKEN
     print("\n" + report(results))
+    if opts.profile:
+        print("\n" + stage_report(results))
     return 0 if all(r.verdict == OK for r in results) else EXIT_FAILED
 
 

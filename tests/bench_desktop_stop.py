@@ -130,6 +130,7 @@ def measure(s, follow: Follow, name: str, halt: Callable[[], None], board=None, 
 
 class Recorder:
     """What a person in front of the private screen sees, frame by frame."""
+    AREA = ("-s", "0.5")
 
     def __init__(self, s, out: Path) -> None:
         self.s, self.out, self.over = s, out, threading.Event()
@@ -142,7 +143,7 @@ class Recorder:
         while not self.over.is_set():
             path = self.out / f"f{len(stamps):04}.png"
             stamps.append(time.monotonic())
-            subprocess.run(["grim", "-l", "1", "-s", "0.5", str(path)], env=self.s.outer_env,
+            subprocess.run(["grim", "-l", "1", *self.AREA, str(path)], env=self.s.outer_env,
                            capture_output=True, timeout=30)
         (self.out / "frames.txt").write_text("".join(
             f"file f{i:04}.png\nduration {(stamps[i + 1] if i + 1 < len(stamps) else t + 0.5) - t:.3f}\n"
@@ -166,12 +167,17 @@ def scenario(s, out: Path, hands: List[b.Hands], quit_loop: Callable[[], None], 
         means = [
             ("Échap", lambda: hands[-1].push(ecodes.EV_KEY, ecodes.KEY_ESC)),
             ("another key", lambda: hands[-1].push(ecodes.EV_KEY, ecodes.KEY_A)),
-            ("mouse movement", lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_X, 3)),
+            ("mouse movement", lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_X, 300)),
+            ("mouse click", lambda: hands[-1].push(ecodes.EV_KEY, ecodes.BTN_LEFT)),
+            ("mouse wheel", lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_WHEEL, 1)),
             ("« stop » heard", lambda: interrupt.partial("stop")),
             ("click on the bubble", lambda: Companion.click(NS(set_mode=lambda m: None))),
             ("button of the talk bubble", lambda: ModeHandler.talk_click("finish")),
         ]
         report["halts"] = [measure(s, follow, *m) for m in means]
+        mouse, desktop.input_devices = desktop.input_devices, lambda: hands.append(b.Pad()) or [hands[-1]]
+        report["halts"].append(measure(s, follow, "touchpad glide", lambda: hands[-1].glide()))
+        desktop.input_devices = mouse
         # a keyboard with the kernel's grab, and the real loops reading it
         board, bare = b.Keyboard(), desktop.input_devices
         desktop.input_devices = lambda: [board.open()]
@@ -242,6 +248,7 @@ def main(argv=None) -> int:
     report: dict = {"load": os.getloadavg()}
     with ns.NiriSession(Path("/tmp/s0")) as s:
         b.set_the_scene(s, b.TASKS[0])
+        b.CURSOR = True                     # drawn for real, below
         b.configure(s, (b.EDITOR,))
         from loquivox.services import desktop
         from loquivox.ui.companion_cursor import CompanionCursor

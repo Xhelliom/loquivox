@@ -939,7 +939,34 @@ CATALOG = {
     "Sun-drenched golden sands meet the smoky blue of midnight tides and crystalline waters.":
         "Sables dorés gorgés de soleil qui rencontrent le bleu fumé des marées de minuit et des eaux cristallines.",
     "{tool} failed: {why}": "{tool} a échoué : {why}",
-    "{tool} was done, but I could not finish the rest in time.": "{tool} a été fait, mais je n'ai pas pu terminer la suite à temps.",
+    "I stopped before the end: {why}.": "Je me suis arrêté avant la fin : {why}.",
+    "Done: {done}.": "Fait : {done}.",
+    "{n} earlier steps": "{n} étapes avant",
+    "Nothing was done.": "Rien n'a été fait.",
+    "Left to do: {left}": "Il reste : {left}",
+    "the rest of “{request}”": "le reste de « {request} »",
+    "Say “continue” and I carry on from there.": "Dis « continue » et je reprends de là.",
+    "{what} (effect not seen)": "{what} (effet non constaté)",
+    "{what} (failed)": "{what} (échec)",
+    "{what} (interrupted, perhaps half done)": "{what} (interrompu, peut-être à moitié fait)",
+    "you pressed a key": "tu as appuyé sur une touche",
+    "you moved the mouse": "tu as bougé la souris",
+    "you said stop": "tu as dit stop",
+    "you clicked the bubble": "tu as cliqué sur la bulle",
+    "out of time": "je n'avais plus le temps",
+    "it was not moving forward": "ça n'avançait plus",
+    "too many actions for one request": "trop de gestes pour une seule demande",
+    "Open {app}": "Ouvrir {app}",
+    "open {app}": "ouvrir {app}",
+    "it runs in a terminal": "elle tourne dans un terminal",
+    "“{app}” is not in the applications you allowed.": "« {app} » n'est pas dans les applications que vous avez autorisées.",
+    "You excluded “{app}” from what I may use.": "Vous avez exclu « {app} » de ce que je peux utiliser.",
+    "“{app}” holds a terminal: allow it in Settings first.": "« {app} » contient un terminal : autorisez-la d'abord dans les Réglages.",
+    "I never open “{app}”: {why}.": "Je n'ouvre jamais « {app} » : {why}.",
+    "I found no application called “{name}”.": "Je n'ai trouvé aucune application appelée « {name} ».",
+    "“{app}” was launched, but no window of it appeared within {n} seconds.": "« {app} » a été lancée, mais aucune de ses fenêtres n'est apparue en {n} secondes.",
+    "A window of {other} appeared instead.": "Une fenêtre de {other} est apparue à la place.",
+    "“{app}” is open, but I may not use it: {why}.": "« {app} » est ouverte, mais je ne peux pas l'utiliser : {why}.",
     "I could not finish that in time.": "Je n'ai pas pu terminer à temps.",
     "I am about to {action}. Do you agree?": "Je vais {action}. Tu es d'accord ?",
     "act on {where} with: {what}": "agir sur {where} avec : {what}",
@@ -1123,6 +1150,12 @@ CATALOG = {
         'Rédiger sur demande',
     'Listening judge model':
         'Modèle juge de l’écoute',
+    'Read {app}':
+        'Lire {app}',
+    'Look at the open windows':
+        'Regarder les fenêtres ouvertes',
+    '🖱️ The pointer cannot be shown: I carry on without it.':
+        '🖱️ Le pointeur ne peut pas s’afficher : je continue sans lui.',
     'Switch to {app}':
         'Passer sur {app}',
     'Click “{what}” in {app}':
@@ -1175,8 +1208,8 @@ CATALOG = {
         'Montrer un curseur là où il va agir',
     'Pointer':
         'Curseur',
-    'In chat mode, the companion reads, clicks and types in the applications chosen below. Any key, any mouse movement or « stop » halts it. Needs niri.':
-        "En mode discussion, le compagnon lit, clique et tape dans les applications choisies ci-dessous. Toute touche, tout mouvement de souris ou « stop » l'arrête. Demande niri.",
+    'In chat mode, the companion opens, reads, clicks and types in the applications chosen below. A key, a click, a real mouse gesture or « stop » halts it. Needs niri.':
+        "En mode discussion, le compagnon ouvre des applications, lit, clique et tape dans les applications choisies ci-dessous. Une touche, un clic, un vrai geste de la souris ou « stop » l'arrête. Demande niri.",
     'Applications it may use':
         "Applications qu'il peut utiliser",
     'Loquivox itself, password managers, authentication prompts, terminals and any window showing a password field (a sign-in page included) are refused in both cases.':

@@ -474,6 +474,9 @@ profile, private ones included, within those sites.
 
 Off by default. In chat mode (F4, companion), "open a new tab and write…": the
 companion reads a window's controls, clicks them, types and presses shortcuts.
+"Open Blender" launches the application too (from its menu entry, by the name you give it), or
+brings it to the front if it is already open, and the rest of your request goes on in that window.
+The same refusals and lists apply before anything starts; several names that fit get a question.
 It works from the text and the controls; pictures are a separate switch, off (below).
 
 Everything is set in **Settings → Tools → Desktop**, without editing a file:
@@ -510,9 +513,12 @@ Electron applications (Obsidian, Discord…) can only be read when started with 
 `ACCESSIBILITY_ENABLED=1` and `--force-renderer-accessibility` (tried on Obsidian):
 `ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility`.
 
-Any key, any mouse movement, "stop" or a click on the bubble halts it at once.
-At most 12 actions and 60 s per request. A pointer of its own shows where it is
-about to act (it can be switched off).
+A key, a click, the wheel, a real gesture of the mouse or a finger (a small nudge or a resting finger does not count), "stop" or a click on the bubble halts it at once.
+A request may take up to 30 actions and 3 minutes as long as it moves forward; a
+minute without progress ends it. Cut short, it says what was done and what is
+left, and "continue" carries on. A pointer of its own stays on
+screen from the first step to the last: where it acts, and that it is reading or thinking in
+between (it can be switched off).
 
 What you ask for runs at once, even a deletion. It asks **one** question when it
 meets a step that cannot be undone and that you did not ask for, or when the

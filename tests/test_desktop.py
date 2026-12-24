@@ -35,6 +35,7 @@ from loquivox.state import STATE  # noqa: E402
 TMP = Path(tempfile.mkdtemp(prefix="loquivox-test-desktop-plugin-"))
 EDITOR, TERM = "org.gnome.TextEditor", "Alacritty"
 BASE = config_module.CFG
+REAL_DRIVER = desktop.Driver
 
 
 def cfg(**changes):
@@ -127,11 +128,16 @@ desktop.make_ear = lambda: None
 
 
 class Cursor:
-    def act(self, point, gesture, text):
+    def act(self, point, gesture, text, hold=0.0):
+        if text.startswith(("Read ", "Look at")):       # tests/test_cursor_presence.py's business
+            return NS(wait=lambda: "posed")
         acted.append(("point", gesture, point, text))
         return NS(wait=lambda: acted.append(("posed",)) or "posed")
 
-    def finish(self):
+    def rest(self, text="", keep=0.0):
+        pass
+
+    def finish(self, linger=0.0):
         pass
 
     def erase(self):
@@ -307,7 +313,7 @@ tool("desktop_read", app=EDITOR)
 assert tool("desktop_click", app=EDITOR, row=1).startswith("snapshot_id")
 assert acted[0][1] == "click" and acted[0][2] == (10 + 107, 20 + 17) and acted[1] == ("posed",), acted
 assert "Nouvel onglet" in acted[0][3]
-assert "read the window first" in tool("desktop_click", app=EDITOR, row=1)   # it changed: read again
+assert "read the window first" in tool("desktop_click", app=EDITOR, row=77)  # no reading has it
 nodes[0] = ["button", "Nouvel onglet", 90, 0, 12, 12]     # too small to point at without being wrong
 tool("desktop_read", app=EDITOR)
 acted.clear()
@@ -393,12 +399,13 @@ for kind, why in HALTS:
     tool("desktop_read", app=EDITOR)
     sent = []
 
-    def act(self, point, gesture, text):
+    def act(self, point, gesture, text, hold=0.0):
         def halt():
             sent.append(time.monotonic())
             desktop.PILOT.on_interrupt(kind, why)
-        threading.Timer(0.1, halt).start()               # once the text is asked for
-        return real_act(self, point, gesture, text)
+        if not text.startswith("Read "):
+            threading.Timer(0.1, halt).start()           # once the text is asked for
+        return real_act(self, point, gesture, text, hold)
     Cursor.act = act
     got = tool("desktop_click", app=EDITOR, row=1)
     took = time.monotonic() - sent[0]
@@ -444,17 +451,112 @@ desktop.subprocess.run, desktop.shutil.which, windows[:] = real_run, real_which,
 
 # -- bounds ------------------------------------------------------------------------------------------
 fresh()
+real_nodes = list(nodes)
+
+
+def moves():            # each gesture leaves the window in a state not seen before
+    nodes[:] = real_nodes + [["static", f"ligne {len(moved_to)}", 0, 0, 9, 9]]
+    moved_to.append(1)
+
+
+moved_to: list = []
 for i in range(desktop.MAX_ACTIONS):
+    moves()
+    desktop.probe = lambda pid: moves() or nodes
     assert not tool("desktop_keys", app=EDITOR, keys=["right"]).startswith(plugins.FAILED), i
-assert "12 actions" in tool("desktop_keys", app=EDITOR, keys=["right"])
+assert "30 actions" in tool("desktop_keys", app=EDITOR, keys=["right"])
 fresh()
 assert not tool("desktop_keys", app=EDITOR, keys=["right"]).startswith(plugins.FAILED)
 task = desktop.PILOT.task
-assert task.timer.interval == desktop.MAX_SECONDS == 60
+assert task.timer.interval == desktop.STALL_SECONDS == 60 and desktop.MAX_SECONDS == 180
+task.started -= desktop.MAX_SECONDS
 quiet(desktop.PILOT._expire, task)
-assert "60 seconds" in tool("desktop_keys", app=EDITOR, keys=["right"])
+assert "180 seconds" in tool("desktop_keys", app=EDITOR, keys=["right"])
 assert not task.driver.proc.poll() is None
-print("✓ 12 actions, 60 seconds, a new request starts afresh")
+desktop.probe, nodes[:] = (lambda pid: nodes), real_nodes
+print("✓ 30 actions, 180 seconds, a new request starts afresh")
+
+# -- a task that moves forward, one that does not, and what is said when it stops --------------------
+from loquivox.services import talk as talk_module  # noqa: E402
+from loquivox.services.ai import AIService  # noqa: E402
+
+clock = [time.monotonic()]
+fake_time = NS(monotonic=lambda: clock[0], sleep=time.sleep)
+desktop.time = talk_module.time = fake_time
+real_complete = AIService.complete
+real_nodes = list(nodes)
+
+
+def run(moving, rounds, during=None):
+    """A model that reads and clicks ``rounds`` times, 10 s each, then says it is done."""
+    fresh()
+    desktop.PILOT.evidence, desktop.PILOT.log[:] = None, []
+    nodes[:] = real_nodes
+    n, started = [0], clock[0]
+    shown = [0]
+
+    def model(messages, tool_calls_out=None, **_kw):
+        if tool_calls_out is None:
+            if messages[0]["content"] == talk_module.LEFT_PROMPT:
+                return "finir les clics"
+            return "OK"                                     # the plugin's own check
+        step = n[0]
+        n[0] += 1
+        clock[0] += 10
+        if during:
+            during(step)
+        if step >= 2 * rounds:
+            return "C'est fait."
+        name = "desktop_click" if step % 2 else "desktop_read"
+        args = {"app": EDITOR, **({"row": 1} if step % 2 else {})}
+        tool_calls_out.append({"id": str(step), "name": name, "arguments": json.dumps(args)})
+        return ""
+
+    def probe(pid):
+        if moving:                  # every look finds what the last gesture changed
+            shown[0] += 1
+            nodes[:] = real_nodes + [["static", f"ligne {shown[0]}", 0, 0, 9, 9]]
+        return nodes
+    desktop.probe, AIService.complete = probe, staticmethod(model)
+    session = TalkSession(write=False)
+    STATE.talk_session = session
+    session.add_user("clique sur tout")
+    try:
+        return quiet(session.consult), clock[0] - started, len(desktop.PILOT.log), session
+    finally:
+        AIService.complete, STATE.talk_session = real_complete, None
+        session.desks.close()
+
+
+answer, took, gestures, _s = run(moving=True, rounds=15)
+assert answer == "C'est fait." and gestures == 15 and took > 3 * 90, (answer, took, gestures)
+print(f"✓ a task that moves forward runs {took:.0f} s of the loop, past 90 s and 8 rounds, to its end")
+
+answer, took, gestures, session = run(moving=False, rounds=15)
+assert took < 120 and gestures <= desktop.STALL_CALLS, (took, gestures)
+assert "not moving forward" in answer and "(effect not seen)" in answer, answer
+assert f"(×{gestures})" in answer and "finir les clics" in answer and "continue" in answer, answer
+assert "C'est fait" not in answer and session.unfinished, answer
+print(f"✓ without progress it stops at {took:.0f} s and says what ran and what is left, nothing more")
+
+answer, _t, gestures, session = run(moving=True, rounds=40)
+assert gestures == desktop.MAX_ACTIONS == 30 and "too many actions" in answer, (gestures, answer)
+assert "finir les clics" in answer and session.unfinished, answer
+asked = []
+AIService.complete = staticmethod(lambda m, **k: asked.append(m) or "Je reprends.")
+session.add_user("continue")
+assert quiet(session.consult) == "Je reprends."
+AIService.complete = real_complete
+assert any(x["content"].startswith(talk_module.UNFINISHED) for x in asked[0]), asked[0]
+print("✓ 30 actions per request; « continue » is handed where the task stood")
+
+sent = []
+answer, _t, gestures, _s = run(moving=True, rounds=15, during=lambda step: step == 4 and (
+    desktop.PILOT.on_interrupt("stop", "key"), sent.append(len(desktop.PILOT.log))))
+assert gestures == sent[0] == 2 and "you pressed a key" in answer and "(×2)" in answer, (gestures, answer)
+print("✓ a key halts at once: no gesture after it, and what is said is what ran")
+desktop.time = talk_module.time = time
+desktop.probe, nodes[:] = (lambda pid: nodes), real_nodes
 
 # -- the halt, during typing ------------------------------------------------------------------------
 from evdev import ecodes  # noqa: E402
@@ -497,7 +599,80 @@ from loquivox.handlers.companion import Companion  # noqa: E402
 from loquivox.handlers.mode import ModeHandler  # noqa: E402
 
 halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_KEY, ecodes.KEY_ESC)), "Escape")
-halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_Y, -1)), "the mouse")
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_Y, -300)), "the mouse")
+halted(quiet_wait(lambda: [hands[-1].push(ecodes.EV_REL, ecodes.REL_X, 12) for _ in range(20)]),
+       "the mouse, moved in small reports")
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_WHEEL, 1)), "the wheel")
+
+
+def nudge():
+    """A tremor, then a push of a few pixels."""
+    for _ in range(200):
+        for way in (3, -3):
+            hands[-1].push(ecodes.EV_REL, ecodes.REL_X, way)
+    hands[-1].push(ecodes.EV_REL, ecodes.REL_X, 20)
+    hands[-1].push(ecodes.EV_REL, ecodes.REL_Y, -15)
+
+
+def carries_on(touch, name):
+    """``touch()`` during typing: every character still lands."""
+    fresh()
+    TYPED.write_text("")
+    got = []
+    worker = threading.Thread(target=lambda: got.append(
+        desktop.perform("desktop_type", {"app": EDITOR, "text": "a" * 400})))
+    worker.start()
+    deadline = time.monotonic() + 10
+    while len(TYPED.read_text()) < 10:
+        assert time.monotonic() < deadline, got
+        time.sleep(0.002)
+    touch()
+    worker.join(20)
+    assert not desktop.PILOT.halted and len(TYPED.read_text()) == 400, (name, got)
+    print(f"✓ {name}: the task goes on")
+
+
+carries_on(nudge, "a tremor and a nudge of the mouse")
+
+# -- the touchpad ---------------------------------------------------------------------------------
+desktop.input_devices = lambda: hands.append(b.Pad()) or [hands[-1]]
+
+
+def rest():
+    """A finger laid down, held still, and lifted; then laid down far away."""
+    pad = hands[-1]
+    pad.touch(10, 10)
+    pad.move(10.8, 10.5)
+    time.sleep(desktop.TAP_SEC + 0.1)
+    pad.touch(10.8, 10.5, down=0)
+    pad.touch(80, 60)
+
+
+carries_on(rest, "a finger laid on the touchpad, not gliding")
+halted(quiet_wait(lambda: hands[-1].glide()), "a glide on the touchpad")
+halted(quiet_wait(lambda: (hands[-1].touch(10, 10), hands[-1].touch(10, 10, down=0))), "a tap")
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_KEY, ecodes.BTN_LEFT)), "the pad's button")
+
+def resting():
+    pad = b.Pad()
+    pad.held = [ecodes.BTN_TOUCH]
+    hands.append(pad)
+    return [pad]
+
+
+desktop.input_devices = resting
+halted(quiet_wait(lambda: [hands[-1].move(x, 30) for x in (30, 33, 36, 39)]),
+       "a glide of a finger already down when the task began")
+desktop.input_devices = lambda: hands.append(b.Hands()) or [hands[-1]]
+
+# the window: the same distance, crept over seconds, is not a gesture
+from evdev import InputEvent  # noqa: E402
+
+hand = desktop._Hand(NS())
+assert not any(hand.take(InputEvent(t, 0, ecodes.EV_REL, ecodes.REL_X, 20)) for t in range(20))
+assert [hand.take(InputEvent(100, us, ecodes.EV_REL, ecodes.REL_X, 40))
+        for us in (0, 100_000, 200_000)] == ["", "", "mouse"]
+print("✓ movement counts within its window only")
 halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_KEY, ecodes.BTN_LEFT)), "a mouse button")
 halted(lambda: interrupt.partial("stop"), "« stop » being said")
 halted(lambda: TalkSession(write=False).add_user("Arrête !"), "a « stop » turn")
@@ -789,7 +964,7 @@ for engine in (LiveTalk, GeminiLive, RealtimeTalk):
     got = []
     session = NS(turns=["t"], desks=NS(ready=lambda: True, take=lambda **k: got.append(k)))
     fake = NS(_conn=object(), _stop=False, _session=session, _quiet=lambda: True, _live={},
-              _idle=lambda: True, _speaking=False, _user_speaking=False, _playing=False)
+              _idle=lambda: True, _speaking=False, _user_speaking=False, _playing=False, _orphans=[])
     with contextlib.suppress(AttributeError):
         engine.push_result(fake)
     assert got == [{"voice": ["t"]}], (engine.__name__, got)
@@ -808,7 +983,8 @@ for confirm in ("auto", "always"):
             STATE.talk_session = session = quiet(TalkSession, write=False)
             if spoke:
                 quiet(session.add_user, "regarde")
-            status, content, _q = quiet(session.desks.get(name).execute, json.dumps(
+            desk = session.desks.get(name)
+            status, content, _q = quiet(desk.execute, json.dumps(
                 {"app": EDITOR, "row": 3, "user_doubt": doubt, **args}))
             assert not sent and status != "done", (confirm, spoke, doubt, name, status, content, sent)
             session.desks.close()
@@ -982,6 +1158,67 @@ fresh()
 assert "nothing visible changed" in tool("desktop_keys", app=EDITOR, keys=["ctrl", "end"]) and not captured
 desktop.Driver = real_driver
 print("✓ a key chord the reading cannot show: no picture")
+# -- the reading handed back with an action --------------------------------------------------
+BUTTON = ["button", "Nouvel onglet", 90, 0, 34, 34]
+sends: list = []
+real_send = desktop.Pilot._send
+
+
+def send(self, driver, win, tool_name, **args):
+    out = real_send(self, driver, win, tool_name, **args)
+    sends.append((tool_name, args))
+    return out
+
+
+desktop.Pilot._send = send
+desktop.Driver = REAL_DRIVER        # the fake binary again, not an earlier section's stand-in
+desktop.niri, desktop.probe = fake_niri, lambda pid: [list(n) for n in nodes]
+
+
+def fresh_request():
+    """A new request that has read the window."""
+    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False)
+    quiet(desktop.shutdown)
+    fresh()
+    nodes[:] = [list(BUTTON)]
+    del windows[2:]
+    for w in windows:
+        w["is_focused"] = w["id"] == 1
+    del sends[:]
+    assert not tool("desktop_read", app=EDITOR).startswith(plugins.FAILED)
+
+
+fresh_request()
+got = tool("desktop_click", app=EDITOR, row=1)
+assert "The window now" in got and "[10001] button" in got, got
+assert not tool("desktop_click", app=EDITOR, row=1).startswith(plugins.FAILED)     # an old number…
+assert sends[-1][1]["element_token"] == "s1:1"                  # …stands for the same control
+print("✓ an action hands back the window, and an old row number is found again")
+
+# an old number never lands on another control
+desktop.PILOT.task.read[EDITOR] = ("s2", {10001: ("button", "Supprimer"), 10002: ("button", "Envoyer")}, 10000)
+desktop.PILOT.task.earlier[EDITOR] = {1: (("button", "Nouvel onglet"), 0, 1), 2: (("button", "Envoyer"), 0, 1),
+                                      3: (("button", ""), 0, 1), 4: (("button", "Supprimer"), 0, 2)}
+assert [desktop.PILOT.row_now(EDITOR, r) for r in (1, 2, 3, 4, 10001)] == [1, 10002, 3, 4, 10001]
+print("✓ gone, unnamed, or not as many as before: the old number names nothing")
+
+# a field with the focus and a selection: the text replaces it, as typed; by AT-SPI it was
+# added after what is selected, and the address bar led nowhere
+for focused, selected, by_keyboard in ((True, True, True), (True, False, False), (False, True, False)):
+    fresh_request()
+    nodes[:] = [list(BUTTON[:6]) + ["", False, [0, 0, False, focused], selected]]
+    tool("desktop_type", app=EDITOR, row=1, text="trash:///")
+    assert sends[0][0] == "type_text" and ("element_token" not in sends[0][1]) == by_keyboard, sends
+    assert (sends[0][1].get("delivery_mode") == "foreground") == by_keyboard, sends
+print("✓ typed over a selection with the keyboard, else into the row")
+
+fresh_request()
+assert "still open" not in tool("desktop_keys", app=EDITOR, keys=["ctrl", "n"])
+nodes.append(["dialog", "Nouveau dossier", 0, 0, 300, 200])
+got = tool("desktop_keys", app=EDITOR, keys=["ctrl", "n"])
+assert got.index("still open: 'Nouveau dossier'") < got.index("The window now"), got
+print("✓ a dialog left open is said before the rows of the reading")
+desktop.Pilot._send = real_send
 AIService.complete = real_complete
 quiet(desktop.shutdown)
 config_module.CFG = BASE

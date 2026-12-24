@@ -866,9 +866,9 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Aucun minuteur au repos, arrêt immédiat, clics à travers la surface
   - [x] Un style enregistré mais retiré retombe sur le défaut sans erreur
 
-### Lot — Lot 60 — Pilotage plus vivant (planned, one at a time)
+### Lot — Lot 60 — Pilotage plus vivant (launched, one at a time)
 
-- **Pilotage : ouvrir une application à la voix et continuer dedans** — backlog
+- **Pilotage : ouvrir une application à la voix et continuer dedans** — done
   - after: Pilotage : un petit mouvement de souris ne l'arrête plus
 
   L'opérateur n'a pas l'impression que le compagnon pilote vraiment son ordinateur (24/12) : il n'agit que dans une fenêtre déjà ouverte. « Ouvre Blender » doit marcher, puis la suite de la demande se fait dans la fenêtre qui vient d'apparaître.
@@ -879,12 +879,12 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Textes par _() + locale_fr. Mettre à jour CLAUDE.md.
 
-  - [ ] Test : application autorisée ouverte par un nom approché, puis un geste fait dans sa fenêtre dans la même demande
-  - [ ] Test : terminal, gestionnaire de mots de passe, application exclue et entrée Terminal=true refusés avant tout lancement
-  - [ ] Test : application déjà ouverte, on passe dessus sans en lancer une deuxième ; fenêtre qui n'arrive pas, dit en clair
-  - [ ] Test : aucun argument ni commande venant du modèle n'atteint le lancement
-  - [ ] Un scénario à deux applications (ouvrir, agir, passer à l'autre, agir) est ajouté à tests/bench_desktop.py avec son taux de réussite
-- **Curseur : se diriger comme un vaisseau, en tournant vers sa cible** — backlog
+  - [x] Test : application autorisée ouverte par un nom approché, puis un geste fait dans sa fenêtre dans la même demande
+  - [x] Test : terminal, gestionnaire de mots de passe, application exclue et entrée Terminal=true refusés avant tout lancement
+  - [x] Test : application déjà ouverte, on passe dessus sans en lancer une deuxième ; fenêtre qui n'arrive pas, dit en clair
+  - [x] Test : aucun argument ni commande venant du modèle n'atteint le lancement
+  - [x] Un scénario à deux applications (ouvrir, agir, passer à l'autre, agir) est ajouté à tests/bench_desktop.py avec son taux de réussite
+- **Curseur : se diriger comme un vaisseau, en tournant vers sa cible** — done
   - after: Pilotage : le curseur visible du début à la fin de la tâche
 
   Demande de l'opérateur après l'avoir vu sur son bureau (24/12) : le curseur « ne se dirige pas comme un vaisseau, un bateau, dans le sens, en rotation ».
@@ -904,12 +904,12 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Garde-fous : essais seulement dans la session niri isolée ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Mettre à jour CLAUDE.md (section The companion's cursor).
 
-  - [ ] Vidéo ou GIF publié sur la carte : trajets vers une cible devant, de côté, derrière, et trois cibles à la suite, avant et après, pour les six styles
-  - [ ] Test : hors pivot de départ et pose finale, l'écart entre le cap et la direction du mouvement reste sous 20 degrés
-  - [ ] Test : à l'arrivée la pointe est à moins de 1 px de la cible, sans dépassement, quel que soit le cap
-  - [ ] Test : cible changée en plein vol, position, vitesse et cap continus
-  - [ ] Durée d'un trajet sous 0,9 s, arrêt immédiat en vol, aucun minuteur au repos
-- **Pilotage : une seule tâche à la fois, et le temps d'aller au bout** — backlog
+  - [x] Vidéo ou GIF publié sur la carte : trajets vers une cible devant, de côté, derrière, et trois cibles à la suite, avant et après, pour les six styles
+  - [x] Test : hors pivot de départ et pose finale, l'écart entre le cap et la direction du mouvement reste sous 20 degrés
+  - [x] Test : à l'arrivée la pointe est à moins de 1 px de la cible, sans dépassement, quel que soit le cap
+  - [x] Test : cible changée en plein vol, position, vitesse et cap continus
+  - [x] Durée d'un trajet sous 0,9 s, arrêt immédiat en vol, aucun minuteur au repos
+- **Pilotage : une seule tâche à la fois, et le temps d'aller au bout** — done
 
   Essai réel du 24/12, 16 h, Gemini Live en mode consult, Music Assistant. Une demande simple a abouti en 18,6 s ; une demande plus longue a fini deux fois sur « Je n'ai pas pu terminer à temps » (86,1 s et 87,7 s), puis sur « the 60 seconds allowed are over ».
   
@@ -924,12 +924,12 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Mettre à jour CLAUDE.md.
 
-  - [ ] Test : deux appels simultanés du modèle vocal ne donnent qu'une boucle d'agent, chaque geste n'est fait qu'une fois et les deux appels reçoivent une réponse (Gemini et Live)
-  - [ ] Test : une nouvelle phrase de l'utilisateur pendant une tâche la remplace ou la complète, sans gestes entrelacés
-  - [ ] Test : une tâche qui avance dépasse 90 s et aboutit ; une tâche sans progrès s'arrête bien avant 3 min
-  - [ ] Test : à l'arrêt, la réponse dit ce qui est fait et ce qui reste, sans rien inventer
-  - [ ] Les bornes des autres outils et l'arrêt immédiat sont inchangés
-- **Pilotage : le curseur visible du début à la fin de la tâche** — backlog
+  - [x] Test : deux appels simultanés du modèle vocal ne donnent qu'une boucle d'agent, chaque geste n'est fait qu'une fois et les deux appels reçoivent une réponse (Gemini et Live)
+  - [x] Test : une nouvelle phrase de l'utilisateur pendant une tâche la remplace ou la complète, sans gestes entrelacés
+  - [x] Test : une tâche qui avance dépasse 90 s et aboutit ; une tâche sans progrès s'arrête bien avant 3 min
+  - [x] Test : à l'arrêt, la réponse dit ce qui est fait et ce qui reste, sans rien inventer
+  - [x] Les bornes des autres outils et l'arrêt immédiat sont inchangés
+- **Pilotage : le curseur visible du début à la fin de la tâche** — done
   - after: Pilotage : enchaîner les gestes plus vite, temps mesurés
 
   L'opérateur n'a jamais l'impression qu'on pilote son ordinateur : le curseur n'apparaît qu'au clic, et l'action elle-même ne bouge pas sa souris. Décidé le 24/12 : il reste visible pendant toute la tâche.
@@ -940,12 +940,12 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Les refus de `never`, la confirmation jugée par le modèle et la vérification du résultat restent inchangés. Mettre à jour CLAUDE.md (section Desktop control).
 
-  - [ ] GIF ou vidéo publié sur la carte : une tâche de trois gestes, curseur visible sans coupure du premier outil à la fin
-  - [ ] Test : arrêt, fin normale, erreur et fin de session font tous disparaître le curseur
-  - [ ] Test : une panne du curseur laisse l'action se faire et affiche une seule note
-  - [ ] Aucun minuteur ne tourne hors d'une tâche ; temps par geste pas plus long qu'avant
-  - [ ] tests/bench_desktop_pointer.py et tests/bench_cursor_styles.py passent
-- **Pilotage : enchaîner les gestes plus vite, temps mesurés** — backlog
+  - [x] GIF ou vidéo publié sur la carte : une tâche de trois gestes, curseur visible sans coupure du premier outil à la fin
+  - [x] Test : arrêt, fin normale, erreur et fin de session font tous disparaître le curseur
+  - [x] Test : une panne du curseur laisse l'action se faire et affiche une seule note
+  - [x] Aucun minuteur ne tourne hors d'une tâche ; temps par geste pas plus long qu'avant
+  - [x] tests/bench_desktop_pointer.py et tests/bench_cursor_styles.py passent
+- **Pilotage : enchaîner les gestes plus vite, temps mesurés** — done
   - after: Pilotage : ouvrir une application à la voix et continuer dedans
 
   Essai réel du 24/12 : 3 à 24 s par demande dans Music Assistant. Entre deux gestes, src/loquivox/services/desktop.py relit la fenêtre et la boucle d'agent (TalkSession._with_tools) refait un tour de modèle, puis une vérification séparée.
@@ -958,11 +958,11 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Deuxième essai réel, 24/12 16 h (à lire avec prudence, deux boucles s'y mêlaient) : environ 3 à 6 s entre deux gestes, 18,6 s pour ouvrir une page en un seul clic, dont 12 s après le clic.
 
-  - [ ] Tableau avant / après par étape et par consigne, même modèle, même machine, sur tests/bench_desktop.py
-  - [ ] Temps médian par consigne nettement réduit, ou explication chiffrée de ce qui l'empêche
-  - [ ] Réussites pas moins nombreuses et fausses réussites pas plus nombreuses qu'avant
-  - [ ] Test : dans une suite de gestes, un arrêt ou un contrôle qui a changé empêche tous les gestes suivants
-- **Pilotage : un petit mouvement de souris ne l'arrête plus** — backlog
+  - [x] Tableau avant / après par étape et par consigne, même modèle, même machine, sur tests/bench_desktop.py
+  - [x] Temps médian par consigne nettement réduit, ou explication chiffrée de ce qui l'empêche
+  - [x] Réussites pas moins nombreuses et fausses réussites pas plus nombreuses qu'avant
+  - [x] Test : dans une suite de gestes, un arrêt ou un contrôle qui a changé empêche tous les gestes suivants
+- **Pilotage : un petit mouvement de souris ne l'arrête plus** — done
   - after: Pilotage : une seule tâche à la fois, et le temps d'aller au bout
 
   Essai réel du 24/12 : 3 demandes sur 3 coupées par « the user moved the mouse », 3 à 10 s après l'action. Dans src/loquivox/services/desktop.py, `_taken_over` prend le moindre événement EV_REL ou EV_ABS pour une reprise en main.
@@ -973,10 +973,10 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Les refus de `never`, la confirmation jugée par le modèle et la vérification du résultat restent inchangés. Mettre à jour CLAUDE.md (section Desktop control).
 
-  - [ ] Test : tremblement ou souris poussée de quelques pixels, la tâche continue
-  - [ ] Test : vrai déplacement, clic, molette, touche et « stop » arrêtent chacun, sans délai ajouté pour le clic et la touche
-  - [ ] Test : pavé tactile, doigt posé sans glisser ne coupe pas, glissement franc coupe
-  - [ ] Latence d'arrêt sur un vrai geste mesurée avant et après avec tests/bench_desktop_stop.py
+  - [x] Test : tremblement ou souris poussée de quelques pixels, la tâche continue
+  - [x] Test : vrai déplacement, clic, molette, touche et « stop » arrêtent chacun, sans délai ajouté pour le clic et la touche
+  - [x] Test : pavé tactile, doigt posé sans glisser ne coupe pas, glissement franc coupe
+  - [x] Latence d'arrêt sur un vrai geste mesurée avant et après avec tests/bench_desktop_stop.py
 
 ### Lot — Lot 48 — Plugin Chrome (launched, one at a time)
 
@@ -1263,6 +1263,8 @@ En mode réunion, il écoute et prend des notes, restituées à la fin.
   Décidé par l'opérateur le 24/12 : choix A, B et E : son déjà effacé ; notes locales par défaut, envoi au modèle d'agent d'un geste explicite réunion par réunion ; « moi » et « les autres » seulement.
   
   Garde-fous : jamais le vrai micro ni le vrai son de la machine de l'opérateur (son synthétique ou libre, nœuds virtuels en session isolée) ; aucun son envoyé dehors ; ne rien installer sur son système, ne pas redémarrer Loquivox.
+  
+  Résultats du banc 3/5 (docs/explorations/2026-12-24-banc-notes/) à appliquer : Qwen3-14B au minimum en local (le 7B de code ne suffit pas) ; 7 à 11 min sur processeur pour 30 min de réunion, donc rédaction en tâche de fond avec un avis à la fin ; il lui faut une dizaine de Go : vérifier la mémoire disponible (13 Go) avant de le charger, sinon reporter en gardant la transcription, jamais saturer la machine ; responsable « inconnu » quand il ne se déduit pas ; prénoms à relire. Attention : le banc a simulé 10 % de mots faux, or la transcription `base` en fait environ 30 % : mesurer les notes sur une vraie sortie de whisper (son synthétique) avant de conclure sur la qualité. Le passage 14B sur 60 min reste à faire : il demande l'accord de l'opérateur, qui a besoin de sa mémoire.
 
   - [ ] Une réunion synthétique de 30 min donne des notes en français avec résumé, décisions et actions
   - [ ] Test : sans geste explicite, aucun texte de réunion ne quitte la machine
@@ -1283,6 +1285,8 @@ En mode réunion, il écoute et prend des notes, restituées à la fin.
   Décidé par l'opérateur le 24/12 : choix D, phrase prête à coller dans le chat et bouton « ils sont prévenus » sans lequel rien ne s'enregistre.
   
   Garde-fous : jamais le vrai micro ni le vrai son de la machine de l'opérateur (son synthétique ou libre, nœuds virtuels en session isolée) ; aucun son envoyé dehors ; ne rien installer sur son système, ne pas redémarrer Loquivox.
+  
+  À corriger au passage, constaté le 24/12 à la fin du lot 58 : dans `src/loquivox/services/meeting_transcribe.py`, `Meeting` nomme son dossier à la seconde ; deux réunions ouvertes dans la même seconde font `FileExistsError`. Relancer juste après un arrêt échoue donc, et `tests/test_meeting_transcribe.py` échoue 3 fois sur 5. Corriger dans `Meeting` (nom libre suivant), pas dans le test, puis passer ce test 10 fois.
 
   - [ ] Test : rien n'est capté avant le clic sur « ils sont prévenus »
   - [ ] Test : silence total pendant la réunion, puis mode d'avant et résumé des notifications

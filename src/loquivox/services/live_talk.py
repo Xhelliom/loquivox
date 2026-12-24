@@ -56,7 +56,8 @@ from loquivox.services import media
 from loquivox.services.consent import STILL_WAITING, TRANSCRIPT_WAIT
 from loquivox.services.plugins import ACT_DIRECTLY, NO_FALSE_DONE
 from loquivox.services.audio import resolve_input_device
-from loquivox.services.talk import _strip_marker, user_said_done, user_said_stop
+from loquivox.services.talk import (ALREADY_WORKING, _strip_marker, user_said_done,
+                                     user_said_stop)
 from loquivox.services.live_audio import (BLOCK, ECHO_HANGOVER, PREBUFFER,  # noqa: F401
                                           SPEECH_TAIL_TIMEOUT,
                                           LiveAudio)
@@ -552,7 +553,8 @@ class LiveTalk(LiveAudio):
                              "plainly rather than guessing, and carry on.",
                              delegation_id=delegation_id)
                 return
-            if answer == STILL_WAITING:     # silently: the question has been asked already
+            # silently: the question was asked already, or a task is in hand
+            if answer in (STILL_WAITING, ALREADY_WORKING):
                 self._append("thinking", answer, delegation_id=delegation_id)
                 return
             print(f"🧠 Delegation ({took:.1f}s): '{answer}'")

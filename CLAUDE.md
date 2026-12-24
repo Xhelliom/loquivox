@@ -695,6 +695,22 @@ call not followed by a success is announced as the failure. The journal prints
 ❌ on isError. Realtime and the Live `responses` route still use `ask` /
 `run_now` as described below.
 
+**One loop per session** (`TalkSession.consult`, both Live engines and Gemini `consult`): a call made
+while one works starts nothing and is answered `ALREADY_WORKING`, silently; two loops drove the same
+window at once (real session, 24/12). What the user says meanwhile is read by the running loop
+(`NEW_SENTENCE`: it replaces or completes the task; its bounds restart), and a sentence that lands while
+the answer is written gets one more pass. Gemini may cancel a running call when the user speaks
+(`tool_call_cancellation`): a response to that id is dropped, so `push_result` says the result between
+two turns as client content (`ORPHAN_FRAME`). Not covered: Gemini `native` and Live `responses`, where
+the loop is the provider's (tools still serialized one gesture at a time).
+
+**A plugin with bounds of its own** (`Plugin.work`: `going` / `cut` / `mark` / `done` / `seconds`, the
+desktop's `Pilot`): a round that used its tool is not cut by `agent_max_turns` / `agent_max_sec` while it
+goes on, and `work_max()` follows `seconds`. The loop names no plugin; other tools keep their bounds.
+A task cut before its end (those bounds, the loop's, or a halt) is **reported by the code** (`_report`):
+what ran comes from the plugin's log, only « what is left » is asked of the model; the report is kept in
+`session.unfinished` so « continue » starts from it (`tests/test_one_task.py`, `tests/test_desktop.py`).
+
 The loop has its own model slot: `[models] agent` / `agent_provider` (Settings →
 Models & keys, `STATE.ai_agent_*`), read at every round by
 `AIService.agent_target()` so it applies without a restart. Unset follows the
@@ -1008,7 +1024,7 @@ Noctalia really emits; if it emits no Lock/Unlock, only the idle fallback works.
 `LiveAudio.idle_for()` is 0 while a delegation or call is in `_working`, and the
 clock restarts when it ends (`_work_done`) and while the reply is *played*
 (`_on_play` — it arrives faster than it is heard). Work older than `work_max()`
-(`agent_max_sec` + 90 s) is stuck and no longer holds the session, the same
+(`agent_max_sec`, or a plugin's own longer bound, + 90 s) is stuck and no longer holds the session, the same
 bound as a plugin answer in `_companion_idle`. `tests/test_live_idle.py`.
 
 **Follow-up window** (`[companion] follow_up_sec`, 10, 0 = off). `wake()`'s `finally`
@@ -1118,14 +1134,33 @@ to find the window). niri only. Its card is Settings → Tools → Desktop
 `app_choices` (open windows + the menu's applications, refused ones shown
 greyed), never typed; in `except` mode the excluded ones are listed first
 (`excluded_rows`) with a field to add one. Each mode has its own list: `apps`
-is never read as an exclusion. Six `chat_only` tools (`desktop_windows`,
-`focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
+is never read as an exclusion. Seven `chat_only` tools (`desktop_windows`,
+`open`, `focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
 are on (below). Text and controls are the normal way. The engine is Cua Driver, pinned
 (`services/desktop_driver.py`: version + two checksums, the binary re-checked
 before every launch; `--install` or the Settings button is the only way in),
 `mcp --legacy-mcp --no-overlay`, telemetry off, no API key in its environment.
 It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 
+- **One gesture, one model turn.** Every action hands back the window's new
+  reading (`_after`, made from the one AT-SPI look also used to judge the
+  gesture), so no call is spent on `desktop_read`. Its rows are numbered from
+  the next `ROW_STEP`; a number from an earlier reading (models reuse them, or
+  make two calls in one turn) is found again by identity (`row_now`: role, name,
+  rank, as many as before), never by its place, else refused.
+- A `dialog` / `alert` / `file chooser` still open is said before the rows
+  (measured: buried among them, the folder's name was typed, not confirmed, and
+  announced as created). The verification is unchanged.
+- `type` with a row goes by AT-SPI, which **adds** to the field. Into the focused
+  field whose text is selected (`_typed_over`) it goes by the keyboard instead,
+  so it replaces: since readings come back with each action the model names the
+  address bar after `ctrl+l`, and it read « …/Documentstrash:/// ».
+- The AT-SPI probe is started ahead (`keep_spare`, one spare, only while a
+  request is under way): each process still reads once, so nothing cached is
+  handed out.
+- **No series of gestures**: `desktop_steps` (several decided gestures in one
+  call) was measured and removed — 21/36 in 306 s with it, 22/36 in 285 s
+  without (`gpt-oss-120b`), and two folders created by blind typing on the way.
 - **Refused whatever the lists say** (`never`): Loquivox itself (by id and by
   pid; its Settings hold the lists), password managers, terminals,
   authentication prompts (`_BLOCKED` + the .desktop `Categories`), a window
@@ -1146,11 +1181,35 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   refused, not wrong.
   The focused window is checked again just before every send. No Super chord:
   niri's own shortcuts would leave the list.
+- **Opening** (`desktop_open(name, another?)`): the model gives a name, **never
+  a command, argument, file or address**. `find_app` compares it with the names
+  of the menu's entries (`installed_entries`, the list behind Settings'
+  `installed_apps`): the name itself, then every word said, then a near spelling
+  (« musique assistant »); several free candidates = a `consent.Notice`, so a
+  question. `launch_refusal` applies `never` (to the id, the StartupWMClass
+  **and every program of the Exec line**), `Terminal=true`, the categories and
+  the except/only lists **before anything starts**. Already open = focused and
+  read, a second one only with `another`. The command is made of the entry alone
+  and run by `niri msg action spawn` (the session's environment, none of our
+  keys): `gio launch <file>`, or for `DBusActivatable` a `gdbus` call to
+  `Activate` — `gio launch` quits before that message leaves, so the application
+  starts with no window (measured). The window has `OPEN_SEC` (20 s) to appear,
+  else it is said; then its reading is returned so the request goes on in it. It
+  goes through `consent.guarded`, counts as a gesture, and a halt prevents it (a
+  launch already made is not undone). `tests/test_desktop_open.py`; order
+  « deux applications » of `tests/bench_desktop.py` (`Task.closed` = allowed,
+  not open).
 - **Halt** = `services/interrupt.py`, a generic bus that names no plugin: the
   bubble, the grabbed keyboard (`GrabbedKeys.poll`), `TalkSession.add_user` and
   both live transcripts report there. The plugin adds its own read-only evdev
-  `Watcher` (Cua types over Wayland, so anything in `/dev/input` is the user)
-  and, in the cascade only, an `Ear` (local whisper.cpp) since the mic is closed
+  `Watcher` (Cua types over Wayland, so anything in `/dev/input` is the user).
+  A key, a button or the wheel halts at once; movement only once it spans
+  `MOUSE_TRAVEL` counts (mouse) or `TOUCH_TRAVEL_MM` (touchpad) within
+  `TRAVEL_SEC`, so a nudge, a tremor or a resting finger does not (operator,
+  24/12/2026; constants, no setting). On a touchpad `BTN_TOUCH` and
+  `BTN_TOOL_*` are not clicks, a new contact is not a movement, and a touch
+  lifted within `TAP_SEC` without gliding is a tap, hence a click. The plugin
+  also has, in the cascade only, an `Ear` (local whisper.cpp) since the mic is closed
   while tools run. No readable input device = it does not act. A halt cancels
   the MCP request and kills the driver, and latches (`Pilot.halted`, with or
   without a task) until a turn the user **said after it**: engines call
@@ -1163,7 +1222,28 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   the server engines the tool is on the engine's thread and the grabbing loop
   keeps polling. Never run a tool inside a grab: nobody would hear the key
   (`tests/test_desktop.py` pins both, and the control case).
-- **12 actions / 60 s** per user turn; the driver, watcher and ear end with it.
+- **30 actions / 180 s** per user turn, only while it moves forward: 60 s without progress, or 8
+  calls bringing nothing new (same reading, failure, gesture leaving a state already seen), ends it
+  (`BOUNDS`: not a halt, nothing latches). Progress is judged on `_trace` (whole text length, caret,
+  selection), not on `state()`, which caps each text at 300 characters. The driver, watcher and ear
+  end with the request.
+- **The cursor is there for the whole request** (operator, 24/12/2026): from the
+  first desktop tool (`_looks`, on a thread of its own: a reading waits for
+  nothing) to the end, waiting (« Thinking… », the style's waiting drawing)
+  between two calls (`Pilot._waits`, after every `perform`). The end is told by
+  the agent loop (`Plugin.work.enter` / `leave`, in a `finally`) and by
+  `Desks.close` (`vanish`); a voice model that calls the tools itself says
+  nothing, so it leaves `CURSOR_IDLE` (8 s) after the last call. A halt takes it
+  off at once, task or not. No timer of it runs outside a request.
+  One capture as long as nothing moves (`_place`: same windows, columns, bars,
+  and none focused since; our own surfaces left out), since it is erased for
+  each: a change of window or a picture still makes it blink. `desktop_windows`
+  points at nothing: text alone.
+- **A broken cursor never stops an action** (`_lost`), not even one that does not
+  come in time: one note per session, in the talk bubble (`summon=False`: opening
+  it would take the focus) or beside the companion's.
+  `tests/test_cursor_presence.py`; `tests/bench_desktop_presence.py` (private
+  niri, scripted model: continuity, times, `--src` to compare a version, GIF).
 - **Cursor**: `window_origin` takes niri's `tile_pos_in_workspace_view`, else
   (tiled on niri 26.04) searches a local `grim` capture (after
   `cursor.erase()`) for the window's size (`find_windows`). Every neighbour of
@@ -1240,6 +1320,9 @@ Shows where the companion is about to act; only the desktop plugin calls it
 (gesture `label` = a line of text alone, for an unknown place). It clicks nothing and looks for nothing: `act(position, gesture,
 text)` → `Gesture.wait()` = `posed` (click now) / `absent` (no cursor: unknown
 position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
+`act(hold=s)` = part of a task: it then stays there, waiting; `rest(text)` changes
+its words (and puts it back after an `erase`, where it was, never elsewhere),
+`finish()` lets it go.
 `stop()` is immediate; `erase()` before a whole-screen capture.
 
 **Looks** (`ui/companion_cursor_styles.py`, pure cairo): `goutte` (default),
@@ -1250,15 +1333,26 @@ an unknown or retired name = the default. `[companion] cursor_style` /
 all paint through `looks.paint`.
 Contract of a style: a silhouette of its own; the aimed point at the origin (the
 rim's sharp end, or the bright heart of a centred one), about which presses and
-sways turn; its own click (`wave`), typing and waiting (`draw`, `sign`); what
+swings turn; a front that can be told, on any heading (`body` / `front` keep the text
+clear of it, `arm` is the middle it pivots about); its own click (`wave`), typing and waiting (`draw`, `sign`); what
 moves ends exactly on the rest drawing (no timer then); nothing past `reach()`
 (`Style.length`, it sizes the
 window). `tests/test_cursor_styles.py`; `tests/bench_cursor_styles.py` (private
 niri: screen vs drawing, click-through, idle timers; `--render`: GIFs, board). Positions are
 niri's global logical coordinates. One small click-through surface moved by its
-margins, no timer at rest; the motion is pure (`Motion` / `aim` / `advance`,
-`tests/test_companion_cursor.py`); `lean` curves the tail in a turn. The colour is
+margins, no timer at rest. The colour is
 the bubble's blue at rest (`theme_color`), not its red: that says a session is open.
+**It moves like a ship** (operator, 24/12/2026): it pivots about its middle toward the
+target, pushes, goes only where its nose points (a curve when the target is abeam or
+behind), brakes and lands without rebound, 0.42-0.86 s. It lands on the heading it came
+by and **keeps it** until the next trip: nothing turns it upright. Pure physics
+(`Motion` / `aim` / `advance`, `tests/test_companion_cursor.py`): `aim` lays out the whole
+trip (`Course`: curves + how they are run), so the landing is exact and on time by
+construction, at any frame rate; do not go back to a spring that chases the target. A new
+target in mid-flight carries over position, speed, heading and its rate, and comes about
+on an arc when it is behind. `lean` curves the tail in a turn. Animations off: a straight
+slide, heading unchanged. Near an edge the curve flattens (`within`), and `_place` never
+lets the window leave the screen whole: it would get no more frames and stay blank.
 **A trial, off** (`[companion] cursor_from_bubble`, Appearance › Companion bubble):
 the cursor leaves from the bubble and flies back into it, not drawn while it is
 over it (`clear_of`; except a target touching the bubble), and tells it where it
@@ -1570,7 +1664,7 @@ fails. A real case that went wrong by voice becomes a scenario first.
 Does the assistant carry out « crée un dossier », « ferme l'éditeur » on a real
 niri — without touching the user's. `python tests/bench_desktop.py` (`--runs 3`,
 `--provider`/`--model`, `--only`, `--out DIR` for results.json and a picture of
-each final state) gives 11 spoken orders (and 3 in an application whose buttons
+each final state) gives 12 spoken orders (one opens two closed applications) (and 3 in an application whose buttons
 are only painted, `bench_desktop_dessin.py`; `--images` compares with pictures on) to the real `TalkSession` loop and
 prints successes, **false successes**, time and cost per order. It costs tokens,
 so it is **not** a self-check; `tests/test_bench_desktop.py` is (offline, 2 s).
@@ -1598,6 +1692,11 @@ Driver into one folder, installing nothing), 4 the private session broke.
 - The tools are the real `desktop` plugin; `configure()` points it at the private
   session, with no input device and no cursor (`bench_desktop_stop.py` has both).
 - `PRICES` is dated; an unlisted model shows `?` (or `--price in,cached,out`).
+- **Where the time goes**: `--profile` times each stage from outside the plugin
+  (`tests/desktop_profile.py`, exclusive; « vérification » keeps all of its
+  own), `--cursor` adds the pointer's real cost (window search, flight, the
+  text held when the place is unknown) without drawing it, and
+  `--compare before.json after.json` prints both, order by order.
 
 ## Training a wake word (`scripts/wakeword/`)
 

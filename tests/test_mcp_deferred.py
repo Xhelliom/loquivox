@@ -146,7 +146,7 @@ def test_the_act_directly_rule_is_in_the_prompts():
     assert ACT_DIRECTLY in TalkSession().system_prompt()
     # the Live backend prompt is built in consult(); read the source it joins
     import inspect
-    assert "ACT_DIRECTLY" in inspect.getsource(TalkSession.consult)
+    assert "ACT_DIRECTLY" in inspect.getsource(TalkSession._consult_once)
     print("✓ both prompts say: call an acting tool, never ask for the yes in text")
 
 
