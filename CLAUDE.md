@@ -1161,9 +1161,11 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   window opened or closed, a new `dialog` / `alert` / `file chooser`, another
   page, or a targeted control not there as it was (role + name + count) ends it,
   as does a click or a text that changed nothing (a key may
-  act unseen: `ctrl+a` shows nothing to AT-SPI). What follows is not sent. After a
-  gesture that failed, no series for the rest of the request: blind keys sent
-  after a failed click created a folder on the bench. A
+  act unseen: `ctrl+a` shows nothing to AT-SPI). What follows is not sent. Right after a
+  gesture that failed, a series sends its first step only, until a reading has
+  been handed to the model: blind keys sent after a failed click created a folder
+  on the bench; a series refused for the whole request doubled the model turns.
+  A
   plan with one invalid step sends nothing. A call with `user_doubt` sends
   nothing (a doubted step goes alone, and gets its question), and the tool is
   not offered under `confirm = "always"`.

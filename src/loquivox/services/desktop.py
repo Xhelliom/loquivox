@@ -1210,7 +1210,7 @@ class Task:
         self.earlier: Dict[str, Dict[int, Tuple[Tuple[str, str], int, int]]] = {}
         #: the last gesture's reading, and whether it changed nothing at all
         self.reading, self.unchanged, self.aim = "", False, False
-        #: a gesture of this request has failed: no more series, one gesture at a time
+        #: a gesture failed and the model has not seen the window since: one gesture only
         self.shaken = False
         #: the controls seen last, for a series to aim its next step with
         self.nodes: Optional[List[list]] = None
@@ -1695,6 +1695,7 @@ class Pilot:
         for row in (task.read.get(app) or ("", {}, 0))[1]:
             earlier[row] = self._meant(app, row)
         task.read[app] = (found[1], index, base)
+        task.shaken = False                 # the window as it is, failure included
         dead = {int(m) for m in re.findall(r"^\[(\d+)\] .*\((?:no action|disabled)\)", text, re.M)}
         task.looked[app] = {name: row for row, (_role, name) in index.items()
                             if name and row not in dead and (app, name) not in task.unclickable}
@@ -1940,9 +1941,10 @@ class Pilot:
         """
         plan = _plan(steps)                     # all of it is valid, or none of it is sent
         task = self._begin()
-        if task.shaken:
-            raise ValueError("a gesture has failed in this request: no series any more, send one gesture "
-                             "at a time and look at what each one does. Nothing sent")
+        # decided without having seen what the failure left: the first gesture only, then look.
+        # Not refused: that would spend a model turn for nothing
+        cut = len(plan) - 1 if task.shaken else 0
+        plan = plan[:len(plan) - cut]
         index = self.rows_of(app)
         #: for a step with a row: the control it meant, to be found again as it was
         meant: List[Optional[Tuple[Tuple[str, str], int, int]]] = []
@@ -2008,6 +2010,9 @@ class Pilot:
                 said.append(f"STOPPED after step {step + 1}: it changed nothing visible. Steps "
                             f"{step + 2} to {len(plan)} were NOT sent.")
                 break
+        if cut:
+            said.append(f"The other {cut} step(s) were NOT sent: a gesture had just failed. Decide them "
+                        "from the window below.")
         if not task.reading:
             task.reading = self._after(task, app, task.nodes)
         return "\n".join(said) + task.reading

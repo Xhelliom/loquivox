@@ -1263,10 +1263,13 @@ desktop.Pilot._send = refuses
 assert tool("desktop_keys", app=EDITOR, keys=["home"]).startswith(plugins.FAILED)
 desktop.Pilot._send = send
 del sends[:]
-got = tool("desktop_steps", app=EDITOR, steps=[{"do": "keys", "keys": ["home"]}])
-assert got.startswith(plugins.FAILED) and "no series any more" in got and not sends, (sends, got)
-assert not tool("desktop_keys", app=EDITOR, keys=["home"]).startswith(plugins.FAILED)
-print("✓ after a gesture that failed, one at a time: no series")
+two = [{"do": "keys", "keys": ["home"]}, {"do": "type", "text": "bonjour"}]
+got = tool("desktop_steps", app=EDITOR, steps=two)
+assert len(sends) == 1 and "other 1 step(s) were NOT sent" in got and "The window now" in got, (sends, got)
+del sends[:]
+got = tool("desktop_steps", app=EDITOR, steps=two)        # the window was seen since: a series again
+assert len(sends) == 2 and "NOT sent" not in got, (sends, got)
+print("✓ right after a gesture that failed, a series sends its first step only")
 
 # the recheck is after the pointer's flight, just before sending
 class Moving(Cursor):
