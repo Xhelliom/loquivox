@@ -130,6 +130,7 @@ def measure(s, follow: Follow, name: str, halt: Callable[[], None], board=None, 
 
 class Recorder:
     """What a person in front of the private screen sees, frame by frame."""
+    AREA = ("-s", "0.5")
 
     def __init__(self, s, out: Path) -> None:
         self.s, self.out, self.over = s, out, threading.Event()
@@ -142,7 +143,7 @@ class Recorder:
         while not self.over.is_set():
             path = self.out / f"f{len(stamps):04}.png"
             stamps.append(time.monotonic())
-            subprocess.run(["grim", "-l", "1", "-s", "0.5", str(path)], env=self.s.outer_env,
+            subprocess.run(["grim", "-l", "1", *self.AREA, str(path)], env=self.s.outer_env,
                            capture_output=True, timeout=30)
         (self.out / "frames.txt").write_text("".join(
             f"file f{i:04}.png\nduration {(stamps[i + 1] if i + 1 < len(stamps) else t + 0.5) - t:.3f}\n"
@@ -247,6 +248,7 @@ def main(argv=None) -> int:
     report: dict = {"load": os.getloadavg()}
     with ns.NiriSession(Path("/tmp/s0")) as s:
         b.set_the_scene(s, b.TASKS[0])
+        b.CURSOR = True                     # drawn for real, below
         b.configure(s, (b.EDITOR,))
         from loquivox.services import desktop
         from loquivox.ui.companion_cursor import CompanionCursor

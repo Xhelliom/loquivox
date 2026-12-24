@@ -128,11 +128,16 @@ desktop.make_ear = lambda: None
 
 
 class Cursor:
-    def act(self, point, gesture, text):
+    def act(self, point, gesture, text, hold=0.0):
+        if text.startswith(("Read ", "Look at")):       # tests/test_cursor_presence.py's business
+            return NS(wait=lambda: "posed")
         acted.append(("point", gesture, point, text))
         return NS(wait=lambda: acted.append(("posed",)) or "posed")
 
-    def finish(self):
+    def rest(self, text="", keep=0.0):
+        pass
+
+    def finish(self, linger=0.0):
         pass
 
     def erase(self):
@@ -394,12 +399,13 @@ for kind, why in HALTS:
     tool("desktop_read", app=EDITOR)
     sent = []
 
-    def act(self, point, gesture, text):
+    def act(self, point, gesture, text, hold=0.0):
         def halt():
             sent.append(time.monotonic())
             desktop.PILOT.on_interrupt(kind, why)
-        threading.Timer(0.1, halt).start()               # once the text is asked for
-        return real_act(self, point, gesture, text)
+        if not text.startswith("Read "):
+            threading.Timer(0.1, halt).start()           # once the text is asked for
+        return real_act(self, point, gesture, text, hold)
     Cursor.act = act
     got = tool("desktop_click", app=EDITOR, row=1)
     took = time.monotonic() - sent[0]

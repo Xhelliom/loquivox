@@ -1150,6 +1150,12 @@ CATALOG = {
         'Rédiger sur demande',
     'Listening judge model':
         'Modèle juge de l’écoute',
+    'Read {app}':
+        'Lire {app}',
+    'Look at the open windows':
+        'Regarder les fenêtres ouvertes',
+    '🖱️ The pointer cannot be shown: I carry on without it.':
+        '🖱️ Le pointeur ne peut pas s’afficher : je continue sans lui.',
     'Switch to {app}':
         'Passer sur {app}',
     'Click “{what}” in {app}':
