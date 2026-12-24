@@ -16,7 +16,8 @@ import logging
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from loquivox.platform.base import AwayBackend, ClipboardBackend, InputBackend, ScreenshotBackend
+    from loquivox.platform.base import (AwayBackend, ClipboardBackend, InputBackend,
+                                         LoopbackCaptureBackend, ScreenshotBackend)
 
 logger = logging.getLogger(__name__)
 
@@ -109,3 +110,9 @@ def get_away() -> AwayBackend:
             from loquivox.platform.logind import LogindAway   # X11: lock only, no idle
             _away = LogindAway()
     return _away
+
+
+def get_capture() -> LoopbackCaptureBackend:
+    """Meeting capture. It depends on the sound server, not on X11 or Wayland."""
+    from loquivox.platform.pipewire import PipeWireCapture   # the only one so far
+    return PipeWireCapture()

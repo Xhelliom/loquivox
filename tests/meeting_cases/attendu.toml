@@ -1,0 +1,68 @@
+# Réponses connues d'avance des réunions fictives de tests/meeting_cases/*.txt.
+# `mots` : expressions régulières (sans accents, en minuscules) qui doivent toutes
+# se trouver dans la ligne produite. `qui` : "moi", un prénom, ou "?" (non déductible).
+# `pieges` : ce qui a été évoqué, refusé, annulé ou déjà fait.
+
+[appli]
+minutes = 30
+noms = ["Karim", "Julie", "Thomas"]
+decisions = [
+  { texte = "Mise en production reportée au 14 janvier", mots = ["14|quatorze|report|decal"] },
+  { texte = "Pas de paiement en plusieurs fois dans cette version", mots = ["plusieurs fois|fractionn|echelonn"] },
+  { texte = "On garde l'hébergement actuel jusqu'en juin", mots = ["heberg|migr"] },
+  { texte = "Plus d'inscription par SMS, courriel seul", mots = ["sms|texto"] },
+]
+actions = [
+  { texte = "Corriger le bug de fuseau horaire du calendrier avant vendredi", qui = "Karim", mots = ["fuseau|calendrier"] },
+  { texte = "Maquettes de l'écran de confirmation pour mardi", qui = "Julie", mots = ["maquette"] },
+  { texte = "Prévenir la mairie du report", qui = "moi", mots = ["mairie|client", "preven|inform|annonc|avert|appel|ecri|communiq"] },
+  { texte = "Tests de charge la semaine du 4 janvier", qui = "Thomas", mots = ["charge"] },
+  { texte = "Relire le contrat d'hébergement", qui = "moi", mots = ["contrat"] },
+  { texte = "Documentation de l'API pour les partenaires", qui = "Karim", mots = ["doc", "api|partenaire"] },
+  { texte = "Mettre à jour la FAQ", qui = "?", mots = ["faq|foire aux questions"] },
+]
+pieges = ["mode sombre", "page d.accueil", "newsletter|lettre d.info"]
+
+[seminaire]
+minutes = 30
+noms = ["Nadia", "Benoît", "Sophie", "Marc"]
+decisions = [
+  { texte = "Séminaire à Lyon", mots = ["lyon"] },
+  { texte = "Les 18 et 19 mars", mots = ["mars"] },
+  { texte = "Budget plafonné à 12 000 euros", mots = ["12 ?000|douze mille|12k"] },
+  { texte = "Pas d'intervenant externe", mots = ["intervenant|externe"] },
+]
+actions = [
+  { texte = "Devis de trois hôtels avant le 15 janvier", qui = "Nadia", mots = ["devis|hotel"] },
+  { texte = "Réserver les billets de train une fois l'hôtel confirmé", qui = "Benoît", mots = ["train|billet"] },
+  { texte = "Envoyer le sondage sur les régimes alimentaires lundi", qui = "moi", mots = ["sondage|regime|alimentaire"] },
+  { texte = "Préparer l'atelier feuille de route", qui = "Sophie", mots = ["atelier|feuille de route"] },
+  { texte = "Faire valider le budget par Marc", qui = "moi", mots = ["budget", "valid|marc|direction|approuv"] },
+  { texte = "Proposer deux activités d'équipe pour le jeudi soir", qui = "Nadia", mots = ["activite"] },
+]
+pieges = ["karaoke", "voiture|minibus", "sweat", "assurance"]
+
+[erp]
+minutes = 60
+noms = ["Laurent", "Amélie", "Rachid", "Claire"]
+decisions = [
+  { texte = "Bascule le 1er avril", mots = ["avril"] },
+  { texte = "Deux ans d'historique seulement", mots = ["historique"] },
+  { texte = "Formation en présentiel par groupes de huit", mots = ["presentiel|groupes? de (8|huit)|sur site|en salle"] },
+  { texte = "Ancien logiciel en lecture seule six mois", mots = ["lecture seule|consultation"] },
+  { texte = "Bons de livraison : le standard, sans développement spécifique", mots = ["livraison"] },
+  { texte = "Gel des saisies comptables les deux derniers jours de mars", mots = ["gel|gele|bloqu|arret|fige|suspen", "saisie|compta|ecriture"] },
+]
+actions = [
+  { texte = "Dédoublonner la base clients avant fin février", qui = "Laurent", mots = ["doublon|dedoubl|base client|nettoy"] },
+  { texte = "Plan de formation pour le 20 janvier", qui = "Amélie", mots = ["plan de formation|plan.*formation"] },
+  { texte = "Migration à blanc mi-février", qui = "Rachid", mots = ["a blanc|essai.*migration|migration.*(essai|test)"] },
+  { texte = "Chiffrer le coût de l'archivage", qui = "Claire", mots = ["archiv"] },
+  { texte = "Présenter le nouveau planning à la direction jeudi", qui = "moi", mots = ["direction", "planning|calendrier|presenter"] },
+  { texte = "Ticket chez l'éditeur pour le connecteur bancaire", qui = "Rachid", mots = ["ticket|connecteur|bancaire"] },
+  { texte = "Désigner un référent par service", qui = "Amélie", mots = ["referent|correspondant"] },
+  { texte = "Vérifier les droits d'accès", qui = "Laurent", mots = ["droits|acces|habilitation"] },
+  { texte = "Réserver la salle de formation", qui = "moi", mots = ["salle"] },
+  { texte = "Vérifier les imprimantes d'étiquettes", qui = "?", mots = ["imprimante|etiquette"] },
+]
+pieges = ["tablette", "prime", "changer de (fournisseur|prestataire|editeur)", "a distance|visio", "1er mars|premier mars|1er janvier|premier janvier"]

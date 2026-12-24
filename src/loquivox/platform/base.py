@@ -7,6 +7,7 @@ that provides concrete implementations of these ABCs.
 """
 from __future__ import annotations
 
+import subprocess
 from abc import ABC, abstractmethod
 from typing import Callable, Optional, Tuple
 
@@ -118,3 +119,16 @@ class AwayBackend(ABC):
         screen tells nobody. Returns False when the session cannot tell.
         """
         return False
+
+
+class LoopbackCaptureBackend(ABC):
+    """Record the microphone or what the computer plays, beside a call in progress."""
+
+    @abstractmethod
+    def open(self, output: bool, rate: int) -> Optional[subprocess.Popen]:
+        """
+        A process writing mono signed 16-bit samples to its stdout: the default
+        microphone, or with ``output`` everything sent to the default output
+        (never the microphone). It follows a change of default device and lasts
+        until terminated. None when the system cannot do it.
+        """

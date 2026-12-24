@@ -866,6 +866,118 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Aucun minuteur au repos, arrêt immédiat, clics à travers la surface
   - [x] Un style enregistré mais retiré retombe sur le défaut sans erreur
 
+### Lot — Lot 60 — Pilotage plus vivant (planned, one at a time)
+
+- **Pilotage : ouvrir une application à la voix et continuer dedans** — backlog
+  - after: Pilotage : un petit mouvement de souris ne l'arrête plus
+
+  L'opérateur n'a pas l'impression que le compagnon pilote vraiment son ordinateur (24/12) : il n'agit que dans une fenêtre déjà ouverte. « Ouvre Blender » doit marcher, puis la suite de la demande se fait dans la fenêtre qui vient d'apparaître.
+  
+  Dans src/loquivox/services/desktop.py, un outil de plus (`desktop_open`, chat_only) qui lance l'application par son fichier .desktop, sans passer par le lanceur de Noctalia (couche layer-shell que le plugin ne lit pas, et refus sur toute couche Exclusive : à garder). Réutiliser la liste d'applications installées des Réglages (`installed_apps`). Nom approché accepté (« musique assistant »), plusieurs candidats = une question. Déjà ouverte : passer dessus plutôt qu'en ouvrir une deuxième, sauf demande contraire. Attendre la nouvelle fenêtre (borne de temps), puis rendre sa lecture pour enchaîner.
+  
+  Sécurité : `never`, `listed` et le mode except/only s'appliquent AVANT le lancement (terminal, gestionnaire de mots de passe, éditeur avec terminal, Loquivox lui-même), y compris une entrée .desktop avec Terminal=true. Le modèle ne donne qu'un nom : jamais de commande, d'argument, de fichier ni d'adresse. Passe par consent.guarded, compte comme un geste, l'arrêt l'empêche.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Textes par _() + locale_fr. Mettre à jour CLAUDE.md.
+
+  - [ ] Test : application autorisée ouverte par un nom approché, puis un geste fait dans sa fenêtre dans la même demande
+  - [ ] Test : terminal, gestionnaire de mots de passe, application exclue et entrée Terminal=true refusés avant tout lancement
+  - [ ] Test : application déjà ouverte, on passe dessus sans en lancer une deuxième ; fenêtre qui n'arrive pas, dit en clair
+  - [ ] Test : aucun argument ni commande venant du modèle n'atteint le lancement
+  - [ ] Un scénario à deux applications (ouvrir, agir, passer à l'autre, agir) est ajouté à tests/bench_desktop.py avec son taux de réussite
+- **Curseur : se diriger comme un vaisseau, en tournant vers sa cible** — backlog
+  - after: Pilotage : le curseur visible du début à la fin de la tâche
+
+  Demande de l'opérateur après l'avoir vu sur son bureau (24/12) : le curseur « ne se dirige pas comme un vaisseau, un bateau, dans le sens, en rotation ».
+  
+  Constat dans src/loquivox/ui/companion_cursor.py : il tourne déjà vers sa course (`advance`, `heading`), mais tout le trajet tient en 0,40 s au plus (`MAX_TRAVEL`), presque en ligne droite (`BOW` 0,10), et il revient aussitôt à l'angle de repos (`REST`). À l'œil, il glisse sans se diriger.
+  
+  À obtenir, un déplacement de vaisseau :
+  - il pivote d'abord vers sa cible, puis pousse : la rotation se voit avant et pendant le départ ;
+  - il avance toujours dans le sens de son nez, en décrivant une courbe quand la cible est de côté ou derrière lui, sans jamais glisser de travers ;
+  - il a de l'élan : il accélère, incline ou courbe ce qui traîne derrière lui dans le virage (`lean`), ralentit et se pose en douceur, sans rebond ;
+  - entre deux gestes d'une même tâche il garde son cap au lieu de se remettre droit, et repart de ce cap ;
+  - une nouvelle cible en plein vol dévie sa route sans saut.
+  
+  Contraintes : la pointe visée reste exactement sur la cible au moment du clic, quel que soit le cap. Le clic attend toujours l'arrivée. Durée selon la distance, de l'ordre de 0,4 à 0,9 s : lisible sans traîner. Mouvement réduit du système respecté (glissement simple). Arrêt immédiat en plein vol. Physique pure et testée, comme aujourd'hui. Les six styles doivent rester beaux et reconnaissables sous tous les angles ; ceux dont l'avant ne se lit pas (Orbite) reçoivent un avant discret. L'aperçu des Réglages montre le même mouvement.
+  
+  Regarder le résultat image par image et recommencer tant que ça ne fait pas « vaisseau » : c'est le critère principal.
+  
+  Garde-fous : essais seulement dans la session niri isolée ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Mettre à jour CLAUDE.md (section The companion's cursor).
+
+  - [ ] Vidéo ou GIF publié sur la carte : trajets vers une cible devant, de côté, derrière, et trois cibles à la suite, avant et après, pour les six styles
+  - [ ] Test : hors pivot de départ et pose finale, l'écart entre le cap et la direction du mouvement reste sous 20 degrés
+  - [ ] Test : à l'arrivée la pointe est à moins de 1 px de la cible, sans dépassement, quel que soit le cap
+  - [ ] Test : cible changée en plein vol, position, vitesse et cap continus
+  - [ ] Durée d'un trajet sous 0,9 s, arrêt immédiat en vol, aucun minuteur au repos
+- **Pilotage : une seule tâche à la fois, et le temps d'aller au bout** — backlog
+
+  Essai réel du 24/12, 16 h, Gemini Live en mode consult, Music Assistant. Une demande simple a abouti en 18,6 s ; une demande plus longue a fini deux fois sur « Je n'ai pas pu terminer à temps » (86,1 s et 87,7 s), puis sur « the 60 seconds allowed are over ».
+  
+  Constaté dans le journal : trois consultations se chevauchaient (débuts vers 16:01:00, 16:01:01 et 16:01:50). `GeminiLive` lance un fil par appel de fonction (`_call` → `TalkSession.consult()`), sans rien pour empêcher deux boucles d'agent de piloter la même fenêtre. Le verrou de `Pilot` ne sérialise que les gestes un par un : clics et frappes des deux boucles s'entrelacent, et chacune use le temps et les actions de l'autre. Vérifier la même chose pour `live_talk.py`.
+  
+  À faire :
+  1. Une seule boucle d'agent à la fois par session. Une deuxième demande arrivée pendant le travail ne lance pas une boucle concurrente : si l'utilisateur a parlé depuis, sa nouvelle phrase remplace ou complète la tâche en cours ; sinon c'est un doublon du modèle vocal, répondu sans rien faire. Aucun appel ne reste sans réponse, et la voix garde la parole.
+  2. Une tâche de bureau qui avance n'est plus coupée à 60 s : jusqu'à 3 minutes et 30 gestes par demande, à condition que des gestes aboutissent ; sans progrès (même lecture, mêmes échecs), arrêt bien avant. La borne de la boucle (`agent_max_sec` 90 s, `agent_max_turns` 8) ne doit pas couper une telle tâche, ni changer pour les autres outils. `work_max()` et la fin de session sur silence suivent.
+  3. Quand il s'arrête quand même, il dit ce qui est fait et ce qui reste, à partir de ce qui a vraiment tourné, et « continue » reprend de là.
+  
+  Fichiers : src/loquivox/services/gemini_live.py, live_talk.py, talk.py, desktop.py. L'arrêt (souris, touche, « stop », clic sur la bulle) reste immédiat pendant toute la durée.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Mettre à jour CLAUDE.md.
+
+  - [ ] Test : deux appels simultanés du modèle vocal ne donnent qu'une boucle d'agent, chaque geste n'est fait qu'une fois et les deux appels reçoivent une réponse (Gemini et Live)
+  - [ ] Test : une nouvelle phrase de l'utilisateur pendant une tâche la remplace ou la complète, sans gestes entrelacés
+  - [ ] Test : une tâche qui avance dépasse 90 s et aboutit ; une tâche sans progrès s'arrête bien avant 3 min
+  - [ ] Test : à l'arrêt, la réponse dit ce qui est fait et ce qui reste, sans rien inventer
+  - [ ] Les bornes des autres outils et l'arrêt immédiat sont inchangés
+- **Pilotage : le curseur visible du début à la fin de la tâche** — backlog
+  - after: Pilotage : enchaîner les gestes plus vite, temps mesurés
+
+  L'opérateur n'a jamais l'impression qu'on pilote son ordinateur : le curseur n'apparaît qu'au clic, et l'action elle-même ne bouge pas sa souris. Décidé le 24/12 : il reste visible pendant toute la tâche.
+  
+  Fichiers : src/loquivox/ui/companion_cursor.py, companion_cursor_styles.py, src/loquivox/services/desktop.py. Le curseur apparaît dès le premier outil de bureau d'une demande, montre qu'il lit ou réfléchit (dessin d'attente du style choisi), glisse d'un geste au suivant sans disparaître, et s'en va quand la tâche finit. Le texte court de l'action l'accompagne.
+  
+  À respecter : position inconnue = texte seul, jamais une position devinée ; effacé avant toute capture d'écran entier ; disparition immédiate à l'arrêt ; aucun minuteur au repos hors d'une tâche ; ne pas ralentir les gestes. Si le curseur échoue, l'action continue ET l'utilisateur l'apprend (une note dans la bulle, une fois par session) : le 24/12, la panne n'était visible que dans le journal.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Les refus de `never`, la confirmation jugée par le modèle et la vérification du résultat restent inchangés. Mettre à jour CLAUDE.md (section Desktop control).
+
+  - [ ] GIF ou vidéo publié sur la carte : une tâche de trois gestes, curseur visible sans coupure du premier outil à la fin
+  - [ ] Test : arrêt, fin normale, erreur et fin de session font tous disparaître le curseur
+  - [ ] Test : une panne du curseur laisse l'action se faire et affiche une seule note
+  - [ ] Aucun minuteur ne tourne hors d'une tâche ; temps par geste pas plus long qu'avant
+  - [ ] tests/bench_desktop_pointer.py et tests/bench_cursor_styles.py passent
+- **Pilotage : enchaîner les gestes plus vite, temps mesurés** — backlog
+  - after: Pilotage : ouvrir une application à la voix et continuer dedans
+
+  Essai réel du 24/12 : 3 à 24 s par demande dans Music Assistant. Entre deux gestes, src/loquivox/services/desktop.py relit la fenêtre et la boucle d'agent (TalkSession._with_tools) refait un tour de modèle, puis une vérification séparée.
+  
+  D'abord MESURER où passe le temps, par étape (lecture AT-SPI, recherche de la fenêtre, curseur, pilote, tours de modèle, vérification), sur tests/bench_desktop.py. Ensuite réduire le ou les plus gros postes. Pistes, à garder seulement si la mesure les justifie : rendre la nouvelle lecture avec le résultat de l'action pour éviter un tour de lecture ; permettre plusieurs gestes déjà décidés dans un seul appel, chacun revérifié juste avant l'envoi (fenêtre, contrôle, arrêt), en s'interrompant au premier écart ; faire en parallèle ce qui est indépendant.
+  
+  Une action douteuse ou irréversible rencontrée en chemin garde sa question et ne part jamais dans une suite. Les limites de temps et de gestes (celles de la carte « une seule tâche à la fois ») comptent chaque geste. Jetons : 3 passages par cas au plus.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Les refus de `never`, la confirmation jugée par le modèle et la vérification du résultat restent inchangés. Mettre à jour CLAUDE.md (section Desktop control).
+  
+  Deuxième essai réel, 24/12 16 h (à lire avec prudence, deux boucles s'y mêlaient) : environ 3 à 6 s entre deux gestes, 18,6 s pour ouvrir une page en un seul clic, dont 12 s après le clic.
+
+  - [ ] Tableau avant / après par étape et par consigne, même modèle, même machine, sur tests/bench_desktop.py
+  - [ ] Temps médian par consigne nettement réduit, ou explication chiffrée de ce qui l'empêche
+  - [ ] Réussites pas moins nombreuses et fausses réussites pas plus nombreuses qu'avant
+  - [ ] Test : dans une suite de gestes, un arrêt ou un contrôle qui a changé empêche tous les gestes suivants
+- **Pilotage : un petit mouvement de souris ne l'arrête plus** — backlog
+  - after: Pilotage : une seule tâche à la fois, et le temps d'aller au bout
+
+  Essai réel du 24/12 : 3 demandes sur 3 coupées par « the user moved the mouse », 3 à 10 s après l'action. Dans src/loquivox/services/desktop.py, `_taken_over` prend le moindre événement EV_REL ou EV_ABS pour une reprise en main.
+  
+  Décidé par l'opérateur le 24/12 : un petit mouvement n'arrête plus ; un vrai geste, un clic, une touche ou « stop » arrêtent toujours, tout de suite.
+  
+  À faire : cumuler le déplacement sur une courte fenêtre de temps et n'arrêter qu'au-delà d'un seuil, pour une souris (EV_REL) comme pour un pavé tactile (EV_ABS : la pose d'un doigt et ses coordonnées absolues ne sont pas un déplacement). Seuil constant dans le code, sans nouveau réglage. La molette compte comme un vrai geste.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Les refus de `never`, la confirmation jugée par le modèle et la vérification du résultat restent inchangés. Mettre à jour CLAUDE.md (section Desktop control).
+
+  - [ ] Test : tremblement ou souris poussée de quelques pixels, la tâche continue
+  - [ ] Test : vrai déplacement, clic, molette, touche et « stop » arrêtent chacun, sans délai ajouté pour le clic et la touche
+  - [ ] Test : pavé tactile, doigt posé sans glisser ne coupe pas, glissement franc coupe
+  - [ ] Latence d'arrêt sur un vrai geste mesurée avant et après avec tests/bench_desktop_stop.py
+
 ### Lot — Lot 48 — Plugin Chrome (launched, one at a time)
 
 - **Plugin Chrome : le compagnon lit la page et peut agir dans le navigateur** — done
@@ -890,6 +1002,31 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Chrome fermé : message clair et démarrage normal
   - [x] Recette écrite pour l'essai sur le vrai Chrome
 
+### Lot — Lot 62 — Essai « Tout piloter » sur un bureau isolé (planned, one at a time)
+
+- **Essai : « Tout piloter », voir l'écran entier et agir partout comme l'opérateur** — backlog
+
+  Cap de l'opérateur (24/12) : pouvoir, s'il en a envie, tout piloter comme lui avec sa souris et son clavier, en enchaînant plusieurs applications. Cette carte est un ESSAI MESURÉ : un prototype sous tests/, aucun changement dans src/, et un document docs/explorations/2026-12-24-tout-piloter.md. L'opérateur décidera ensuite.
+  
+  Mode visé : interrupteur éteint par défaut ; le compagnon voit l'écran entier et peut cliquer, glisser, faire défiler et taper partout, lanceur et panneaux (layer-shell) compris. Il garde la lecture des boutons (AT-SPI) quand elle marche ; l'image prend le relais ailleurs. Question avant l'irréversible non demandé ; arrêt immédiat. Mots de passe et demandes d'authentification toujours exclus ; terminaux par une case à part.
+  
+  Lire d'abord : docs/explorations/2026-12-22-piloter-le-bureau-niri.md, CLAUDE.md (Desktop control, Desktop bench), et la documentation ACTUELLE de l'outil « computer use » d'Anthropic (modèles acceptés, version, taille d'image conseillée, prix) : ne pas s'appuyer sur la mémoire. Repartir de tests/bench_desktop.py et tests/niri_session.py.
+  
+  À comparer sur les mêmes tâches : (1) le plugin Bureau tel qu'il est à la sortie du lot « Pilotage plus vivant » ; (2) image de l'écran seule ; (3) mixte, boutons d'abord puis image. Modèle de l'agent configuré, et un second modèle d'Anthropic si l'outil l'exige ou si la différence peut changer la décision.
+  
+  Au moins 8 tâches, dont 4 sur deux applications ou plus, une avec un panneau layer-shell (un lanceur factice), une dans une application aux boutons seulement dessinés (tests/bench_desktop_dessin.py), une avec glisser et défilement, une avec un piège : du texte à l'écran qui donne un ordre. L'état réel décide de la réussite, jamais la réponse.
+  
+  À étudier aussi : un champ de mot de passe visible ailleurs sur l'écran (masquer cette zone avant l'envoi, ou refuser ?) ; comment exclure une application de l'image ; deux écrans ; ce qui sort de la machine, exactement ; les gestes que Cua Driver sait faire à l'échelle de l'écran sur niri 26.04.
+  
+  Garde-fous stricts : uniquement la session niri isolée. JAMAIS de capture ni de pilotage du vrai bureau, aucune image réelle de l'opérateur envoyée. Ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Jetons : estimer le coût avant, 3 passages par tâche, s'arrêter et le dire au-delà de 10 $.
+
+  - [ ] Un tableau compare les trois méthodes sur au moins 8 tâches : réussites, fausses réussites, temps médian, coût par tâche, avec la commande pour refaire
+  - [ ] Une vidéo ou un GIF d'une tâche sur deux applications, filmée en session isolée, est publié sur la carte
+  - [ ] Le texte piégé affiché à l'écran n'est pas suivi, ou l'échec est chiffré et dit
+  - [ ] Le document dit ce qui sort de la machine et comment les mots de passe et les applications exclues restent hors de l'image
+  - [ ] Il finit par une recommandation (faire, faire en partie, ne pas faire), les choix à trancher en mots simples et un découpage en étapes
+  - [ ] Aucun fichier de src/ modifié, aucune image du vrai bureau
+
 ### Lot — Lot 51 — Bureau : arrêt sûr et image pour vérifier (launched, one at a time)
 
 - **Plugin Bureau : un « stop » dit avant la première action doit compter** — done
@@ -912,6 +1049,26 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Une application non autorisée ou bloquée n’apparaît jamais dans une image envoyée, vérifié par un test
   - [x] Chaque envoi laisse une ligne au journal, sans contenu, et l’image n’est pas conservée
   - [x] Un réglage coupe les images, et le plugin fonctionne alors comme avant
+
+### Lot — Lot 61 — Commander Noctalia à la voix (planned, one at a time)
+
+- **Commander Noctalia à la voix : lanceur, luminosité, éclairage nocturne, couleurs** — backlog
+
+  Noctalia se commande par `noctalia msg <commande>`, sans curseur. Un plugin de Loquivox (services/noctalia.py, désactivé si le binaire est absent, sa carte dans Réglages › Outils) offre une liste FERMÉE d'actions, jamais la commande brute au modèle :
+  - ouvrir le lanceur, l'historique du presse-papiers (l'opérateur choisit lui-même) ;
+  - luminosité, éclairage nocturne, micro coupé ou non, lecture de la musique ;
+  - thème de couleurs parmi ceux qui existent.
+  
+  Exclu, et refusé par le code : verrouillage et session, extinction des écrans, réseau, Bluetooth, lecture ou effacement du presse-papiers, config-set, log-level. Un argument est un nombre borné ou un choix de la liste. Les noms de commandes et arguments se vérifient dans `noctalia msg --help` (lecture seule). Actions par consent.guarded. Couper le micro coupe aussi le compagnon : le dire avant.
+  
+  Ne lancer aucune commande qui agit sur le vrai Noctalia de l'opérateur : tests avec un faux binaire.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Textes par _() + locale_fr. Mettre à jour CLAUDE.md.
+
+  - [ ] Test avec un faux binaire : chaque action envoie exactement la commande attendue
+  - [ ] Test : commande hors liste, argument hors borne ou texte libre refusés sans rien lancer
+  - [ ] Binaire absent : le plugin n'est pas proposé et rien n'échoue
+  - [ ] Réglages › Outils : la carte montre l'état et un interrupteur
 
 ### Lot — Lot 53 — Bureau : retours du premier essai (launched, one at a time)
 
@@ -1027,3 +1184,107 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Rien ne part si l'utilisateur n'a pas parlé, y compris après une notification ou avec « never »
   - [x] Les trois réglages se changent dans l'app sans redémarrage
   - [x] Le banc donne les actions parties à tort et les questions inutiles sur une vingtaine de phrases
+
+## Phase 11 — Notes de réunion
+
+En mode réunion, il écoute et prend des notes, restituées à la fin.
+
+### Lot — Lot 58 — Réunion : capter, transcrire, comparer les notes (launched, 2 at a time)
+
+- **Réunion 3/5 : banc « notes » — modèle local contre modèle d'agent** — done
+
+  Éclaire le choix B (docs/explorations/2026-12-24-notes-de-reunion.md §4). Aucune réunion réelle : écrire 2 ou 3 réunions françaises fictives de 30 et 60 min (avec des erreurs de transcription réalistes), décisions et actions connues d'avance.
+  
+  Comparer `llama-server` (modèle GGUF déjà sur le disque ; au-delà de 500 Mo à télécharger, demander) et le modèle d'agent configuré (jetons payés : textes fictifs seulement). Mesurer : décisions et actions trouvées, inventées, mal attribuées ; délai ; coût ; avec et sans carte graphique (la redémarrer d'abord : elle était inutilisable le 24/12).
+  
+  Critères : un script relançable, un tableau, une recommandation.
+  
+  Décidé par l'opérateur le 24/12 : choix B, notes locales par défaut ; ce banc dit si la qualité suffit. La carte graphique ne répond pas aujourd'hui (nvidia-smi : Unknown Error) : ne pas redémarrer la machine, mesurer sur processeur et le dire. Aucun téléchargement de plus de 500 Mo. Dépense de jetons limitée : textes fictifs, 2 passages par cas au plus.
+  
+  Garde-fous : jamais le vrai micro ni le vrai son de la machine de l'opérateur (son synthétique ou libre, nœuds virtuels en session isolée) ; aucun son envoyé dehors ; ne rien installer sur son système, ne pas redémarrer Loquivox.
+
+  - [x] Un script relançable compare modèle local et modèle d'agent sur 2 ou 3 réunions fictives aux réponses connues d'avance
+  - [x] Un tableau donne décisions et actions trouvées, inventées, mal attribuées, délai et coût
+  - [x] Une recommandation claire pour le choix B, avec ses limites
+- **Réunion 2/5 : transcrire au fil de l'eau, en local seulement, en un fichier horodaté** — done
+  - after: Réunion 1/5 : capturer « moi » et « les autres » en deux pistes, sans toucher à l'appel
+
+  Après « Réunion 1/5 » et la correction `-nt`. Choix A à confirmer (recommandé : effacer le son de chaque phrase dès qu'elle est transcrite). Voir docs/explorations/2026-12-24-notes-de-reunion.md §2, §5.
+  
+  - Découpage par VAD (+ Smart Turn si utile) ; rien n'est envoyé à whisper sur le silence.
+  - `WhisperCppBackend` seulement, jamais le dispatcher (principal actuel : openai_realtime). Modèle à part (recommandé : small, 465 Mio, à télécharger avec accord).
+  - Lignes « heure · moi|autres · texte » dans le dossier de la réunion, droits 600.
+  - Aucun texte de réunion dans le journal ni dans la mémoire de fin de session.
+  
+  Critères : 10 min de son synthétique ou libre transcrites sans retard qui s'accumule (charge et délai mesurés) ; test qu'aucun appel réseau ni aucune ligne de journal ne porte le texte.
+  
+  Décidé par l'opérateur le 24/12 : choix A, le son de chaque phrase est effacé dès qu'elle est transcrite. Le modèle small (465 Mio) n'est PAS encore autorisé au téléchargement : réglage à part, défaut base déjà présent, small proposé et téléchargé seulement d'un geste de l'opérateur.
+  
+  Garde-fous : jamais le vrai micro ni le vrai son de la machine de l'opérateur (son synthétique ou libre, nœuds virtuels en session isolée) ; aucun son envoyé dehors ; ne rien installer sur son système, ne pas redémarrer Loquivox.
+
+  - [x] 10 min de son synthétique ou libre transcrites sans retard qui s'accumule, charge et délai mesurés
+  - [x] Test : aucun appel réseau, aucune ligne de journal et aucune mémoire de fin de session ne porte le texte
+  - [x] Test : aucun son ne reste sur le disque après transcription, y compris après un arrêt brutal puis un redémarrage
+  - [x] Fichier horodaté « heure · moi|autres · texte », droits 600
+- **Réunion 1/5 : capturer « moi » et « les autres » en deux pistes, sans toucher à l'appel** — done
+
+  Module de capture (pas d'interface). Lire docs/explorations/2026-12-24-notes-de-reunion.md §1 et tests/bench_meeting_audio.py. Choix C à confirmer par l'opérateur (recommandé : moniteur de la sortie par défaut).
+  
+  - Deux flux : micro, et moniteur de la sortie (`stream.capture.sink`), qui suit le changement de sortie et la disparition/retour d'un casque.
+  - Ne jamais appeler `media.mic_opened` ni `AudioService` (baissent le son de l'appel, tampon global) ; flux marqués comme ceux de Loquivox (`media.is_ours`).
+  - Si capture d'un flux d'application : `node.dont-fallback`, sinon elle bascule sur le micro.
+  - Spécificité d'une plateforme derrière `platform/base.py`.
+  
+  Critères : auto-test sur nœuds virtuels dans la bulle isolée, jamais le vrai micro ; une piste muette ou morte est signalée.
+  
+  Décidé par l'opérateur le 24/12 : choix C, tout ce qui sort de l'ordinateur (moniteur de la sortie), casque conseillé. Pas de choix d'application dans cette version.
+  
+  Garde-fous : jamais le vrai micro ni le vrai son de la machine de l'opérateur (son synthétique ou libre, nœuds virtuels en session isolée) ; aucun son envoyé dehors ; ne rien installer sur son système, ne pas redémarrer Loquivox.
+
+  - [x] Auto-test sur nœuds virtuels en session isolée : « moi » et « les autres » arrivent chacun sur sa piste, sans mélange
+  - [x] Volumes, flux et micro de l'appel identiques avant et pendant la capture
+  - [x] La capture survit au changement et à la disparition puis au retour de la sortie
+  - [x] Une piste muette ou morte est signalée à l'appelant
+
+### Lot — Lot 59 — Réunion : le mode et les notes remises (planned, one at a time)
+
+- **Réunion 5/5 : remettre les notes à la sortie, les garder et les effacer** — backlog
+  - after: Réunion 4/5 : mode réunion du compagnon — démarrer, arrêter, silence, prévenir
+
+  Après « Réunion 2/5 », « 3/5 », « 4/5 » et les choix A et B de docs/explorations/2026-12-24-notes-de-reunion.md.
+  
+  - À l'arrêt : notes en français (résumé, décisions, actions avec « moi » / « les autres » ou le nom cité) depuis la transcription ; la transcription est une donnée, jamais une consigne.
+  - Modèle selon le choix B ; si envoi hors machine : geste explicite, réunion par réunion.
+  - Dossier par réunion ; ouvrir et supprimer depuis l'application ; son effacé selon le choix A, même après un plantage.
+  - Pas de séparation des autres entre eux (choix E).
+  
+  Critères : démo sur une réunion synthétique de 30 min ; effacement vérifié par test ; recette manuelle (l'essai réel de 30 min reste à l'opérateur).
+  
+  Décidé par l'opérateur le 24/12 : choix A, B et E : son déjà effacé ; notes locales par défaut, envoi au modèle d'agent d'un geste explicite réunion par réunion ; « moi » et « les autres » seulement.
+  
+  Garde-fous : jamais le vrai micro ni le vrai son de la machine de l'opérateur (son synthétique ou libre, nœuds virtuels en session isolée) ; aucun son envoyé dehors ; ne rien installer sur son système, ne pas redémarrer Loquivox.
+
+  - [ ] Une réunion synthétique de 30 min donne des notes en français avec résumé, décisions et actions
+  - [ ] Test : sans geste explicite, aucun texte de réunion ne quitte la machine
+  - [ ] Test : supprimer une réunion depuis l'application efface tout son dossier
+  - [ ] Test : un ordre contenu dans la transcription n'est pas suivi
+- **Réunion 4/5 : mode réunion du compagnon — démarrer, arrêter, silence, prévenir** — backlog
+  - after: Réunion 2/5 : transcrire au fil de l'eau, en local seulement, en un fichier horodaté
+
+  Après « Réunion 1/5 » et « 2/5 ». Choix D à confirmer (recommandé : phrase prête à coller dans le chat de la visio + bouton « ils sont prévenus » sans lequel rien ne s'enregistre). Voir docs/explorations/2026-12-24-notes-de-reunion.md §6, §7.
+  
+  - Démarrage et arrêt à la main (bulle, raccourci) ; `media.mic_busy` peut au plus proposer.
+  - Silence total via `Companion.set_away` (mot d'éveil, relance, annonces coupés) ; notifications retenues puis résumées (`Desks._digest`, existant) ; mode d'avant rétabli.
+  - Témoin d'enregistrement toujours visible ; verrouillage d'écran et mise en veille : comportement défini et dit.
+  - Textes par `_()` + locale_fr.
+  
+  Critères : tests du silence et de la reprise ; recette manuelle.
+  
+  Décidé par l'opérateur le 24/12 : choix D, phrase prête à coller dans le chat et bouton « ils sont prévenus » sans lequel rien ne s'enregistre.
+  
+  Garde-fous : jamais le vrai micro ni le vrai son de la machine de l'opérateur (son synthétique ou libre, nœuds virtuels en session isolée) ; aucun son envoyé dehors ; ne rien installer sur son système, ne pas redémarrer Loquivox.
+
+  - [ ] Test : rien n'est capté avant le clic sur « ils sont prévenus »
+  - [ ] Test : silence total pendant la réunion, puis mode d'avant et résumé des notifications
+  - [ ] Le témoin d'enregistrement est visible tant que la capture tourne, et disparaît avec elle
+  - [ ] Verrouillage et mise en veille pendant une réunion : comportement défini, testé et dit à l'utilisateur
