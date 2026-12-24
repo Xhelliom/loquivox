@@ -674,8 +674,8 @@ chat_auto_hide = 3
 # with a built-in terminal are excluded until named in `editors_allowed`.
 # Zen and Firefox are readable as they are; Chrome only when started with
 # --force-renderer-accessibility.
-# Any key, any mouse movement, « stop » or a click on the bubble halts
-# it. A request may take up to 30 actions and 3 minutes while it moves forward
+# A key, a click, the wheel, a real gesture of the mouse or a finger (not a
+# nudge), « stop » or a click on the bubble halts it. A request may take up to 30 actions and 3 minutes while it moves forward
 # (a minute without progress ends it); cut short, it says what ran and what is
 # left, and « continue » carries on. Install the pinned driver first:
 # Settings → Tools → Desktop, or

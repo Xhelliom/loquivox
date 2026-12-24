@@ -592,7 +592,80 @@ from loquivox.handlers.companion import Companion  # noqa: E402
 from loquivox.handlers.mode import ModeHandler  # noqa: E402
 
 halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_KEY, ecodes.KEY_ESC)), "Escape")
-halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_Y, -1)), "the mouse")
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_Y, -300)), "the mouse")
+halted(quiet_wait(lambda: [hands[-1].push(ecodes.EV_REL, ecodes.REL_X, 12) for _ in range(20)]),
+       "the mouse, moved in small reports")
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_REL, ecodes.REL_WHEEL, 1)), "the wheel")
+
+
+def nudge():
+    """A tremor, then a push of a few pixels."""
+    for _ in range(200):
+        for way in (3, -3):
+            hands[-1].push(ecodes.EV_REL, ecodes.REL_X, way)
+    hands[-1].push(ecodes.EV_REL, ecodes.REL_X, 20)
+    hands[-1].push(ecodes.EV_REL, ecodes.REL_Y, -15)
+
+
+def carries_on(touch, name):
+    """``touch()`` during typing: every character still lands."""
+    fresh()
+    TYPED.write_text("")
+    got = []
+    worker = threading.Thread(target=lambda: got.append(
+        desktop.perform("desktop_type", {"app": EDITOR, "text": "a" * 400})))
+    worker.start()
+    deadline = time.monotonic() + 10
+    while len(TYPED.read_text()) < 10:
+        assert time.monotonic() < deadline, got
+        time.sleep(0.002)
+    touch()
+    worker.join(20)
+    assert not desktop.PILOT.halted and len(TYPED.read_text()) == 400, (name, got)
+    print(f"✓ {name}: the task goes on")
+
+
+carries_on(nudge, "a tremor and a nudge of the mouse")
+
+# -- the touchpad ---------------------------------------------------------------------------------
+desktop.input_devices = lambda: hands.append(b.Pad()) or [hands[-1]]
+
+
+def rest():
+    """A finger laid down, held still, and lifted; then laid down far away."""
+    pad = hands[-1]
+    pad.touch(10, 10)
+    pad.move(10.8, 10.5)
+    time.sleep(desktop.TAP_SEC + 0.1)
+    pad.touch(10.8, 10.5, down=0)
+    pad.touch(80, 60)
+
+
+carries_on(rest, "a finger laid on the touchpad, not gliding")
+halted(quiet_wait(lambda: hands[-1].glide()), "a glide on the touchpad")
+halted(quiet_wait(lambda: (hands[-1].touch(10, 10), hands[-1].touch(10, 10, down=0))), "a tap")
+halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_KEY, ecodes.BTN_LEFT)), "the pad's button")
+
+def resting():
+    pad = b.Pad()
+    pad.held = [ecodes.BTN_TOUCH]
+    hands.append(pad)
+    return [pad]
+
+
+desktop.input_devices = resting
+halted(quiet_wait(lambda: [hands[-1].move(x, 30) for x in (30, 33, 36, 39)]),
+       "a glide of a finger already down when the task began")
+desktop.input_devices = lambda: hands.append(b.Hands()) or [hands[-1]]
+
+# the window: the same distance, crept over seconds, is not a gesture
+from evdev import InputEvent  # noqa: E402
+
+hand = desktop._Hand(NS())
+assert not any(hand.take(InputEvent(t, 0, ecodes.EV_REL, ecodes.REL_X, 20)) for t in range(20))
+assert [hand.take(InputEvent(100, us, ecodes.EV_REL, ecodes.REL_X, 40))
+        for us in (0, 100_000, 200_000)] == ["", "", "mouse"]
+print("✓ movement counts within its window only")
 halted(quiet_wait(lambda: hands[-1].push(ecodes.EV_KEY, ecodes.BTN_LEFT)), "a mouse button")
 halted(lambda: interrupt.partial("stop"), "« stop » being said")
 halted(lambda: TalkSession(write=False).add_user("Arrête !"), "a « stop » turn")
