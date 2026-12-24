@@ -27,7 +27,8 @@ TONES = {"me": 440, "others": 1000, "music": 2500}
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def isolate() -> int:
+def isolate(script: str = __file__) -> int:
+    """Re-run ``script`` in the bubble: no real sound card, socket or network."""
     with tempfile.TemporaryDirectory() as home:
         return subprocess.run(
             ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
@@ -36,7 +37,7 @@ def isolate() -> int:
              "--setenv", "XDG_RUNTIME_DIR", "/run/meet", "--setenv", "HOME", home,
              "--unsetenv", "PULSE_SERVER", "--unsetenv", "PIPEWIRE_REMOTE",
              "--setenv", "MEETING_BENCH_ISOLATED", "1",
-             "dbus-run-session", "--", sys.executable, os.path.abspath(__file__)],
+             "dbus-run-session", "--", sys.executable, os.path.abspath(script)],
         ).returncode
 
 

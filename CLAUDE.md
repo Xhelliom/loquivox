@@ -1465,6 +1465,21 @@ Every layer degrades to the next one; a missing model is a printed warning, neve
 an error. `services/_whisper_features.py` is vendored from Pipecat (BSD-2) — keep
 it in sync with upstream instead of editing it.
 
+## Meeting capture (`services/meeting_capture.py`)
+
+No interface yet, and nothing calls it. `MeetingCapture(on_audio, on_state)`
+records two tracks, "me" (default microphone) and "others" (monitor of the
+default output: **everything** the computer plays, the operator's choice of
+24/12/2026, headphones advised), 16 kHz mono in memory, nothing on disk. One
+`pw-record` per track behind `platform.get_capture()`
+(`platform/pipewire.py`), **never** `media.mic_opened` or `AudioService`, which
+lower the call's sound. The streams carry Loquivox's name (`media.is_ours`), no
+`--target` (WirePlumber follows the default and a headset that goes and
+returns), and "others" has `node.dont-fallback`. A track is `silent` (exact
+zeros: 5 s for me, 30 s for the others) or `dead` (no sample for 3 s, recorder
+replaced after 5 s), both told to the caller. `tests/test_meeting_capture.py`
+runs it on virtual nodes in the bubble of `tests/bench_meeting_audio.py`.
+
 ## Event rules (`services/events.py`, `services/rules.py`)
 
 A generic mechanism, with **nothing of an integration in the code**: Loquivox
