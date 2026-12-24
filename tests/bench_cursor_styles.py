@@ -168,7 +168,7 @@ def scenario(s, out: Path, report: dict) -> None:
         data = np.frombuffer(bytes(surf.get_data()), np.uint8)
         return data.reshape(surf.get_height(), surf.get_stride() // 4, 4)[..., :3].astype(int)
 
-    def expected(screen, name: str, size: int, point):
+    def expected(screen, name: str, size: int, point, heading: float = looks.REST):
         """The bare screen with the drawing alone on ``point``."""
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, screen.shape[1], screen.shape[0])
         cr = cairo.Context(surf)
@@ -178,7 +178,7 @@ def scenario(s, out: Path, report: dict) -> None:
         cr.rectangle(screen.shape[1] / 2, 0, screen.shape[1] / 2, screen.shape[0])
         cr.fill()
         if name:
-            looks.paint(cr, point, name=name, size=size, color=color, kind="click", since=10.0)
+            looks.paint(cr, point, name=name, size=size, color=color, heading=heading, kind="click", since=10.0)
         surf.flush()
         data = np.frombuffer(bytes(surf.get_data()), np.uint8)
         return data.reshape(screen.shape[0], surf.get_stride() // 4, 4)[..., :3].astype(int)
@@ -201,12 +201,25 @@ def scenario(s, out: Path, report: dict) -> None:
                     assert handle.wait(3) == "posed", (name, size, point, handle.outcome)
                     time.sleep(0.7)                     # the ripple is over, it lingers
                     seen = shot(out / "seen.png")
-                    off = int((np.abs(seen - expected(seen, name, size, point)).max(axis=2) > 24).sum())
+                    off = int((np.abs(seen - expected(seen, name, size, point, cursor._motion.heading)).max(axis=2) > 24).sum())
                     worst = max(worst, off)
                     if point == points[0] and size == looks.SIZE_MAX:
                         shutil.copy(out / "seen.png", out / f"screen-{name}.png")
                     cursor.erase()
             result["pixels_off"] = worst
+            # 1b. thrown out of the screen by a new target, it is there again on landing
+            choose(name, looks.SIZE_DEFAULT)
+            cursor.act((300, 700), "type").wait(3)
+            cursor.act((1910, 700), "click")
+            time.sleep(0.45)
+            went = on_gtk(lambda: (cursor._motion.x, cursor._motion.vx))
+            assert cursor.act((1300, 500), "click").wait(3) == "posed"
+            time.sleep(0.7)
+            seen = shot(out / "seen.png")
+            want = expected(seen, name, looks.SIZE_DEFAULT, (1300, 500), cursor._motion.heading)
+            result["diverted"] = [round(v) for v in went]
+            result["back_on_screen"] = int((np.abs(seen - want).max(axis=2) > 24).sum()) == 0
+            cursor.erase()
             # 2. a click through it, at the point it shows
             choose(name, looks.SIZE_MAX)
             point = (600, 500)
@@ -341,7 +354,7 @@ def main(argv=None) -> int:
     del report["clicks_seen"]
     (out / "styles.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
     good = "error" not in report and report.get("control_blocked") and list(report["styles"]) == report["wanted"] and all(
-        r["pixels_off"] == 0 and all(r[k] for k in ("click_through", "stopped", "gone_after_stop",
+        r["pixels_off"] == 0 and all(r[k] for k in ("click_through", "back_on_screen", "stopped", "gone_after_stop",
                                                      "idle", "bubble")) and r["stop_ms"] < 50
         for r in report["styles"].values())
     print("control (input region restored → click lost):", report.get("control_blocked"),

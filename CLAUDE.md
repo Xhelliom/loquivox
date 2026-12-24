@@ -1333,15 +1333,26 @@ an unknown or retired name = the default. `[companion] cursor_style` /
 all paint through `looks.paint`.
 Contract of a style: a silhouette of its own; the aimed point at the origin (the
 rim's sharp end, or the bright heart of a centred one), about which presses and
-sways turn; its own click (`wave`), typing and waiting (`draw`, `sign`); what
+swings turn; a front that can be told, on any heading (`body` / `front` keep the text
+clear of it, `arm` is the middle it pivots about); its own click (`wave`), typing and waiting (`draw`, `sign`); what
 moves ends exactly on the rest drawing (no timer then); nothing past `reach()`
 (`Style.length`, it sizes the
 window). `tests/test_cursor_styles.py`; `tests/bench_cursor_styles.py` (private
 niri: screen vs drawing, click-through, idle timers; `--render`: GIFs, board). Positions are
 niri's global logical coordinates. One small click-through surface moved by its
-margins, no timer at rest; the motion is pure (`Motion` / `aim` / `advance`,
-`tests/test_companion_cursor.py`); `lean` curves the tail in a turn. The colour is
+margins, no timer at rest. The colour is
 the bubble's blue at rest (`theme_color`), not its red: that says a session is open.
+**It moves like a ship** (operator, 24/12/2026): it pivots about its middle toward the
+target, pushes, goes only where its nose points (a curve when the target is abeam or
+behind), brakes and lands without rebound, 0.42-0.86 s. It lands on the heading it came
+by and **keeps it** until the next trip: nothing turns it upright. Pure physics
+(`Motion` / `aim` / `advance`, `tests/test_companion_cursor.py`): `aim` lays out the whole
+trip (`Course`: curves + how they are run), so the landing is exact and on time by
+construction, at any frame rate; do not go back to a spring that chases the target. A new
+target in mid-flight carries over position, speed, heading and its rate, and comes about
+on an arc when it is behind. `lean` curves the tail in a turn. Animations off: a straight
+slide, heading unchanged. Near an edge the curve flattens (`within`), and `_place` never
+lets the window leave the screen whole: it would get no more frames and stay blank.
 **A trial, off** (`[companion] cursor_from_bubble`, Appearance › Companion bubble):
 the cursor leaves from the bubble and flies back into it, not drawn while it is
 over it (`clear_of`; except a target touching the bubble), and tells it where it

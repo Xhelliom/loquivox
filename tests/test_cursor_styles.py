@@ -122,6 +122,21 @@ def test_the_point_stays_put_while_it_works() -> None:
                     assert alpha[half - 3:half + 3, half - 3:half + 3].max() > 180, (name, size, kind, t)
 
 
+def test_every_heading_is_readable() -> None:
+    """The body is behind the point whatever it does, and the text beside it stays clear."""
+    for name, style in looks.STYLES.items():
+        for heading in np.linspace(-math.pi, math.pi, 17):
+            for state in (dict(), dict(kind="type", since=1.0, busy=1.0)):
+                if style.aim == "point":
+                    dx, dy = offsets(render(name, 36, heading=heading, **state), 200)
+                    assert (dx * math.cos(heading) + dy * math.sin(heading)).mean() < -3, (name, heading, state)
+            _dx, dy = offsets(render(name, 36, heading=heading), 60)
+            above, below = looks.hang(name, 36, heading)
+            assert dy.max() < below and -dy.min() < above, (name, heading, dy.min(), dy.max(), above, below)
+        front, back = (render(name, 36, heading=h) for h in (0.0, math.pi))
+        assert (np.abs(front.astype(int) - back) > 120).sum() > 25, (name, "its front cannot be told")
+
+
 def test_it_comes_to_rest() -> None:
     """What moves ends on the very drawing left on screen while no timer runs."""
     for name in looks.STYLES:
@@ -160,8 +175,10 @@ def test_the_colour_is_the_bubble_at_rest() -> None:
 
 
 def test_the_tail_curves_only_in_a_turn() -> None:
+    m = cc.aim(cc.Motion.at((0, 0), 0.0), (700, 0))
+    assert all(abs(cc.lean(cc.advance(m, k / 50))) < 1e-6 for k in range(40)), "straight ahead"
     m = cc.aim(cc.Motion.at((0, 0)), (900, 400))
-    assert cc.lean(m) == 0
+    assert abs(cc.lean(m)) < 1e-6
     leans = []
     while not m.done:
         m = cc.advance(m, 1 / 120)
@@ -186,6 +203,16 @@ def test_read_at_every_gesture() -> None:
         path.write_text(toml.replace("'", '"'))
         cfg = config._build_config()
         assert (cfg.COMPANION_CURSOR_STYLE, cfg.COMPANION_CURSOR_SIZE) == ("plume", size), (given, cfg)
+
+
+def test_the_preview_moves_like_the_cursor() -> None:
+    demo = cc.Demo(280, 150)
+    demo.paint(cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 280, 150)), "plume", 72, COLOR)
+    while demo._motion.done or demo._index == 0:
+        demo.step(0.02)
+    m = demo._motion                           # the second trip: from where, and as, it landed
+    assert m.course and m.arm > 0 and m.goal == (280 * 0.70, 150 * 0.62)
+    assert abs(cc._wrap(m.heading - cc.REST)) > 0.2, "it kept its heading"
 
 
 def test_the_preview_plays_every_gesture() -> None:

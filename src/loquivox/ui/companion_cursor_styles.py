@@ -12,7 +12,7 @@ Every style is drawn around the aimed point, at the origin, heading along +x
 
 Each has a silhouette of its own and makes the gestures in its own way: what a
 click sends out (``wave``), what typing and waiting look like (``draw`` and
-``sign``). A press and a sway turn about the origin, so the point never moves.
+``sign``). A press and a swing turn about the origin, so the point never moves.
 Nothing is drawn further than ``reach(style, size)``, which sizes the window.
 """
 from __future__ import annotations
@@ -61,14 +61,6 @@ def press_depth(since: float, double: bool) -> float:
     return max(one(since), one(since - DOUBLE_GAP) if double else 0.0)
 
 
-def settle(since: float) -> float:
-    """-1..1: the body sways on once the point has stopped; exactly 0 after 0.38 s."""
-    if not 0 < since < 0.38:
-        return 0.0
-    return (math.exp(-7 * since) * math.sin(since * 26) * smooth(since / 0.06)
-            * (1 - smooth(since / 0.38)))
-
-
 _BEATS = (0.0, 0.14, 0.27, 0.46, 0.58, 0.76)     # s: a hand's rhythm, not a metronome's
 _BAR = 0.95
 
@@ -90,7 +82,6 @@ class Look:
     stretch: float = 0.0          # speed_share: 0 at rest
     bend: float = 0.0             # -1..1: how much the tail curves, turning
     press: float = 0.0
-    sway: float = 0.0             # ``settle``
     typing: float = 0.0           # 0..1, eased in and out
     waiting: float = 0.0
     since: float = 0.0            # s since arrival, for what moves while it lasts
@@ -128,7 +119,7 @@ def _trace(cr, points: Points, close: bool = True) -> None:
 
 def _bent(points: Points, look: Look, length: float, own: float = 0.0) -> Points:
     """The body follows the course it came by: straight at the point, curved behind."""
-    k = (look.bend * 0.55 + look.sway * 0.30 + own) / length
+    k = (look.bend * 0.55 + own) / length
     return [(x, y + k * x * x) for x, y in points]
 
 
@@ -190,7 +181,7 @@ def _drop(cr, look: Look) -> None:
     """A drop of water, its point on the target. It draws out and sheds droplets as it
     flies, takes them back as it brakes, and sloshes while it waits."""
     s, v = look.size, look.stretch
-    squash = 0.8 * look.press + 0.5 * look.tap() + 0.9 * look.sway
+    squash = 0.8 * look.press + 0.5 * look.tap()
     r = s * (0.31 - 0.09 * v) * (1 + 0.16 * squash)
     length = s * (1.0 + 0.75 * v) * (1 - 0.10 * squash)      # tip to the back of the belly
     tip = -_rim(s) / 2
@@ -248,7 +239,7 @@ def _drop_wave(cr, look: Look, k: float) -> None:
             _line(cr, _ellipse(0, 0, r, r), look, s * 0.05 * (1 - 0.6 * q), 1 - smooth(q), True)
     out = 1 - (1 - k) ** 2
     for i in range(5):                                       # thrown away from the body
-        angle = REST + (i - 2) * 0.62
+        angle = look.heading + (i - 2) * 0.62
         far = s * (0.2 + (0.62 if i % 2 else 0.86) * out)
         _ball(cr, math.cos(angle) * far, math.sin(angle) * far, s * 0.055 * (1 - k), look, 1 - k ** 3)
 
@@ -329,10 +320,10 @@ def _comet_sign(cr, look: Look) -> None:
 
 # ----------------------------------------------------------------------- orbit
 def _orbit(cr, look: Look) -> None:
-    """A small ringed planet on the target and its moon. The moon runs round while it
+    """A small ringed planet on the target and its moon, the ring's prow the way it goes. The moon runs round while it
     waits, steps at every key, and is left behind in flight."""
     s, v = look.size, look.stretch
-    close = 1 - 0.38 * look.press + 0.35 * look.sway
+    close = 1 - 0.38 * look.press
     a = s * (0.60 + 0.48 * v) * close
     b = s * (0.17 - 0.05 * v) * close
     cx = -s * 0.46 * v                                       # the ring lags behind its planet
@@ -360,6 +351,9 @@ def _orbit(cr, look: Look) -> None:
         _ball(cr, *on(at), s * 0.095, look, color=_light(look.fill, 0.25))
     near = math.sin(at) > 0.05
     ring(0, TAU, close=True)
+    fx, fy = on(0.0)                                         # its front: the ring ends in a prow
+    _solid(cr, [(fx + s * 0.22, fy), (fx - s * 0.08, fy + s * 0.15), (fx - s * 0.01, fy),
+                (fx - s * 0.08, fy - s * 0.15)], look, s * 0.2, rim=max(1.0, s * 0.03))
     if not near:
         moon()
     r = s * 0.23 * (1 + 0.22 * look.press + 0.14 * look.tap())
@@ -378,7 +372,7 @@ def _orbit_wave(cr, look: Look, k: float) -> None:
     """It lets a ring go, slanted like its own, that widens until it is gone."""
     s, out = look.size, 1 - (1 - k) ** 2
     cr.save()
-    cr.rotate(REST)
+    cr.rotate(look.heading)
     _line(cr, _ellipse(0, 0, s * (0.45 + 0.90 * out), s * (0.20 + 0.62 * out)), look,
           s * 0.075 * (1 - 0.6 * k), 1 - smooth(k), True)
     cr.restore()
@@ -387,9 +381,9 @@ def _orbit_wave(cr, look: Look, k: float) -> None:
 # ------------------------------------------------------------------------ kite
 def _kite(cr, look: Look) -> None:
     """A paper kite, its nose on the target, and a tail with bows that streams in
-    flight, whips round when it stops and waves while it waits."""
+    flight, curves in the turns and waves while it waits."""
     s, v = look.size, look.stretch
-    flap = 0.30 * look.press - 0.16 * v + 0.25 * look.sway
+    flap = 0.30 * look.press - 0.16 * v
     if look.waiting:
         cr.rotate(0.13 * math.sin(look.since * 2.6) * look.waiting)
     if look.typing:
@@ -401,7 +395,7 @@ def _kite(cr, look: Look) -> None:
     whole = -back + long
     phase = (math.remainder(look.since * 7.5, TAU) * look.waiting       # unwinds the short way
              + math.remainder(look.since * 16, TAU) * look.typing)
-    high = s * (0.10 * (1 - 0.6 * v) + 0.05 * look.waiting + 0.03 * look.typing + 0.22 * look.sway)
+    high = s * (0.10 * (1 - 0.6 * v) + 0.05 * look.waiting + 0.03 * look.typing)
     tail = [(back - long * i / 24, high * math.sin(i / 24 * TAU * 0.80 - phase) * smooth(i / 14))
             for i in range(25)]
     tail = _bent(tail, look, whole)
@@ -454,7 +448,7 @@ def _quill(cr, look: Look) -> None:
         cr.rotate((0.10 * math.sin(look.since * 19) + 0.05 * math.sin(look.since * 11)) * look.typing)
     if look.waiting:
         cr.rotate(0.14 * math.sin(look.since * 2.4) * look.waiting)
-    cr.rotate(0.10 * look.press + 0.16 * look.sway)
+    cr.rotate(0.10 * look.press)
     long = s * (1.30 + 0.32 * v)
     neck = s * 0.30
     fine = max(1.1, s * 0.03)
@@ -524,6 +518,8 @@ def _quill_wave(cr, look: Look, k: float) -> None:
 def _quill_sign(cr, look: Look) -> None:
     """Typing: a line of handwriting runs out of the nib. Waiting: it writes « … »."""
     s = look.size
+    if math.cos(look.heading) > 0:                           # on the side its body leaves free
+        cr.scale(-1, 1)
     if look.typing:
         run = min(s * 1.05, look.since * s * 3.2)
         n = 72
@@ -552,11 +548,11 @@ def _quill_sign(cr, look: Look) -> None:
 
 # ----------------------------------------------------------------------- arrow
 def _arrow(cr, look: Look) -> None:
-    """The classic arrowhead, as it was: only its edge is now dark enough for a light page."""
+    """The classic arrowhead: its edge dark enough for a light page, its wings bent in a turn."""
     s = look.size
     lw = max(1.8, s * 0.072)
     points = [(-lw / 2, 0)] + [(px * s - lw / 2, py * s) for px, py in ((-1, 0.417), (-0.75, 0), (-1, -0.417))]
-    _solid(cr, points, look, s, rim=lw)
+    _solid(cr, _bent(points, look, s), look, s, rim=lw)
 
 
 def _arrow_wave(cr, look: Look, k: float) -> None:
@@ -568,7 +564,8 @@ def _arrow_sign(cr, look: Look) -> None:
     """Beside it: a blinking text caret (typing) or three dots (waiting)."""
     s, u = look.size, max(1.0, look.size / 32)
     cr.save()
-    cr.translate(0.85 * s, -0.30 * s)
+    aside = look.heading + math.pi - 1.125                   # off its body, whichever way that is
+    cr.translate(0.9 * s * math.cos(aside), 0.9 * s * math.sin(aside))
     cr.scale(u, u)
     if look.typing and not int(look.since / 0.45) % 2:
         _line(cr, [(-3.5, -8), (3.5, -8), (0, -8), (0, 8), (-3.5, 8), (3.5, 8)], look, 2.0, look.typing)
@@ -587,17 +584,18 @@ class Style:
     sign: Optional[Callable]    # (cr, look): what typing / waiting adds, upright
     aim: str                    # "point" or "centre"
     length: float               # how far anything goes from the point, in sizes
-    below: float                # how low it hangs under the point at rest, in sizes
-    above: float                # and how high it goes over it
+    body: Tuple[float, float]   # its bulk: how far behind the point, and its radius, in sizes
+    front: float                # and what surrounds the point itself
+    arm: float                  # how far behind the point it turns about, in sizes
 
 
 STYLES: Dict[str, Style] = {
-    "goutte": Style(N_("Drop"), _drop, _drop_wave, _drop_sign, "point", 3.10, 1.00, 0.10),
-    "comete": Style(N_("Comet"), _comet, _comet_wave, _comet_sign, "centre", 2.75, 0.95, 0.35),
-    "orbite": Style(N_("Orbit"), _orbit, _orbit_wave, None, "centre", 1.75, 0.65, 0.65),
-    "cerfvolant": Style(N_("Kite"), _kite, _kite_wave, None, "point", 2.95, 1.30, 0.15),
-    "plume": Style(N_("Quill"), _quill, _quill_wave, _quill_sign, "point", 1.95, 1.15, 0.20),
-    "fleche": Style(N_("Classic arrow"), _arrow, _arrow_wave, _arrow_sign, "point", 1.60, 0.90, 0.10),
+    "goutte": Style(N_("Drop"), _drop, _drop_wave, _drop_sign, "point", 3.10, (0.75, 0.46), 0.10, 0.36),
+    "comete": Style(N_("Comet"), _comet, _comet_wave, _comet_sign, "centre", 2.75, (0.85, 0.34), 0.35, 0.20),
+    "orbite": Style(N_("Orbit"), _orbit, _orbit_wave, None, "centre", 1.75, (0.00, 0.90), 0.90, 0.00),
+    "cerfvolant": Style(N_("Kite"), _kite, _kite_wave, None, "point", 2.95, (1.55, 0.20), 0.15, 0.36),
+    "plume": Style(N_("Quill"), _quill, _quill_wave, _quill_sign, "point", 1.95, (1.20, 0.30), 0.20, 0.36),
+    "fleche": Style(N_("Classic arrow"), _arrow, _arrow_wave, _arrow_sign, "point", 1.60, (0.90, 0.45), 0.10, 0.36),
 }
 
 
@@ -612,6 +610,19 @@ def clamp_size(size) -> int:
 def reach(name: str, size: float) -> int:
     """px around the point that hold everything the style draws, whatever it does."""
     return math.ceil(style(name).length * size) + 6
+
+
+def arm(name: str, size: float) -> float:
+    """px from the point back to the middle of the body, about which it turns to leave."""
+    return style(name).arm * size
+
+
+def hang(name: str, size: float, heading: float) -> Tuple[float, float]:
+    """(above, below): px over and under the point that the body takes, on that heading."""
+    st = style(name)
+    behind, radius = st.body
+    low = -math.sin(heading) * behind
+    return max(st.front, radius - low) * size + 6, max(st.front, radius + low) * size + 6
 
 
 def paint(cr, tip, *, name: str, size: float, color, heading: float = REST, speed: float = 0.0,
@@ -633,7 +644,6 @@ def paint(cr, tip, *, name: str, size: float, color, heading: float = REST, spee
     look = Look(fill=color, alpha=alpha, size=size, heading=heading,
                 stretch=0.0 if still else speed_share(speed), bend=0.0 if still else bend,
                 press=press_depth(since, double) if clicking else 0.0,
-                sway=settle(since) if landed and not still else 0.0,
                 typing=work if kind == "type" else 0.0, waiting=work if kind == "wait" else 0.0,
                 since=_POSE if still else max(0.0, since))
     cr.save()
@@ -646,7 +656,9 @@ def paint(cr, tip, *, name: str, size: float, color, heading: float = REST, spee
             if 0 <= k < 1:
                 st.wave(cr, look, k)
     if work and st.sign:
+        cr.save()
         st.sign(cr, look)
+        cr.restore()
     cr.rotate(heading)
     pushed = 1 - 0.13 * look.press
     cr.scale(pushed, pushed)
