@@ -1,6 +1,10 @@
 """
 The companion's own cursor: shows where it is about to act, and says when to act.
 
+Its look and size are ``[companion] cursor_style`` / ``cursor_size``, read at
+every gesture (``companion_cursor_styles``: the drawing, shared with the preview
+in Settings, ``Demo`` below).
+
 With ``[companion] cursor_from_bubble`` (a trial, off) it comes out of the
 companion's bubble and flies back into it instead of fading where it is, drawn
 less and less as it gets over the bubble so the state there is never hidden, and
@@ -26,7 +30,7 @@ caller that does not know where it acts says so in words instead: gesture
 
 The motion is a critically damped spring chasing a point that eases along a
 slightly curved path, so it starts, flows and brakes without bouncing, and a new
-target bends the course instead of cutting it. The arrow turns into its course a
+target bends the course instead of cutting it. The cursor turns into its course a
 little late and is upright again before it touches. ``Motion`` / ``aim`` /
 ``advance`` are pure (``tests/test_companion_cursor.py``). With GTK animations
 off it just slides straight, unturned, with no ripple.
@@ -54,6 +58,9 @@ gi.require_version('Pango', '1.0')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo
 
+from loquivox.ui import companion_cursor_styles as looks
+from loquivox.ui.companion_cursor_styles import DOUBLE_GAP, PRESS, REST, RIPPLE, press_depth
+
 try:
     gi.require_version('GtkLayerShell', '0.1')
     from gi.repository import GtkLayerShell
@@ -66,7 +73,6 @@ Point = Tuple[float, float]
 GESTURES = ("click", "double_click", "type", "wait", "label")
 
 # --------------------------------------------------------------------- physics
-REST = -3 * math.pi / 4     # heading of an upright cursor: the tip points up and left
 STIFFNESS = 42.0            # rad/s of the spring (critically damped: friction, no bounce)
 MAX_TRAVEL = 0.40           # s after the last aim: the tip is put on the target
 TURN_TAU = 0.03             # s the arrow lags behind its course
@@ -75,9 +81,7 @@ BOW_MAX = 70.0              # px
 _STEP = 1 / 480
 
 
-def _smooth(x: float) -> float:
-    x = max(0.0, min(1.0, x))
-    return x * x * (3 - 2 * x)
+_smooth = looks.smooth
 
 
 def _wrap(a: float) -> float:
@@ -160,10 +164,6 @@ def advance(m: Motion, dt: float) -> Motion:
 
 
 # --------------------------------------------------------------------- drawing
-PAD = 36                     # px around the tip: the arrow at any angle, the ripple
-PRESS = 0.07                 # s from arrival to the tip being down: "posed" fires then
-RIPPLE = 0.32                # s
-DOUBLE_GAP = 0.11            # s between the two presses of a double click
 LINGER = 1.6                 # s a finished gesture stays on screen
 FADE = 0.2                   # s
 BUSY_MAX = 30.0              # s: a "type"/"wait" nobody finishes fades by itself
@@ -194,84 +194,22 @@ def clear_of(distance: float, radius: float) -> float:
     return _smooth((distance - radius - HIDDEN_PAST) / (SHOWN_PAST - HIDDEN_PAST))
 
 
+def beyond(size: float) -> float:
+    """What a cursor bigger than the classic 24 px adds to the bubble's clearance."""
+    return max(0.0, size - 24.0)
+
+
 def from_bubble() -> bool:
     from loquivox import config
     return config.CFG.COMPANION_CURSOR_FROM_BUBBLE
 
 
-def press_depth(since: float, double: bool) -> float:
-    """0..1: how far the cursor is pushed in, ``since`` seconds after arrival."""
-    def one(s: float) -> float:
-        if s <= 0:
-            return 0.0
-        return _smooth(s / PRESS) if s < PRESS else 1 - _smooth((s - PRESS) / 0.09)
-    return max(one(since), one(since - DOUBLE_GAP) if double else 0.0)
-
-
-def paint_arrow(cr, tip: Point, heading: float, press: float, fill, alpha: float) -> None:
-    cr.save()
-    cr.translate(*tip)
-    cr.rotate(heading)
-    cr.scale(1 - 0.2 * press, 1 - 0.2 * press)
-    for dx, a in ((2.5, 0.28), (0.0, 1.0)):         # a soft shadow, then the arrow
-        cr.new_path()
-        cr.move_to(-dx, dx)
-        for px, py in ((-24, 10), (-18, 0), (-24, -10)):
-            cr.line_to(px - dx, py + dx)
-        cr.close_path()
-        cr.set_line_join(cairo.LINE_JOIN_ROUND)
-        if dx:
-            cr.set_source_rgba(0, 0, 0, a * alpha)
-            cr.fill()
-        else:
-            cr.set_source_rgba(*fill, alpha)
-            cr.fill_preserve()
-            cr.set_source_rgba(*_INK, alpha)
-            cr.set_line_width(1.8)
-            cr.stroke()
-    cr.restore()
-
-
-def paint_ripple(cr, tip: Point, since: float, rgb, alpha: float) -> None:
-    k = since / RIPPLE
-    if not 0 <= k < 1:
-        return
-    radius = 4 + 27 * (1 - (1 - k) ** 2)
-    for color, width in ((_INK, 4.5), (rgb, 2.5)):
-        cr.new_path()
-        cr.set_source_rgba(*color, (1 - k) * alpha)
-        cr.set_line_width(width)
-        cr.arc(*tip, radius, 0, 2 * math.pi)
-        cr.stroke()
-
-
-def paint_busy(cr, tip: Point, kind: str, since: float, rgb, alpha: float, still: bool) -> None:
-    """Beside the upright arrow: a blinking text caret (typing) or three dots (waiting)."""
-    x, y = tip[0] + 20, tip[1] - 7          # above the arrow's body
-    if kind == "type":
-        if not still and int(since / 0.45) % 2:
-            return
-        for color, width in ((_INK, 4.5), (rgb, 2.2)):
-            cr.new_path()
-            cr.set_source_rgba(*color, alpha)
-            cr.set_line_width(width)
-            cr.set_line_cap(cairo.LINE_CAP_ROUND)
-            cr.move_to(x, y - 8)
-            cr.line_to(x, y + 8)
-            for end in (y - 8, y + 8):
-                cr.move_to(x - 3.5, end)
-                cr.line_to(x + 3.5, end)
-            cr.stroke()
-    elif kind == "wait":
-        for i in range(3):
-            up = 0.0 if still else max(0.0, math.sin(since * 6 - i * 0.9))
-            cr.new_path()
-            cr.arc(x - 4 + i * 7, y - 3 * up, 2.6, 0, 2 * math.pi)
-            cr.set_source_rgba(*rgb, alpha)
-            cr.fill_preserve()
-            cr.set_source_rgba(*_INK, alpha)
-            cr.set_line_width(1)
-            cr.stroke()
+def chosen_look() -> Tuple[str, int]:
+    """(style, size) set in Settings; read at every gesture."""
+    from loquivox import config
+    name = config.CFG.COMPANION_CURSOR_STYLE
+    return (name if name in looks.STYLES else looks.DEFAULT_STYLE,
+            looks.clamp_size(config.CFG.COMPANION_CURSOR_SIZE))
 
 
 class _Window(Gtk.Window):
@@ -345,7 +283,8 @@ class CompanionCursor:
         self._arrived: Optional[float] = None    # monotonic time of arrival
         self._ended: Optional[float] = None      # when the activity was over: linger, then fade
         self._last = 0.0
-        self._tip = (PAD, PAD)
+        self._style, self._size = looks.DEFAULT_STYLE, looks.SIZE_DEFAULT   # of this gesture
+        self._tip = (0.0, 0.0)
         self._pill = (0.0, 0.0, 0.0)             # x, y, width in the window
         self._bubble = None                      # cb, when tied to the bubble for this gesture
         self._home = None                        # (centre, radius) of the bubble
@@ -495,6 +434,7 @@ class CompanionCursor:
         if len(self._text) > TEXT_MAX:
             self._text = self._text[:TEXT_MAX - 1] + "…"
         self._colors = theme_colors()
+        self._style, self._size = chosen_look()
         self._arrived = self._ended = None
         self._last = time.monotonic()
         if self._win is None:
@@ -509,23 +449,28 @@ class CompanionCursor:
         width = 0.0
         if self._text:
             width = self._text_layout(self._win.create_pango_context()).get_pixel_size()[0] + 20
-        left = bool(width) and goal[0] + _PILL_GAP + width > g.x + g.width
-        up = goal[1] + PAD + _PILL_H > g.y + g.height
-        if self._kind == "label":             # no arrow: the text, centred on the point
+        if self._kind == "label":             # no cursor: the text, centred on the point
             w, h = max(width, 1.0), float(_PILL_H + 2)
             self._tip, self._pill = (w / 2, h / 2), (0.0, 1.0, width)
             self._win.set_size_request(math.ceil(w) + 1, math.ceil(h))
             self._win.resize(math.ceil(w) + 1, math.ceil(h))
             return
-        w = 2 * PAD + max(0.0, _PILL_GAP + width - PAD)
-        h = 2 * PAD + _PILL_H
-        tip = (w - PAD if left else PAD, h - PAD if up else PAD)
+        pad = looks.reach(self._style, self._size)
+        st, size = looks.style(self._style), self._size
+        below, above = st.below * size + 6, st.above * size + 6      # the text stays off the cursor
+        left = bool(width) and goal[0] + _PILL_GAP + width > g.x + g.width
+        up = goal[1] + below + _PILL_H > g.y + g.height
+        side = max(pad, _PILL_GAP + width) if width else pad
+        under = max(pad, below + _PILL_H) if width and not up else pad
+        over = max(pad, above + _PILL_H) if width and up else pad
+        tip = (side if left else pad, over)
         self._tip = tip
         px = tip[0] - _PILL_GAP - width if left else tip[0] + _PILL_GAP
-        py = tip[1] - PAD - _PILL_H + 6 if up else tip[1] + PAD - 6
+        py = tip[1] - above - _PILL_H if up else tip[1] + below
         self._pill = (px, py, width)
-        self._win.set_size_request(math.ceil(w) + 1, math.ceil(h) + 1)
-        self._win.resize(math.ceil(w) + 1, math.ceil(h) + 1)
+        w, h = math.ceil(pad + side) + 1, math.ceil(over + under) + 1
+        self._win.set_size_request(w, h)
+        self._win.resize(w, h)
 
     def _text_layout(self, context) -> "Pango.Layout":
         layout = Pango.Layout.new(context)
@@ -624,7 +569,8 @@ class CompanionCursor:
             return False
         (hx, hy), radius = self._home
         goal = self._motion.goal
-        return self._returning or clear_of(math.hypot(goal[0] - hx, goal[1] - hy), radius) >= 1
+        away = math.hypot(goal[0] - hx, goal[1] - hy) - beyond(self._size)
+        return self._returning or clear_of(away, radius) >= 1
 
     def _on_draw(self, _w, cr) -> bool:
         cr.set_operator(cairo.OPERATOR_SOURCE)
@@ -639,24 +585,19 @@ class CompanionCursor:
         clear = self._clear_of_bubble()
         if clear:                         # over the bubble it is not drawn: the state shows
             (hx, hy), radius = self._home
-            alpha = clear_of(math.hypot(m.x - hx, m.y - hy), radius)
+            alpha = clear_of(math.hypot(m.x - hx, m.y - hy) - beyond(self._size), radius)
         elif self._ended is not None and not self._still:
             alpha = 1 - _smooth((now - self._ended - LINGER) / FADE)
-        if self._returning:
-            paint_arrow(cr, tip, m.heading, 0.0, self._colors[0], alpha)
-            return True
         fill, ring = self._colors
-        since = -1.0 if self._arrived is None else now - self._arrived
-        press = 0.0
-        if self._kind in ("click", "double_click") and not self._still:
-            press = press_depth(since, self._kind == "double_click")
-            paint_ripple(cr, tip, since - PRESS, ring, alpha)
-            if self._kind == "double_click":
-                paint_ripple(cr, tip, since - PRESS - DOUBLE_GAP, ring, alpha)
-        elif self._kind != "label" and since >= 0 and self._ended is None:
-            paint_busy(cr, tip, self._kind, since, ring, alpha, self._still)
+        if self._returning:
+            looks.paint(cr, tip, name=self._style, size=self._size, colors=self._colors,
+                        heading=m.heading, speed=math.hypot(m.vx, m.vy), alpha=alpha)
+            return True
         if self._kind != "label":
-            paint_arrow(cr, tip, m.heading, press, fill, alpha)
+            looks.paint(cr, tip, name=self._style, size=self._size, colors=self._colors,
+                        heading=m.heading, speed=math.hypot(m.vx, m.vy), kind=self._kind,
+                        since=-1.0 if self._arrived is None else now - self._arrived,
+                        busy=self._ended is None, alpha=alpha, still=self._still)
         if self._text:
             if clear:                     # the text too stays off the bubble
                 (hx, hy), radius = self._home
@@ -683,6 +624,52 @@ class CompanionCursor:
         cr.move_to(x + 10, y + (_PILL_H - layout.get_pixel_size()[1]) / 2)
         cr.set_source_rgba(*_INK, alpha)
         PangoCairo.show_layout(cr, layout)
+
+
+# --------------------------------------------------------------------- preview
+class Demo:
+    """A cursor playing its gestures in a box, without a window: the preview in
+    Settings and the rendered videos. ``step`` then ``paint``."""
+
+    #: (where, as shares of the box; gesture; seconds at rest once there)
+    SCRIPT = (((0.30, 0.30), "click", 0.6), ((0.70, 0.62), "click", 0.6),
+              ((0.25, 0.68), "double_click", 0.7), ((0.68, 0.30), "type", 1.4),
+              ((0.45, 0.55), "wait", 1.4))
+
+    def __init__(self, width: float, height: float) -> None:
+        self.width, self.height = width, height
+        self._index = 0
+        self._motion = Motion.at((width * 0.75, height * 0.75))
+        self._since = -1.0
+        self._go()
+
+    def _go(self) -> None:
+        (fx, fy), _gesture, _hold = self.SCRIPT[self._index]
+        self._motion = aim(self._motion, (self.width * fx, self.height * fy))
+        self._since = -1.0
+
+    @property
+    def gesture(self) -> str:
+        return self.SCRIPT[self._index][1]
+
+    @property
+    def loop_end(self) -> bool:
+        """The last gesture is over: the next ``step`` starts the script again."""
+        return self._index == len(self.SCRIPT) - 1 and self._since >= self.SCRIPT[-1][2]
+
+    def step(self, dt: float) -> None:
+        if not self._motion.done:
+            self._motion = advance(self._motion, dt)
+            return
+        self._since = max(0.0, self._since) + (dt if self._since >= 0 else 0.0)
+        if self._since >= self.SCRIPT[self._index][2]:
+            self._index = (self._index + 1) % len(self.SCRIPT)
+            self._go()
+
+    def paint(self, cr, name: str, size: float, colors) -> None:
+        m = self._motion
+        looks.paint(cr, (m.x, m.y), name=name, size=size, colors=colors, heading=m.heading,
+                    speed=math.hypot(m.vx, m.vy), kind=self.gesture, since=self._since, busy=True)
 
 
 # ------------------------------------------------------------------------ demo
@@ -725,6 +712,8 @@ def main(argv=None) -> int:
     parser.add_argument("--at", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--gesture", choices=GESTURES, default="click")
     parser.add_argument("--text", default="Ici")
+    parser.add_argument("--style", choices=tuple(looks.STYLES))
+    parser.add_argument("--size", type=int)
     parser.add_argument("--hold", type=float, default=2.0, help="seconds before leaving (--at)")
     args = parser.parse_args(argv)
     if not args.demo and not args.at:
@@ -732,6 +721,11 @@ def main(argv=None) -> int:
     if not Gtk.init_check()[0]:
         print("❌ No display.")
         return 1
+    if args.style or args.size:
+        from dataclasses import replace as with_
+        from loquivox import config
+        config.CFG = with_(config.CFG, **{key: value for key, value in (
+            ("COMPANION_CURSOR_STYLE", args.style), ("COMPANION_CURSOR_SIZE", args.size)) if value})
     cursor = CompanionCursor()
 
     def play() -> None:

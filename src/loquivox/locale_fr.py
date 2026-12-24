@@ -432,6 +432,26 @@ CATALOG = {
         "Rangée",
     "Companion bubble":
         "Bulle du compagnon",
+    "Companion cursor":
+        "Curseur du compagnon",
+    "The cursor Desktop control shows where it is about to act, in the colours of the bubble. Previewed below on a dark and a light background; applies at its next gesture.":
+        "Le curseur que le contrôle du bureau montre là où il va agir, aux couleurs de la bulle. Aperçu ci-dessous sur fond sombre et sur fond clair ; s'applique à son prochain geste.",
+    "Cursor style":
+        "Style du curseur",
+    "Cursor size (px)":
+        "Taille du curseur (px)",
+    "Drop":
+        "Goutte",
+    "Comet":
+        "Comète",
+    "Ring":
+        "Anneau",
+    "Spark":
+        "Éclat",
+    "Light streak":
+        "Trait de lumière",
+    "Classic arrow":
+        "Flèche classique",
     "Applies immediately, to the preview below and to the bubble on screen. Beside it, the bubble stowed against a side edge, then against the top edge.":
         "S'applique immédiatement, à l'aperçu ci-dessous et à la bulle à l'écran. À côté, la bulle rangée contre un bord latéral, puis contre le bord haut.",
     "The bubble's theme and size are chosen in <b>Appearance</b>.":
