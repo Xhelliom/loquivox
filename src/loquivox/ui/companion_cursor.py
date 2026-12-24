@@ -163,9 +163,18 @@ def advance(m: Motion, dt: float) -> Motion:
     return replace(m, x=x, y=y, vx=vx, vy=vy, heading=heading, t=t)
 
 
+def lean(m: Motion) -> float:
+    """-1..1: how much what trails behind curves. The heading lags behind the course in
+    a turn, and the tail is still on the way it came by."""
+    if m.done or m.plain:
+        return 0.0
+    return looks.speed_share(math.hypot(m.vx, m.vy)) * math.sin(math.atan2(m.vy, m.vx) - m.heading)
+
+
 # --------------------------------------------------------------------- drawing
 LINGER = 1.6                 # s a finished gesture stays on screen
 FADE = 0.2                   # s
+APPEAR = 0.12                # s: one that was not there grows as it comes in
 BUSY_MAX = 30.0              # s: a "type"/"wait" nobody finishes fades by itself
 ENTRY = (190.0, 130.0)       # px: where a cursor that was not there comes in from
 TEXT_MAX = 48                # characters
@@ -174,16 +183,11 @@ _INK = (0.97, 0.98, 1.0)
 _GLASS = (0.04, 0.07, 0.12)
 
 
-def theme_colors() -> Tuple[tuple, tuple]:
-    """(arrow, ripple) of the bubble's current theme. Read only, at every gesture."""
+def theme_color() -> tuple:
+    """The blue every theme of the bubble has at rest. Not the red it turns to: that one
+    says a session is open, and beside a click it reads as an error."""
     from loquivox.ui import companion_bubble as cb
-    from loquivox.ui import companion_bubble_styles as styles
-    name = styles.current_style()
-    if name == "regard":                      # a blue character, a coral ring for the session
-        return styles._SIG_BLUE, styles._SIG_CORAL
-    if name in ("signal", "orbe"):
-        return styles._SIG_CORAL, styles._SIG_CORAL
-    return cb.STATES["cloud"], cb.STATES["cloud"]
+    return cb.STATES["idle"]
 
 
 HIDDEN_PAST, SHOWN_PAST = 6.0, 32.0      # px past the bubble's rim: not drawn / fully
@@ -279,7 +283,7 @@ class CompanionCursor:
         self._kind = "click"
         self._text = ""
         self._still = False              # GTK animations off
-        self._colors = ((1, 0, 0), (1, 0, 0))
+        self._color = (0.0, 0.0, 1.0)
         self._arrived: Optional[float] = None    # monotonic time of arrival
         self._ended: Optional[float] = None      # when the activity was over: linger, then fade
         self._last = 0.0
@@ -289,8 +293,9 @@ class CompanionCursor:
         self._bubble = None                      # cb, when tied to the bubble for this gesture
         self._home = None                        # (centre, radius) of the bubble
         self._returning = False                  # flying back into it
+        self._entering = False                   # it was not on screen: it grows in
         try:
-            theme_colors()                       # the first import costs a gesture's time
+            theme_color()                        # the first import costs a gesture's time
         except Exception:
             pass                                 # ``act`` says so, and goes without a cursor
 
@@ -433,10 +438,11 @@ class CompanionCursor:
         self._kind, self._text = gesture, " ".join(text.split())
         if len(self._text) > TEXT_MAX:
             self._text = self._text[:TEXT_MAX - 1] + "…"
-        self._colors = theme_colors()
+        self._color = theme_color()
         self._style, self._size = chosen_look()
         self._arrived = self._ended = None
         self._last = time.monotonic()
+        self._entering = self._win is None and not self._still
         if self._win is None:
             self._win = _Window(monitor, self._on_draw)
         self._layout(goal, g)
@@ -527,12 +533,14 @@ class CompanionCursor:
         if self._ended is None:
             if clicking:
                 return True
-            if self._still:                   # nothing moves: one timer for the safety cap
+            if self._still or self._kind == "label":      # nothing moves: one timer for the safety cap
                 self._timer = GLib.timeout_add(int((BUSY_MAX - since) * 1000) + 20, self._tick)
                 return False
-            self._run(66)                     # caret and dots
+            self._run(33)                     # the typing, the waiting
             return False
         idle = now - self._ended
+        if idle < looks.WIND_DOWN and self._kind in ("type", "wait") and not self._still:
+            return True
         if idle < LINGER:                     # at rest: no frames until it fades
             self._timer = GLib.timeout_add(int((LINGER - idle) * 1000) + 5, self._tick)
             return False
@@ -588,16 +596,21 @@ class CompanionCursor:
             alpha = clear_of(math.hypot(m.x - hx, m.y - hy) - beyond(self._size), radius)
         elif self._ended is not None and not self._still:
             alpha = 1 - _smooth((now - self._ended - LINGER) / FADE)
-        fill, ring = self._colors
+        elif self._entering and not m.done:
+            alpha = _smooth(m.t / APPEAR)
         if self._returning:
-            looks.paint(cr, tip, name=self._style, size=self._size, colors=self._colors,
-                        heading=m.heading, speed=math.hypot(m.vx, m.vy), alpha=alpha)
+            looks.paint(cr, tip, name=self._style, size=self._size, color=self._color,
+                        heading=m.heading, speed=math.hypot(m.vx, m.vy), bend=lean(m), alpha=alpha)
             return True
         if self._kind != "label":
-            looks.paint(cr, tip, name=self._style, size=self._size, colors=self._colors,
-                        heading=m.heading, speed=math.hypot(m.vx, m.vy), kind=self._kind,
-                        since=-1.0 if self._arrived is None else now - self._arrived,
-                        busy=self._ended is None, alpha=alpha, still=self._still)
+            since, busy = -1.0 if self._arrived is None else now - self._arrived, 1.0
+            if self._ended is not None:       # the typing stops where it is and comes to rest
+                busy = 0.0 if self._still else max(0.0, 1 - (now - self._ended) / looks.WIND_DOWN)
+                if self._kind in ("type", "wait"):
+                    since = self._ended - self._arrived if self._arrived is not None else since
+            looks.paint(cr, tip, name=self._style, size=self._size, color=self._color,
+                        heading=m.heading, speed=math.hypot(m.vx, m.vy), bend=lean(m), kind=self._kind,
+                        since=since, busy=busy, alpha=alpha, still=self._still)
         if self._text:
             if clear:                     # the text too stays off the bubble
                 (hx, hy), radius = self._home
@@ -605,7 +618,7 @@ class CompanionCursor:
                 left, top = m.x - tip[0] + px, m.y - tip[1] + py
                 alpha = clear_of(math.hypot(hx - max(left, min(hx, left + w)),
                                             hy - max(top, min(hy, top + _PILL_H))), radius)
-            self._draw_pill(cr, ring, alpha)
+            self._draw_pill(cr, self._color, alpha)
         return True
 
     def _draw_pill(self, cr, rgb, alpha: float) -> None:
@@ -639,6 +652,7 @@ class Demo:
     def __init__(self, width: float, height: float) -> None:
         self.width, self.height = width, height
         self._index = 0
+        self._looped = False
         self._motion = Motion.at((width * 0.75, height * 0.75))
         self._since = -1.0
         self._go()
@@ -654,8 +668,8 @@ class Demo:
 
     @property
     def loop_end(self) -> bool:
-        """The last gesture is over: the next ``step`` starts the script again."""
-        return self._index == len(self.SCRIPT) - 1 and self._since >= self.SCRIPT[-1][2]
+        """The last gesture has been shown: the script has just started again."""
+        return self._looped
 
     def step(self, dt: float) -> None:
         if not self._motion.done:
@@ -664,12 +678,16 @@ class Demo:
         self._since = max(0.0, self._since) + (dt if self._since >= 0 else 0.0)
         if self._since >= self.SCRIPT[self._index][2]:
             self._index = (self._index + 1) % len(self.SCRIPT)
+            self._looped = self._index == 0
             self._go()
 
-    def paint(self, cr, name: str, size: float, colors) -> None:
+    def paint(self, cr, name: str, size: float, color) -> None:
         m = self._motion
-        looks.paint(cr, (m.x, m.y), name=name, size=size, colors=colors, heading=m.heading,
-                    speed=math.hypot(m.vx, m.vy), kind=self.gesture, since=self._since, busy=True)
+        over = self.SCRIPT[self._index][2] - looks.WIND_DOWN
+        looks.paint(cr, (m.x, m.y), name=name, size=size, color=color, heading=m.heading,
+                    speed=math.hypot(m.vx, m.vy), bend=lean(m), kind=self.gesture,
+                    since=self._since if "click" in self.gesture else min(self._since, over),
+                    busy=1 - (self._since - over) / looks.WIND_DOWN)
 
 
 # ------------------------------------------------------------------------ demo

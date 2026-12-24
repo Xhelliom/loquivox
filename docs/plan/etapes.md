@@ -832,9 +832,9 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] La bulle ne se déplace pas et son état reste lisible dans chaque style
   - [x] Aucun coût au repos
 
-### Lot — Lot 55 — Styles du curseur, repris par Opus (planned, one at a time)
+### Lot — Lot 55 — Styles du curseur, repris par Opus (launched, one at a time)
 
-- **Curseur du compagnon : reprendre le dessin des styles avec Opus** — backlog
+- **Curseur du compagnon : reprendre le dessin des styles avec Opus** — done
   - after: Curseur du compagnon : choisir son style dans les Réglages
 
   Demande de l'opérateur (23/12) : la carte « Curseur du compagnon : choisir son style dans les Réglages » a été faite avec Sonnet ; il veut une reprise du dessin par Opus 5.6. Sa demande d'origine : « un truc fluide avec un style différent du curseur classique ».
@@ -851,12 +851,20 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   À garder : point visé exact et évident ; une petite surface traversée par les clics ; aucun minuteur au repos ; arrêt immédiat ; `erase()` avant capture ; animations GTK coupées = déplacement simple ; cursor_from_bubble avec tous les styles.
   
   Garde-fous : aucun essai sur le vrai bureau de l'opérateur, ne rien installer, ne pas redémarrer Loquivox ; rendus dans la session niri isolée (tests/niri_session.py). Textes par _() avec leur ligne dans src/loquivox/locale_fr.py. Tenir CLAUDE.md à jour.
+  
+  Ce que l'orchestrateur voit sur la planche publiée (avis, pas une décision de l'opérateur) :
+  - Comète, Anneau, Éclat et Trait de lumière partagent la même cible ronde au centre : à taille réelle ils se ressemblent trop. Chacun devrait se reconnaître à sa silhouette seule.
+  - Tout est rouge vif, alors que la bulle au repos est bleue. À côté de la bulle, le rouge peut évoquer une erreur ou l'écoute active (son point rouge). Regarder d'où vient cette couleur dans le thème de la bulle et si un autre choix, tiré du même thème, s'accorde mieux.
+  - L'onde de clic, le signe de frappe et les trois points d'attente sont les mêmes partout, posés à côté : les fondre dans le caractère de chaque style.
+  - La flèche classique se perd sur fond clair (contour blanc) ; l'Éclat devient confus à 20 px.
+  - La Goutte est la plus lisible et montre nettement le point visé : bonne base, à rendre plus vivante.
+  Les styles sont dans src/loquivox/ui/companion_cursor_styles.py ; tests/bench_cursor_styles.py fait les rendus (--render).
 
-  - [ ] Au moins 4 styles soignés et nettement distincts, plus la flèche d'origine, au choix dans Réglages › Apparence
-  - [ ] Une vidéo ou un GIF par style et une planche avant / après sur fond clair et sombre sont publiés ; le bilan dit ce qui a changé pour chaque style et pourquoi
-  - [ ] Pour chaque style et aux tailles extrêmes : point visé exact, dessin non coupé (tests)
-  - [ ] Aucun minuteur au repos, arrêt immédiat, clics à travers la surface
-  - [ ] Un style enregistré mais retiré retombe sur le défaut sans erreur
+  - [x] Au moins 4 styles soignés et nettement distincts, plus la flèche d'origine, au choix dans Réglages › Apparence
+  - [x] Une vidéo ou un GIF par style et une planche avant / après sur fond clair et sombre sont publiés ; le bilan dit ce qui a changé pour chaque style et pourquoi
+  - [x] Pour chaque style et aux tailles extrêmes : point visé exact, dessin non coupé (tests)
+  - [x] Aucun minuteur au repos, arrêt immédiat, clics à travers la surface
+  - [x] Un style enregistré mais retiré retombe sur le défaut sans erreur
 
 ### Lot — Lot 48 — Plugin Chrome (launched, one at a time)
 

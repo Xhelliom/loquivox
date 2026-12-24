@@ -1243,17 +1243,22 @@ position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
 `stop()` is immediate; `erase()` before a whole-screen capture.
 
 **Looks** (`ui/companion_cursor_styles.py`, pure cairo): `goutte` (default),
-`comete`, `anneau`, `eclat`, `trait`, `fleche` (the old arrow), 20-72 px;
-`[companion] cursor_style` / `cursor_size`, read at every gesture, set in
-Settings › Appearance with a preview (`Demo`, the page's shared timer). The
-window, the preview and the rendered GIFs all paint through `looks.paint`.
-Contract of a style: the aimed point at the origin (the rim's sharp end, or a
-centred dot), a press scales about it, nothing past `reach()` (it sizes the
+`comete`, `orbite`, `cerfvolant`, `plume`, `fleche` (the old arrow), 20-72 px;
+an unknown or retired name = the default. `[companion] cursor_style` /
+`cursor_size`, read at every gesture, set in Settings › Appearance with a preview
+(`Demo`, the page's shared timer). The window, the preview and the rendered GIFs
+all paint through `looks.paint`.
+Contract of a style: a silhouette of its own; the aimed point at the origin (the
+rim's sharp end, or the bright heart of a centred one), about which presses and
+sways turn; its own click (`wave`), typing and waiting (`draw`, `sign`); what
+moves ends exactly on the rest drawing (no timer then); nothing past `reach()`
+(`Style.length`, it sizes the
 window). `tests/test_cursor_styles.py`; `tests/bench_cursor_styles.py` (private
 niri: screen vs drawing, click-through, idle timers; `--render`: GIFs, board). Positions are
 niri's global logical coordinates. One small click-through surface moved by its
 margins, no timer at rest; the motion is pure (`Motion` / `aim` / `advance`,
-`tests/test_companion_cursor.py`). Colours are read from the bubble's theme.
+`tests/test_companion_cursor.py`); `lean` curves the tail in a turn. The colour is
+the bubble's blue at rest (`theme_color`), not its red: that says a session is open.
 **A trial, off** (`[companion] cursor_from_bubble`, Appearance › Companion bubble):
 the cursor leaves from the bubble and flies back into it, not drawn while it is
 over it (`clear_of`; except a target touching the bubble), and tells it where it

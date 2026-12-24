@@ -444,12 +444,12 @@ CATALOG = {
         "Goutte",
     "Comet":
         "Comète",
-    "Ring":
-        "Anneau",
-    "Spark":
-        "Éclat",
-    "Light streak":
-        "Trait de lumière",
+    "Orbit":
+        "Orbite",
+    "Kite":
+        "Cerf-volant",
+    "Quill":
+        "Plume",
     "Classic arrow":
         "Flèche classique",
     "Applies immediately, to the preview below and to the bubble on screen. Beside it, the bubble stowed against a side edge, then against the top edge.":
