@@ -1165,8 +1165,9 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   gesture that failed, a series sends its first step only, until a reading has
   been handed to the model: blind keys sent after a failed click created a folder
   on the bench; a series refused for the whole request doubled the model turns.
-  A
-  plan with one invalid step sends nothing. A call with `user_doubt` sends
+  For the rest of the request it also stops before a `type` with no row that
+  follows other steps (« f2, then the name », f2 opening nothing: same folder).
+  A plan with one invalid step sends nothing. A call with `user_doubt` sends
   nothing (a doubted step goes alone, and gets its question), and the tool is
   not offered under `confirm = "always"`.
 - **Refused whatever the lists say** (`never`): Loquivox itself (by id and by

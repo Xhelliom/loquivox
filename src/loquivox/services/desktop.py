@@ -1212,6 +1212,8 @@ class Task:
         self.reading, self.unchanged, self.aim = "", False, False
         #: a gesture failed and the model has not seen the window since: one gesture only
         self.shaken = False
+        #: a gesture of this request has failed: a series types nowhere blindly any more
+        self.failed = False
         #: the controls seen last, for a series to aim its next step with
         self.nodes: Optional[List[list]] = None
         #: app_id → names of the controls the last reading lets one click; present
@@ -1943,8 +1945,14 @@ class Pilot:
         task = self._begin()
         # decided without having seen what the failure left: the first gesture only, then look.
         # Not refused: that would spend a model turn for nothing
-        cut = len(plan) - 1 if task.shaken else 0
-        plan = plan[:len(plan) - cut]
+        keep = 1 if task.shaken else len(plan)
+        if task.failed:
+            # « f2, then the name » where f2 opened nothing created a folder: what the keys
+            # before it opened is looked at first
+            keep = next((i for i, (do, args) in enumerate(plan[:keep])
+                         if i and do == "type" and args.get("row") is None), keep)
+        cut = len(plan) - keep
+        plan = plan[:keep]
         index = self.rows_of(app)
         #: for a step with a row: the control it meant, to be found again as it was
         meant: List[Optional[Tuple[Tuple[str, str], int, int]]] = []
@@ -2011,7 +2019,7 @@ class Pilot:
                             f"{step + 2} to {len(plan)} were NOT sent.")
                 break
         if cut:
-            said.append(f"The other {cut} step(s) were NOT sent: a gesture had just failed. Decide them "
+            said.append(f"The other {cut} step(s) were NOT sent: a gesture has failed. Decide them "
                         "from the window below.")
         if not task.reading:
             task.reading = self._after(task, app, task.nodes)
@@ -2073,7 +2081,7 @@ class Pilot:
         try:
             done = send(driver, win)
         except (Stopped, ValueError) as e:
-            task.shaken = True
+            task.shaken = task.failed = True
             evidence["did"].append(f"{label}: failed, {e}")
             self.log.append((_("{what} (interrupted, perhaps half done)") if isinstance(e, Stopped)
                              else _("{what} (failed)")).format(what=label))

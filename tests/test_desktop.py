@@ -1267,9 +1267,13 @@ two = [{"do": "keys", "keys": ["home"]}, {"do": "type", "text": "bonjour"}]
 got = tool("desktop_steps", app=EDITOR, steps=two)
 assert len(sends) == 1 and "other 1 step(s) were NOT sent" in got and "The window now" in got, (sends, got)
 del sends[:]
-got = tool("desktop_steps", app=EDITOR, steps=two)        # the window was seen since: a series again
+got = tool("desktop_steps", app=EDITOR, steps=two)        # seen since: still no blind typing
+assert len(sends) == 1 and "other 1 step(s) were NOT sent" in got, (sends, got)
+del sends[:]
+keys = [{"do": "keys", "keys": ["home"]}, {"do": "keys", "keys": ["end"]}]
+got = tool("desktop_steps", app=EDITOR, steps=keys)        # keys alone go on as a series
 assert len(sends) == 2 and "NOT sent" not in got, (sends, got)
-print("✓ right after a gesture that failed, a series sends its first step only")
+print("✓ after a gesture that failed: first step only, then no blind typing in a series")
 
 # the recheck is after the pointer's flight, just before sending
 class Moving(Cursor):
