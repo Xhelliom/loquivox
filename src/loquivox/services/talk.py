@@ -36,7 +36,9 @@ from __future__ import annotations
 if __name__ == "__main__":
     import loquivox._selfcheck  # noqa: F401  (must precede the config)
 
+import itertools
 import re
+import threading
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -231,6 +233,30 @@ def _spoken_name(name: str) -> str:
 
 ANSWER_LAST = "Answer the last request."
 
+#: handed to a second request made while the agent loop is still working
+ALREADY_WORKING = (
+    "Already in hand: the task in progress takes into account what the user has "
+    "said, and its result follows. Nothing was started for this call. Do not call "
+    "again and do not announce anything about it.")
+#: what the loop is told when the user speaks while it works
+NEW_SENTENCE = (
+    "While you were working, the user said: « {said} ». It replaces or completes "
+    "the task in progress: follow it. If it asks for nothing new, carry on.")
+#: rounds a task with bounds of its own may take, a backstop only
+LONG_ROUNDS = 80
+#: asked for what is left of a task that was cut; no tool, nothing is done by it
+LEFT_PROMPT = (
+    "A task was stopped before its end. You get what the user asked and what "
+    "really ran. Reply in the user's language with ONE short sentence naming only "
+    "what is still left to do. Claim nothing as done, invent no step the request "
+    "does not imply.")
+#: an answer written just before the user spoke again: not lost
+UNSAID = ("You had this answer ready and have not said it yet: « {answer} ». Keep what "
+          "still matters of it in your reply.")
+#: the next request knows where a cut task stood
+UNFINISHED = ("An earlier task was cut before its end. If the user asks to "
+              "continue, carry on from there without redoing what ran:\n")
+
 
 def _ends_on_user(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Some providers (Anthropic) refuse a request ending on an assistant turn (prefill)."""
@@ -279,6 +305,12 @@ class TalkSession:
         #: gets the plugins a briefing must not have — the one that writes a
         #: text, which is how a briefing already ends.
         self.desks = Desks(chat=not write)
+        #: one agent loop at a time (``consult``), and the user turns it has read
+        self._gate = threading.Lock()
+        self._busy = False
+        self._taken = 0
+        #: where a task cut before its end stood, for « continue »
+        self.unfinished = ""
         #: the conversation so far, as API messages (user/assistant turns)
         self.turns: List[Dict[str, Any]] = []
         #: turns of the previous companion session, handed over on opening. Kept
@@ -453,6 +485,7 @@ class TalkSession:
         and the F4 history never see a "tool" role.
         """
         stream = None if on_delta is None else (lambda t: on_delta(_strip_marker(t)))
+        self._taken = self.user_turns       # before the turns are read into ``base``
         base = ([{"role": "system", "content": self.system_prompt()}]
                 + self._context_messages() + self._spoken_to())
         answer = self._with_tools(base, stream, say)
@@ -496,9 +529,11 @@ class TalkSession:
         done = self.desks.consent.done_clause()
         if done:
             base = base[:1] + [{"role": "system", "content": done}] + base[1:]
+        if self.unfinished:
+            base = base[:1] + [{"role": "system", "content": UNFINISHED + self.unfinished}] + base[1:]
         exchange: List[Dict[str, Any]] = []
         failure = ""
-        last_done = ""  # readable name of the last call that really worked
+        ran: List[str] = []   # readable names of the calls that really worked
         settled = self.desks.consent.settled()
         if settled is not None:     # the user has just answered a held action's question
             status, content, name = settled
@@ -509,12 +544,27 @@ class TalkSession:
             if status == "failed":
                 failure = self._failed(name, content)
             else:
-                last_done = _spoken_name(name)
+                ran.append(_spoken_name(name))
             exchange.append({"role": "user", "content": content})
-        deadline = time.monotonic() + cfg.AGENT_MAX_SEC
-        for _round in range(max(1, int(cfg.AGENT_MAX_TURNS))):
-            if time.monotonic() > deadline:
-                break
+        marks = [(w, w.mark()) for w in self.desks.works()]
+        used: List[str] = []    # tools called since the request (or its last change)
+        last: List[str] = []    # tools of the last round
+        rounds, deadline = 0, time.monotonic() + cfg.AGENT_MAX_SEC
+        while True:
+            said = [t["content"] for t in self.turns if t["role"] == "user"][self._taken:]
+            if said:        # spoken while working: it replaces or completes the task
+                self._taken += len(said)
+                if not all(interrupt.is_halt(s) for s in said):
+                    exchange.append({"role": "user", "content": NEW_SENTENCE.format(said=" ".join(said))})
+                    used, last, rounds = [], [], 0
+                    deadline = time.monotonic() + cfg.AGENT_MAX_SEC
+            cut = self._cut(used)
+            if cut:         # halted, or out of its own bounds: the code says where it stands
+                return self._report(cut, marks, ran)
+            if rounds >= max(1, int(cfg.AGENT_MAX_TURNS)) or time.monotonic() > deadline:
+                if rounds >= LONG_ROUNDS or not self.desks.going(last):
+                    break
+            rounds += 1
             calls: List[Dict[str, str]] = []
             provider, model = AIService.agent_target()
             answer = AIService.complete(_ends_on_user(base + exchange), model=model, provider=provider,
@@ -522,6 +572,9 @@ class TalkSession:
                                         tools=self.desks.chat_tools or None,
                                         tool_calls_out=calls)
             if not calls:
+                if self._cut(used):     # halted while it was writing: say it from what ran
+                    continue
+                self.unfinished = "" if used else self.unfinished
                 if failure:
                     return self._checked(failure)
                 # Never an empty turn: the user must hear something.
@@ -537,6 +590,8 @@ class TalkSession:
                                              "function": {"name": c["name"],
                                                           "arguments": c["arguments"]}}
                                             for c in calls]})
+            last = [c["name"] for c in calls]
+            used += last
             for call in calls:
                 desk = self.desks.get(call["name"])
                 if desk is None:
@@ -552,14 +607,54 @@ class TalkSession:
                     failure = self._failed(call["name"], content)
                 elif status == "done":
                     failure = ""
-                    last_done = _spoken_name(call["name"])
+                    ran.append(_spoken_name(call["name"]))
                 exchange.append({"role": "tool", "tool_call_id": call["id"], "content": content})
+        worked = used and any(w.done(m) for w, m in marks)
+        if worked or (ran and not failure):
+            return self._report(_("out of time"), marks, ran)
         if failure:
             return self._checked(failure)
-        # something unchecked was done: name no success
-        if last_done and not self.desks.pending_check():
-            return _("{tool} was done, but I could not finish the rest in time.").format(tool=last_done)
         return self._checked(_("I could not finish that in time."))
+
+    def _cut(self, used: List[str]) -> str:
+        """Why the work this request used was stopped before the end, or ""."""
+        for name in used:
+            desk = self.desks.get(name)
+            work = desk.plugin.work if desk else None
+            why = work.cut() if work is not None else ""
+            if why:
+                return why
+        return ""
+
+    def _report(self, why: str, marks: list, ran: List[str]) -> str:
+        """
+        What is done and what is left of a task cut before its end. What is done
+        is written by the code from what really ran, never by the model; the model
+        is only asked what is left, and the request itself stands in for it.
+        """
+        done = [line for w, m in marks for line in w.done(m)] or ran
+        done = [line if n == 1 else f"{line} (×{n})"
+                for line, n in ((k, len(list(g))) for k, g in itertools.groupby(done))]
+        if len(done) > 12:
+            done = [_("{n} earlier steps").format(n=len(done) - 12)] + done[-12:]
+        asked = [t["content"] for t in self.turns
+                 if t["role"] == "user" and not interrupt.is_halt(t["content"])][-3:]
+        provider, model = AIService.agent_target()
+        left = (AIService.complete(
+            [{"role": "system", "content": LEFT_PROMPT},
+             {"role": "user", "content": "ASKED:\n" + "\n".join(asked)
+              + "\n\nRAN:\n" + ("\n".join(done) or "nothing")}],
+            model=model, provider=provider) or "").strip()
+        if not left and asked:
+            left = _("the rest of “{request}”").format(request=asked[-1][:160])
+        report = " ".join([
+            _("I stopped before the end: {why}.").format(why=why),
+            _("Done: {done}.").format(done="; ".join(done)) if done else _("Nothing was done."),
+            _("Left to do: {left}").format(left=left.rstrip(".") + ".") if left else "",
+            _("Say “continue” and I carry on from there.")])
+        self.unfinished = "ASKED: " + " / ".join(asked) + "\n" + report
+        self.desks.settle_checks()      # the code wrote it: nothing of it left to check
+        return report
 
     def _checked(self, answer: str) -> str:
         """``answer``, unless it claims something a plugin cannot see was done."""
@@ -588,15 +683,45 @@ class TalkSession:
         appended to ``turns``: the voice model says it in its own words, and
         that spoken version arrives on the output transcript like any other
         reply. Recording both would brief the writing pass twice.
+
+        One loop at a time: a call made while one works starts nothing
+        (``ALREADY_WORKING``) — two loops would drive the same window, their
+        clicks interleaved. What the user said meanwhile is read by the running
+        one.
         """
+        with self._gate:
+            if self._busy:
+                print("🧠 A task is already in progress: nothing started for this call")
+                return ALREADY_WORKING
+            self._busy = True
+        released, answer = False, None
+        try:
+            while True:
+                answer = self._consult_once(answer)
+                with self._gate:
+                    said = [t["content"] for t in self.turns if t["role"] == "user"][self._taken:]
+                    if (answer in (None, STILL_WAITING) or self.desks.consent.awaiting
+                            or all(interrupt.is_halt(s) for s in said)):
+                        self._busy, released = False, True
+                        return answer
+                # said while the answer was being written: it is not left unanswered
+        finally:
+            if not released:    # the loop raised
+                with self._gate:
+                    self._busy = False
+
+    def _consult_once(self, unsaid: Optional[str]) -> Optional[str]:
         if self.desks.consent.wait_answer():
             return STILL_WAITING    # asked, not answered: the caller keeps the voice quiet
         cfg = config_module.CFG
+        self._taken = self.user_turns       # before the turns are read into ``base``
         base = ([{"role": "system",
                   "content": "\n\n".join(
                       [cfg.TALK_LIVE_BACKEND_PROMPT, NO_FALSE_DONE, ACT_DIRECTLY,
                        memory.clause()]).strip()}]
                 + self._context_messages() + self._spoken_to())
+        if unsaid:
+            base.insert(1, {"role": "system", "content": UNSAID.format(answer=unsaid)})
         return self._with_tools(base, None)
 
     def add_assistant(self, answer: str) -> TalkReply:

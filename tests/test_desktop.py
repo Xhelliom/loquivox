@@ -444,17 +444,112 @@ desktop.subprocess.run, desktop.shutil.which, windows[:] = real_run, real_which,
 
 # -- bounds ------------------------------------------------------------------------------------------
 fresh()
+real_nodes = list(nodes)
+
+
+def moves():            # each gesture leaves the window in a state not seen before
+    nodes[:] = real_nodes + [["static", f"ligne {len(moved_to)}", 0, 0, 9, 9]]
+    moved_to.append(1)
+
+
+moved_to: list = []
 for i in range(desktop.MAX_ACTIONS):
+    moves()
+    desktop.probe = lambda pid: moves() or nodes
     assert not tool("desktop_keys", app=EDITOR, keys=["right"]).startswith(plugins.FAILED), i
-assert "12 actions" in tool("desktop_keys", app=EDITOR, keys=["right"])
+assert "30 actions" in tool("desktop_keys", app=EDITOR, keys=["right"])
 fresh()
 assert not tool("desktop_keys", app=EDITOR, keys=["right"]).startswith(plugins.FAILED)
 task = desktop.PILOT.task
-assert task.timer.interval == desktop.MAX_SECONDS == 60
+assert task.timer.interval == desktop.STALL_SECONDS == 60 and desktop.MAX_SECONDS == 180
+task.started -= desktop.MAX_SECONDS
 quiet(desktop.PILOT._expire, task)
-assert "60 seconds" in tool("desktop_keys", app=EDITOR, keys=["right"])
+assert "180 seconds" in tool("desktop_keys", app=EDITOR, keys=["right"])
 assert not task.driver.proc.poll() is None
-print("✓ 12 actions, 60 seconds, a new request starts afresh")
+desktop.probe, nodes[:] = (lambda pid: nodes), real_nodes
+print("✓ 30 actions, 180 seconds, a new request starts afresh")
+
+# -- a task that moves forward, one that does not, and what is said when it stops --------------------
+from loquivox.services import talk as talk_module  # noqa: E402
+from loquivox.services.ai import AIService  # noqa: E402
+
+clock = [time.monotonic()]
+fake_time = NS(monotonic=lambda: clock[0], sleep=time.sleep)
+desktop.time = talk_module.time = fake_time
+real_complete = AIService.complete
+real_nodes = list(nodes)
+
+
+def run(moving, rounds, during=None):
+    """A model that reads and clicks ``rounds`` times, 10 s each, then says it is done."""
+    fresh()
+    desktop.PILOT.evidence, desktop.PILOT.log[:] = None, []
+    nodes[:] = real_nodes
+    n, started = [0], clock[0]
+    shown = [0]
+
+    def model(messages, tool_calls_out=None, **_kw):
+        if tool_calls_out is None:
+            if messages[0]["content"] == talk_module.LEFT_PROMPT:
+                return "finir les clics"
+            return "OK"                                     # the plugin's own check
+        step = n[0]
+        n[0] += 1
+        clock[0] += 10
+        if during:
+            during(step)
+        if step >= 2 * rounds:
+            return "C'est fait."
+        name = "desktop_click" if step % 2 else "desktop_read"
+        args = {"app": EDITOR, **({"row": 1} if step % 2 else {})}
+        tool_calls_out.append({"id": str(step), "name": name, "arguments": json.dumps(args)})
+        return ""
+
+    def probe(pid):
+        if moving:                  # every look finds what the last gesture changed
+            shown[0] += 1
+            nodes[:] = real_nodes + [["static", f"ligne {shown[0]}", 0, 0, 9, 9]]
+        return nodes
+    desktop.probe, AIService.complete = probe, staticmethod(model)
+    session = TalkSession(write=False)
+    STATE.talk_session = session
+    session.add_user("clique sur tout")
+    try:
+        return quiet(session.consult), clock[0] - started, len(desktop.PILOT.log), session
+    finally:
+        AIService.complete, STATE.talk_session = real_complete, None
+        session.desks.close()
+
+
+answer, took, gestures, _s = run(moving=True, rounds=15)
+assert answer == "C'est fait." and gestures == 15 and took > 3 * 90, (answer, took, gestures)
+print(f"✓ a task that moves forward runs {took:.0f} s of the loop, past 90 s and 8 rounds, to its end")
+
+answer, took, gestures, session = run(moving=False, rounds=15)
+assert took < 120 and gestures <= desktop.STALL_CALLS, (took, gestures)
+assert "not moving forward" in answer and "(effect not seen)" in answer, answer
+assert f"(×{gestures})" in answer and "finir les clics" in answer and "continue" in answer, answer
+assert "C'est fait" not in answer and session.unfinished, answer
+print(f"✓ without progress it stops at {took:.0f} s and says what ran and what is left, nothing more")
+
+answer, _t, gestures, session = run(moving=True, rounds=40)
+assert gestures == desktop.MAX_ACTIONS == 30 and "too many actions" in answer, (gestures, answer)
+assert "finir les clics" in answer and session.unfinished, answer
+asked = []
+AIService.complete = staticmethod(lambda m, **k: asked.append(m) or "Je reprends.")
+session.add_user("continue")
+assert quiet(session.consult) == "Je reprends."
+AIService.complete = real_complete
+assert any(x["content"].startswith(talk_module.UNFINISHED) for x in asked[0]), asked[0]
+print("✓ 30 actions per request; « continue » is handed where the task stood")
+
+sent = []
+answer, _t, gestures, _s = run(moving=True, rounds=15, during=lambda step: step == 4 and (
+    desktop.PILOT.on_interrupt("stop", "key"), sent.append(len(desktop.PILOT.log))))
+assert gestures == sent[0] == 2 and "you pressed a key" in answer and "(×2)" in answer, (gestures, answer)
+print("✓ a key halts at once: no gesture after it, and what is said is what ran")
+desktop.time = talk_module.time = time
+desktop.probe, nodes[:] = (lambda pid: nodes), real_nodes
 
 # -- the halt, during typing ------------------------------------------------------------------------
 from evdev import ecodes  # noqa: E402
@@ -789,7 +884,7 @@ for engine in (LiveTalk, GeminiLive, RealtimeTalk):
     got = []
     session = NS(turns=["t"], desks=NS(ready=lambda: True, take=lambda **k: got.append(k)))
     fake = NS(_conn=object(), _stop=False, _session=session, _quiet=lambda: True, _live={},
-              _idle=lambda: True, _speaking=False, _user_speaking=False, _playing=False)
+              _idle=lambda: True, _speaking=False, _user_speaking=False, _playing=False, _orphans=[])
     with contextlib.suppress(AttributeError):
         engine.push_result(fake)
     assert got == [{"voice": ["t"]}], (engine.__name__, got)

@@ -675,7 +675,9 @@ chat_auto_hide = 3
 # Zen and Firefox are readable as they are; Chrome only when started with
 # --force-renderer-accessibility.
 # Any key, any mouse movement, « stop » or a click on the bubble halts
-# it. At most 12 actions and 60 s per request. Install the pinned driver first:
+# it. A request may take up to 30 actions and 3 minutes while it moves forward
+# (a minute without progress ends it); cut short, it says what ran and what is
+# left, and « continue » carries on. Install the pinned driver first:
 # Settings → Tools → Desktop, or
 #   python -m loquivox.services.desktop_driver --install
 # An app_id is what `niri msg windows` prints as "App ID".

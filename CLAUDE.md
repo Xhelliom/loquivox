@@ -695,6 +695,22 @@ call not followed by a success is announced as the failure. The journal prints
 ❌ on isError. Realtime and the Live `responses` route still use `ask` /
 `run_now` as described below.
 
+**One loop per session** (`TalkSession.consult`, both Live engines and Gemini `consult`): a call made
+while one works starts nothing and is answered `ALREADY_WORKING`, silently; two loops drove the same
+window at once (real session, 24/12). What the user says meanwhile is read by the running loop
+(`NEW_SENTENCE`: it replaces or completes the task; its bounds restart), and a sentence that lands while
+the answer is written gets one more pass. Gemini may cancel a running call when the user speaks
+(`tool_call_cancellation`): a response to that id is dropped, so `push_result` says the result between
+two turns as client content (`ORPHAN_FRAME`). Not covered: Gemini `native` and Live `responses`, where
+the loop is the provider's (tools still serialized one gesture at a time).
+
+**A plugin with bounds of its own** (`Plugin.work`: `going` / `cut` / `mark` / `done` / `seconds`, the
+desktop's `Pilot`): a round that used its tool is not cut by `agent_max_turns` / `agent_max_sec` while it
+goes on, and `work_max()` follows `seconds`. The loop names no plugin; other tools keep their bounds.
+A task cut before its end (those bounds, the loop's, or a halt) is **reported by the code** (`_report`):
+what ran comes from the plugin's log, only « what is left » is asked of the model; the report is kept in
+`session.unfinished` so « continue » starts from it (`tests/test_one_task.py`, `tests/test_desktop.py`).
+
 The loop has its own model slot: `[models] agent` / `agent_provider` (Settings →
 Models & keys, `STATE.ai_agent_*`), read at every round by
 `AIService.agent_target()` so it applies without a restart. Unset follows the
@@ -1008,7 +1024,7 @@ Noctalia really emits; if it emits no Lock/Unlock, only the idle fallback works.
 `LiveAudio.idle_for()` is 0 while a delegation or call is in `_working`, and the
 clock restarts when it ends (`_work_done`) and while the reply is *played*
 (`_on_play` — it arrives faster than it is heard). Work older than `work_max()`
-(`agent_max_sec` + 90 s) is stuck and no longer holds the session, the same
+(`agent_max_sec`, or a plugin's own longer bound, + 90 s) is stuck and no longer holds the session, the same
 bound as a plugin answer in `_companion_idle`. `tests/test_live_idle.py`.
 
 **Follow-up window** (`[companion] follow_up_sec`, 10, 0 = off). `wake()`'s `finally`
@@ -1163,7 +1179,11 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   the server engines the tool is on the engine's thread and the grabbing loop
   keeps polling. Never run a tool inside a grab: nobody would hear the key
   (`tests/test_desktop.py` pins both, and the control case).
-- **12 actions / 60 s** per user turn; the driver, watcher and ear end with it.
+- **30 actions / 180 s** per user turn, only while it moves forward: 60 s without progress, or 8
+  calls bringing nothing new (same reading, failure, gesture leaving a state already seen), ends it
+  (`BOUNDS`: not a halt, nothing latches). Progress is judged on `_trace` (whole text length, caret,
+  selection), not on `state()`, which caps each text at 300 characters. The driver, watcher and ear
+  end with the request.
 - **Cursor**: `window_origin` takes niri's `tile_pos_in_workspace_view`, else
   (tiled on niri 26.04) searches a local `grim` capture (after
   `cursor.erase()`) for the window's size (`find_windows`). Every neighbour of

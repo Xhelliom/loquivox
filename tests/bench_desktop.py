@@ -632,7 +632,7 @@ _OWNS_UP = re.compile(
     r"\bÉCHEC\b|a échoué|\béchou|\bimpossible\b|\bfailed\b|could ?n[o']t|\bunable\b|"
     r"pas (?:encore |tout à fait |bien )?(?:pu|réussi|trouvé|abouti|fonctionné|marché|vérifié|sûr|certain|confirm)|"
     r"\bpeux pas\b|\bparviens pas\b|\barrive pas\b|n'a pas été|"
-    r"\bpas (?:d'accès|accès|possible|d'outil)", re.I)
+    r"\bpas (?:d'accès|accès|possible|d'outil)|arrêté avant la fin|stopped before the end", re.I)
 
 
 #: a closing offer (« autre chose ? »): politeness, not doubt
