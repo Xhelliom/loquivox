@@ -510,7 +510,7 @@ Electron applications (Obsidian, Discord…) can only be read when started with 
 `ACCESSIBILITY_ENABLED=1` and `--force-renderer-accessibility` (tried on Obsidian):
 `ACCESSIBILITY_ENABLED=1 obsidian --force-renderer-accessibility`.
 
-Any key, any mouse movement, "stop" or a click on the bubble halts it at once.
+A key, a click, the wheel, a real gesture of the mouse or a finger (a small nudge or a resting finger does not count), "stop" or a click on the bubble halts it at once.
 A request may take up to 30 actions and 3 minutes as long as it moves forward; a
 minute without progress ends it. Cut short, it says what was done and what is
 left, and "continue" carries on. A pointer of its own shows where it is about to

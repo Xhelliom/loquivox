@@ -1165,8 +1165,14 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 - **Halt** = `services/interrupt.py`, a generic bus that names no plugin: the
   bubble, the grabbed keyboard (`GrabbedKeys.poll`), `TalkSession.add_user` and
   both live transcripts report there. The plugin adds its own read-only evdev
-  `Watcher` (Cua types over Wayland, so anything in `/dev/input` is the user)
-  and, in the cascade only, an `Ear` (local whisper.cpp) since the mic is closed
+  `Watcher` (Cua types over Wayland, so anything in `/dev/input` is the user).
+  A key, a button or the wheel halts at once; movement only once it spans
+  `MOUSE_TRAVEL` counts (mouse) or `TOUCH_TRAVEL_MM` (touchpad) within
+  `TRAVEL_SEC`, so a nudge, a tremor or a resting finger does not (operator,
+  24/12/2026; constants, no setting). On a touchpad `BTN_TOUCH` and
+  `BTN_TOOL_*` are not clicks, a new contact is not a movement, and a touch
+  lifted within `TAP_SEC` without gliding is a tap, hence a click. The plugin
+  also has, in the cascade only, an `Ear` (local whisper.cpp) since the mic is closed
   while tools run. No readable input device = it does not act. A halt cancels
   the MCP request and kills the driver, and latches (`Pilot.halted`, with or
   without a task) until a turn the user **said after it**: engines call

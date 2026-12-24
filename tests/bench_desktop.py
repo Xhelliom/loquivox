@@ -384,6 +384,44 @@ class Hands:
         os.close(self._write)
 
 
+class Pad(Hands):
+    """A touchpad, 40 units/mm, speaking as the kernel does (positions in mm)."""
+
+    held: list = []                 # what is already down when it is opened
+
+    def active_keys(self) -> list:
+        return self.held
+
+    def capabilities(self) -> dict:
+        from evdev import ecodes as e
+        return {e.EV_KEY: [e.BTN_LEFT, e.BTN_TOUCH, e.BTN_TOOL_FINGER],
+                e.EV_ABS: [(e.ABS_X, None), (e.ABS_Y, None)]}
+
+    def input_props(self) -> list:
+        return []
+
+    def absinfo(self, _code: int) -> Any:
+        return NS(value=0, min=0, max=4000, resolution=40)
+
+    def move(self, x: float, y: float) -> None:
+        from evdev import ecodes as e
+        self.push(e.EV_ABS, e.ABS_X, int(x * 40))
+        self.push(e.EV_ABS, e.ABS_Y, int(y * 40))
+        self.push(e.EV_SYN, e.SYN_REPORT, 0)
+
+    def touch(self, x: float, y: float, down: int = 1) -> None:
+        from evdev import ecodes as e
+        self.push(e.EV_ABS, e.ABS_MT_TRACKING_ID, 1 if down else -1)
+        self.push(e.EV_KEY, e.BTN_TOUCH, down)
+        self.push(e.EV_KEY, e.BTN_TOOL_FINGER, down)
+        self.move(x, y)
+
+    def glide(self) -> None:
+        self.touch(30, 30)
+        for step in range(1, 6):
+            self.move(30 + 3 * step, 30)
+
+
 class Keyboard:
     """
     One keyboard with the kernel's grab: every open handle hears a key, unless

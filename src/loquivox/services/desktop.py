@@ -11,8 +11,8 @@ The model never sees it: it gets the plugin's own few tools, and this module hol
   and a window asking for a password are refused in both. Chrome is left to the
   Chrome plugin when that one is on. The target is checked again just before
   every action;
-* **the halt**: any physical key or mouse movement (evdev), « stop », a click on
-  the bubble (``services/interrupt.py``) cancel the request and kill the driver;
+* **the halt**: any physical key, button or wheel, a real movement of the mouse or
+  a finger (evdev, not a tremor), « stop », a click on the bubble (``services/interrupt.py``) cancel the request and kill the driver;
 * **bounds**: ``MAX_ACTIONS`` actions and ``MAX_SECONDS`` per request while it
   moves forward; ``STALL_SECONDS`` or ``STALL_CALLS`` without anything new ends
   it before (``Pilot`` is the plugin's ``Plugin.work``);
@@ -35,6 +35,7 @@ if __name__ == "__main__":
 
 import atexit
 import json
+import math
 import os
 import re
 import selectors
@@ -43,6 +44,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -677,14 +679,114 @@ def input_devices() -> List[Any]:
     return found
 
 
-def _taken_over(event: Any) -> str:
-    """Whether an input event is a human hand: "key", "mouse" or ""."""
-    from evdev import ecodes
-    if event.type == ecodes.EV_KEY and event.value == 1:
-        return "mouse" if ecodes.BTN_MISC <= event.code < ecodes.KEY_OK else "key"
-    if event.type == ecodes.EV_REL and event.value or event.type == ecodes.EV_ABS:
+#: a hand, not a tremor: how far a mouse (counts, ~2.5 mm at 1000 dpi) or a
+#: finger (mm) must get within ``TRAVEL_SEC`` to take over
+MOUSE_TRAVEL, TOUCH_TRAVEL_MM, TRAVEL_SEC = 100.0, 4.0, 0.5
+#: a finger lifted within this without gliding is a tap: libinput makes it a click
+TAP_SEC = 0.18
+
+
+class _Hand:
+    """
+    One input device: ``take(event)`` says whether it is a human taking over,
+    "key", "mouse" or "". A key, a button and the wheel count at once; movement
+    once it has got far enough, so a nudged mouse or a resting finger does not.
+    """
+
+    def __init__(self, dev: Any) -> None:
+        from evdev import ecodes
+        caps = dev.capabilities() if hasattr(dev, "capabilities") else {}
+        self.pad = (ecodes.BTN_TOOL_FINGER in caps.get(ecodes.EV_KEY, [])
+                    and ecodes.INPUT_PROP_DIRECT not in dev.input_props())
+        # the position, in counts (mouse) or in mm (absolute), and where it was lately
+        self.at, self.scale = [0.0, 0.0], [1.0, 1.0]
+        self.trail: deque = deque()
+        self.absolute = ecodes.ABS_X in [c[0] for c in caps.get(ecodes.EV_ABS, [])]
+        if self.absolute:
+            for axis, code in enumerate((ecodes.ABS_X, ecodes.ABS_Y)):
+                info = dev.absinfo(code)
+                # no resolution given: taken for 100 mm across
+                per_mm = info.resolution or max(1.0, (info.max - info.min) / 100.0)
+                self.scale[axis] = 1.0 / per_mm
+                self.at[axis] = info.value * self.scale[axis]
+        # when the pad was touched; a finger already on it sends no BTN_TOUCH
+        self.down: Optional[float] = (
+            0.0 if self.pad and ecodes.BTN_TOUCH in dev.active_keys() else None)
+        self.seen: Optional[Tuple[float, float]] = None
+        self.glided = self.moved = self.fresh = False
+
+    def take(self, event: Any) -> str:
+        from evdev import ecodes
+        now = event.timestamp() if hasattr(event, "timestamp") else time.monotonic()
+        code, value = event.code, event.value
+        if event.type == ecodes.EV_KEY:
+            tool = ecodes.BTN_TOOL_PEN <= code <= ecodes.BTN_TOOL_LENS or code in (
+                ecodes.BTN_TOOL_QUINTTAP, ecodes.BTN_TOOL_DOUBLETAP,
+                ecodes.BTN_TOOL_TRIPLETAP, ecodes.BTN_TOOL_QUADTAP)
+            if tool:                            # who is near, not what they did
+                self.fresh = True
+            elif code == ecodes.BTN_TOUCH and self.pad:
+                return self._touch(now, value)
+            elif value == 1:
+                return "mouse" if ecodes.BTN_MISC <= code < ecodes.KEY_OK else "key"
+        elif event.type == ecodes.EV_REL and value:
+            if code in (ecodes.REL_WHEEL, ecodes.REL_HWHEEL,
+                        ecodes.REL_WHEEL_HI_RES, ecodes.REL_HWHEEL_HI_RES):
+                return "mouse"
+            if code in (ecodes.REL_X, ecodes.REL_Y):
+                before = tuple(self.at)
+                self.at[code == ecodes.REL_Y] += value
+                return self._moved(now, before, MOUSE_TRAVEL)
+        elif event.type == ecodes.EV_ABS:
+            if code in (ecodes.ABS_X, ecodes.ABS_Y):
+                axis = code == ecodes.ABS_Y
+                self.at[axis] = value * self.scale[axis]
+                self.moved = True
+            elif code == ecodes.ABS_MT_TRACKING_ID:
+                self.fresh = True               # a finger came or went
+        elif event.type == ecodes.EV_SYN:
+            if code == ecodes.SYN_DROPPED:
+                self.fresh = True
+            elif code == ecodes.SYN_REPORT:
+                return self._frame(now)
+        return ""
+
+    def _touch(self, now: float, value: int) -> str:
+        tap = not value and self.down is not None and now - self.down <= TAP_SEC and not self.glided
+        self.down = now if value else None
+        self.fresh, self.glided = True, False
+        return "mouse" if tap else ""
+
+    def _frame(self, now: float) -> str:
+        """An absolute position is whole only here; a new contact is no movement."""
+        if self.fresh:
+            self.trail.clear()
+            self.seen, self.fresh, self.moved = None, False, True
+        if not self.absolute or not self.moved or (self.pad and self.down is None):
+            self.moved = False
+            return ""
+        self.moved = False
+        before, self.seen = self.seen, (self.at[0], self.at[1])
+        if before is None:
+            if self.pad:
+                return ""
+            before = self.seen
+        why = self._moved(now, before, TOUCH_TRAVEL_MM)
+        self.glided = self.glided or bool(why)
+        return why
+
+    def _moved(self, now: float, before: Tuple[float, ...], limit: float) -> str:
+        """"mouse" once the positions of the last ``TRAVEL_SEC`` span ``limit``."""
+        while self.trail and now - self.trail[0][0] > TRAVEL_SEC:
+            self.trail.popleft()
+        if not self.trail:
+            self.trail.append((now, *before))
+        self.trail.append((now, *self.at))
+        _when, xs, ys = zip(*self.trail)
+        if math.hypot(max(xs) - min(xs), max(ys) - min(ys)) < limit:
+            return ""
+        self.trail.clear()
         return "mouse"
-    return ""
 
 
 class Watcher:
@@ -698,7 +800,7 @@ class Watcher:
         self._over = threading.Event()
         self._selector = selectors.DefaultSelector()
         for dev in devices:
-            self._selector.register(dev, selectors.EVENT_READ)
+            self._selector.register(dev, selectors.EVENT_READ, _Hand(dev))
         threading.Thread(target=self._run, daemon=True, name="desktop-hands").start()
 
     def _run(self) -> None:
@@ -706,7 +808,8 @@ class Watcher:
             while not self._over.is_set() and self._selector.get_map():
                 for key, _mask in self._selector.select(timeout=0.1):
                     try:
-                        why = next(filter(None, map(_taken_over, key.fileobj.read())), "")
+                        why = next(filter(None, map(key.data.take,
+                                                    key.fileobj.read())), "")
                     except OSError:            # unplugged
                         self._selector.unregister(key.fileobj)
                         continue
@@ -1737,7 +1840,7 @@ def _settings(dialog, vbox, labels) -> None:
     body = dialog._group(
         vbox, _("Desktop"),
         _("In chat mode, the companion reads, clicks and types in the applications chosen "
-          "below. Any key, any mouse movement or « stop » halts it. Needs niri."))
+          "below. A key, a click, a real mouse gesture or « stop » halts it. Needs niri."))
     check = Gtk.CheckButton(label=_("Let the conversation act in my applications"))
     check.set_active(bool(cfg.DESKTOP))
     dialog._field(body, _("Act on the desktop"), check, labels)
