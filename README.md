@@ -474,6 +474,9 @@ profile, private ones included, within those sites.
 
 Off by default. In chat mode (F4, companion), "open a new tab and write…": the
 companion reads a window's controls, clicks them, types and presses shortcuts.
+"Open Blender" launches the application too (from its menu entry, by the name you give it), or
+brings it to the front if it is already open, and the rest of your request goes on in that window.
+The same refusals and lists apply before anything starts; several names that fit get a question.
 It works from the text and the controls; pictures are a separate switch, off (below).
 
 Everything is set in **Settings → Tools → Desktop**, without editing a file:

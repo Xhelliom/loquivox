@@ -35,7 +35,7 @@ DEFAULT_TOOLS = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
 PROGRAMS = {
     "bwrap": "bubblewrap", "niri": "niri", "cage": "fetch", "wlr-randr": "fetch",
     "cua-driver": "fetch", "dbus-daemon": "dbus", "gdbus": "glib2", "gsettings": "glib2",
-    "grim": "grim", "gnome-text-editor": "gnome-text-editor", "nautilus": "nautilus",
+    "grim": "grim", "gio": "glib2", "gnome-text-editor": "gnome-text-editor", "nautilus": "nautilus",
     ATSPI_LAUNCHER: "at-spi2-core",
 }
 #: all that crosses from the caller's environment into the sandbox
@@ -260,6 +260,13 @@ class NiriSession:
         if not sock:
             raise SessionError(self._why("niri", "niri"))
         self.env.update(NIRI_SOCKET=str(sock), WAYLAND_DISPLAY=sock.name.split(".")[1])
+        # as a real session does: an application D-Bus starts finds the compositor
+        self.output("gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
+                    "--object-path", "/org/freedesktop/DBus",
+                    "--method", "org.freedesktop.DBus.UpdateActivationEnvironment",
+                    "{" + ", ".join(f"'{k}': '{self.env[k]}'" for k in (
+                        "WAYLAND_DISPLAY", "NIRI_SOCKET", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP",
+                        "GDK_BACKEND", "AT_SPI_BUS_ADDRESS")) + "}")
 
     def _why(self, what: str, log: str) -> str:
         path = self.run / f"{log}.log"
