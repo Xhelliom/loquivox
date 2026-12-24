@@ -202,6 +202,11 @@ class Config:
     OPENAI_TURN_EAGERNESS: str = "auto"
     DEEPGRAM_MODEL: str = "nova-3"
 
+    # Meeting notes are transcribed by whisper.cpp only, with a model of their
+    # own ([meeting] model). Never downloaded on its own: Settings has a button.
+    MEETING_MODEL: str = "base"
+    MEETING_MODELS: Tuple[str, ...] = ("base", "small")
+
     # --- Post-processing (dictation text → LLM, opt-in) ---
     # Refinement intensity: 0 = off, 1 = correct … 4 = strong (POSTPROCESS_LEVELS).
     POSTPROCESS_LEVEL: int = 0
@@ -1024,6 +1029,10 @@ def _build_config() -> Config:
         overrides["HALLUCINATIONS"] = frozenset(
             str(h).strip().lower() for h in trans["hallucinations"]
         )
+
+    meeting = data.get("meeting", {})
+    if str(meeting.get("model", "")).strip():
+        overrides["MEETING_MODEL"] = str(meeting["model"]).strip()
 
     post = data.get("postprocess", {})
     # Back-compat: map the old `mode` (none/correct/reformulate/translate) onto

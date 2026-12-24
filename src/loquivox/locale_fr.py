@@ -1393,4 +1393,28 @@ CATALOG = {
         '❌ Pas un site : {entry}',
     '⚠️ A blocked entry is not a site ({entry}): every page is hidden until it is fixed.':
         "⚠️ Une entrée bloquée n'est pas un site ({entry}) : toutes les pages sont cachées tant qu'elle n'est pas corrigée.",
+    "Meetings":
+        "Réunions",
+    "Meeting notes":
+        "Notes de réunion",
+    "A meeting is transcribed on this machine only, whatever the dictation engine, and each sentence's sound is erased once written. Nothing starts one yet.":
+        "Une réunion est transcrite sur cette machine seulement, quel que soit le moteur de dictée, et le son de chaque phrase est effacé une fois écrite. Rien n'en démarre encore.",
+    "base — lighter and faster (148 MB)":
+        "base — plus léger et plus rapide (148 Mo)",
+    "small — fewer wrong words (465 MB)":
+        "small — moins de mots faux (465 Mo)",
+    "Meeting model":
+        "Modèle des réunions",
+    "Download this model":
+        "Télécharger ce modèle",
+    "❌ Download failed: {e}":
+        "❌ Téléchargement échoué : {e}",
+    "✅ Downloaded.":
+        "✅ Téléchargé.",
+    "⬇ Not downloaded: until it is, meetings use base.":
+        "⬇ Pas téléchargé : en attendant, les réunions utilisent base.",
+    "⏳ Downloading {model}…":
+        "⏳ Téléchargement de {model}…",
+    "<small>✓ Saved — used from the next meeting.</small>":
+        "<small>✓ Enregistré — utilisé à la prochaine réunion.</small>",
 }

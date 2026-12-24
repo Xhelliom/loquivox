@@ -1467,7 +1467,8 @@ it in sync with upstream instead of editing it.
 
 ## Meeting capture (`services/meeting_capture.py`)
 
-No interface yet, and nothing calls it. `MeetingCapture(on_audio, on_state)`
+No interface yet, and nothing calls it (`meeting_transcribe.Meeting` composes
+it with the transcription below). `MeetingCapture(on_audio, on_state)`
 records two tracks, "me" (default microphone) and "others" (monitor of the
 default output: **everything** the computer plays, the operator's choice of
 24/12/2026, headphones advised), 16 kHz mono in memory, nothing on disk. One
@@ -1479,6 +1480,26 @@ returns), and "others" has `node.dont-fallback`. A track is `silent` (exact
 zeros: 5 s for me, 30 s for the others) or `dead` (no sample for 3 s, recorder
 replaced after 5 s), both told to the caller. `tests/test_meeting_capture.py`
 runs it on virtual nodes in the bubble of `tests/bench_meeting_audio.py`.
+
+## Meeting transcription (`services/meeting_transcribe.py`)
+
+`Segmenter` cuts each track on its pauses (energy, a floor followed over 30 s;
+no Smart Turn: a line split in two costs nothing), ≤ 25 s, and never hands on
+silence. One worker runs `WhisperCppBackend(private=True)` per sentence — never
+the dispatcher — taking a late speaker's sentences together, and appends
+`HH:MM:SS · moi|autres · text` to `meetings/<date>/transcript.md` (0600, folder
+0700). Lines are in the order sentences end. Each sentence's sound is zeroed
+once written (operator's choice A, 24/12/2026).
+
+`private=True` is what a meeting needs from the backend: the WAV is a `memfd`
+and the text comes on stdout (**nothing on disk**, a kill included; `setpriv`
+takes the engine down with the app), greedy decoding (`-bs 1 -bo 1`: as accurate,
+twice as fast), `-ac` cut to the sentence, and **never a download**. Model:
+`[meeting] model` (`base`, or `small`, fetched only by the button of Settings →
+Tools → Meetings; missing → `base`). **No text of a meeting is ever printed**
+(the log keeps stdout) nor given to `memory`. `tests/test_meeting_transcribe.py`
+pins all of it; `tests/bench_meeting_live.py` is the 10-minute real-time run
+(system Python: uv's has no `os.memfd_create`).
 
 ## Event rules (`services/events.py`, `services/rules.py`)
 

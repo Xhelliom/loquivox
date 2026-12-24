@@ -37,7 +37,7 @@ SUBTABS = {
     "Companion": ["General", "Voice & thinking", "Voice defaults", "Presence",
                   "Notifications", "Memory"],
     "Sound": ["Microphone & music", "Echo guard", "Spoken voice"],
-    "Tools": ["Search", "Writing & screen", "Desktop", "Chrome", "MCP servers", "Rules"],
+    "Tools": ["Search", "Writing & screen", "Desktop", "Chrome", "MCP servers", "Rules", "Meetings"],
     "Models & keys": ["Models by role", "Keys", "Presets"],
     "Appearance": None, "Hotkeys": None, "Support": None,
     "Legacy": ["Engine", "Flow"],
@@ -188,6 +188,35 @@ def _field_label_widths(widget, found=None):
         for child in widget.get_children():
             _field_label_widths(child, found)
     return found
+
+
+def test_the_meeting_model_is_downloaded_only_on_the_button():
+    """Choosing small and applying writes config.toml; only the button fetches it."""
+    import time
+    from loquivox import config as config_module
+    from loquivox.transcription import whispercpp_backend as wc
+    cls = SettingsDialog
+    fetched: list = []
+    real, wc.download_file = wc.download_file, lambda url, dest, **k: fetched.append(url)
+    restore = _tmp_config()
+    try:
+        assert cls._meeting_combo.get_active_id() == "base"
+        cls._meeting_combo.set_active_id("small")
+        cls._on_apply_meeting(None)
+        assert config_module.CFG.MEETING_MODEL == "small" and fetched == []
+        assert cls._meeting_download.get_sensitive()
+        cls._meeting_download.clicked()
+        end = time.monotonic() + 5
+        while not fetched and time.monotonic() < end:
+            time.sleep(0.01)
+        assert len(fetched) == 1 and fetched[0].endswith("/ggml-small.bin"), fetched
+    finally:
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        wc.download_file = real
+        cls._meeting_combo.set_active_id("base")
+        restore()
+    print("✓ the meeting model is fetched by the button alone")
 
 
 def test_one_apply_button_outside_the_scroll():
@@ -1779,5 +1808,6 @@ if __name__ == "__main__":
     test_facts_dated_alike_keep_distinct_labels()
     test_the_desktop_card_allows_by_ticking_and_never_the_refused()
     test_the_chrome_card_sets_access_sites_and_confirmation()
+    test_the_meeting_model_is_downloaded_only_on_the_button()
     SettingsDialog._instance.destroy()
     print("\nAll settings-layout checks passed.")

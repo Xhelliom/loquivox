@@ -657,6 +657,12 @@ chat_auto_hide = 3
 # # snapshot of the group failed (HTTP 500). If a lamp still cannot be restored,
 # # use turn_on with explicit rgb_color / brightness instead.
 
+# --- Meeting notes (no interface starts one yet) ---
+# Transcribed by the local whisper.cpp only, whatever the dictation backend.
+# [meeting]
+# model = "base"    # or "small": better, ~465 MB, slower. Never downloaded on
+#                   # its own: the button in Settings → Tools → Meetings does.
+
 # ---------------------------------------------------------------------------
 # Desktop control (off by default, niri only) — all of it is set in
 # Settings → Tools → Desktop: a chat (F4, companion) reads, clicks and types in
