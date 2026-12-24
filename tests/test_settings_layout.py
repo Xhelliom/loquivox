@@ -550,13 +550,13 @@ def test_the_cursor_look_is_chosen_in_appearance_and_applies_at_once():
     assert [row[1] for row in cls._cursor_style.get_model()] == list(looks.STYLES)
     restore = _tmp_config()
     try:
-        cls._cursor_style.set_active_id("eclat")
+        cls._cursor_style.set_active_id("plume")
         cls._cursor_size.set_value(looks.SIZE_MAX)
-        assert cc.chosen_look() == ("eclat", looks.SIZE_MAX), cc.chosen_look()   # no Apply
+        assert cc.chosen_look() == ("plume", looks.SIZE_MAX), cc.chosen_look()   # no Apply
         text = config_module.CONFIG_FILE.read_text()
-        assert 'cursor_style = "eclat"' in text and f"cursor_size = {looks.SIZE_MAX}" in text
+        assert 'cursor_style = "plume"' in text and f"cursor_size = {looks.SIZE_MAX}" in text
         config_module.reload_config()                       # as at the next start
-        assert cc.chosen_look() == ("eclat", looks.SIZE_MAX)
+        assert cc.chosen_look() == ("plume", looks.SIZE_MAX)
         height = cls._cursor_area.get_size_request()[1]
         assert height >= looks.SIZE_MAX * 3, height
         widget = types.SimpleNamespace(get_allocated_width=lambda: PREVIEW_WIDTH,
