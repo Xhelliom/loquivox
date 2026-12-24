@@ -665,8 +665,8 @@ chat_auto_hide = 3
 
 # ---------------------------------------------------------------------------
 # Desktop control (off by default, niri only) — all of it is set in
-# Settings → Tools → Desktop: a chat (F4, companion) reads, clicks and types in
-# every application but the excluded ones (mode = "except", the default), or only
+# Settings → Tools → Desktop: a chat (F4, companion) opens, reads, clicks and
+# types in every application but the excluded ones (mode = "except", the default), or only
 # in the ticked ones (mode = "only"). Each mode has its own list.
 # Always refused: Loquivox, password managers, authentication prompts, terminals,
 # any window showing a password field (sign-in pages included), and Chrome while

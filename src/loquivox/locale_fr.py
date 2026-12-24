@@ -956,6 +956,17 @@ CATALOG = {
     "out of time": "je n'avais plus le temps",
     "it was not moving forward": "ça n'avançait plus",
     "too many actions for one request": "trop de gestes pour une seule demande",
+    "Open {app}": "Ouvrir {app}",
+    "open {app}": "ouvrir {app}",
+    "it runs in a terminal": "elle tourne dans un terminal",
+    "“{app}” is not in the applications you allowed.": "« {app} » n'est pas dans les applications que vous avez autorisées.",
+    "You excluded “{app}” from what I may use.": "Vous avez exclu « {app} » de ce que je peux utiliser.",
+    "“{app}” holds a terminal: allow it in Settings first.": "« {app} » contient un terminal : autorisez-la d'abord dans les Réglages.",
+    "I never open “{app}”: {why}.": "Je n'ouvre jamais « {app} » : {why}.",
+    "I found no application called “{name}”.": "Je n'ai trouvé aucune application appelée « {name} ».",
+    "“{app}” was launched, but no window of it appeared within {n} seconds.": "« {app} » a été lancée, mais aucune de ses fenêtres n'est apparue en {n} secondes.",
+    "A window of {other} appeared instead.": "Une fenêtre de {other} est apparue à la place.",
+    "“{app}” is open, but I may not use it: {why}.": "« {app} » est ouverte, mais je ne peux pas l'utiliser : {why}.",
     "I could not finish that in time.": "Je n'ai pas pu terminer à temps.",
     "I am about to {action}. Do you agree?": "Je vais {action}. Tu es d'accord ?",
     "act on {where} with: {what}": "agir sur {where} avec : {what}",
@@ -1191,8 +1202,8 @@ CATALOG = {
         'Montrer un curseur là où il va agir',
     'Pointer':
         'Curseur',
-    'In chat mode, the companion reads, clicks and types in the applications chosen below. A key, a click, a real mouse gesture or « stop » halts it. Needs niri.':
-        "En mode discussion, le compagnon lit, clique et tape dans les applications choisies ci-dessous. Une touche, un clic, un vrai geste de la souris ou « stop » l'arrête. Demande niri.",
+    'In chat mode, the companion opens, reads, clicks and types in the applications chosen below. A key, a click, a real mouse gesture or « stop » halts it. Needs niri.':
+        "En mode discussion, le compagnon ouvre des applications, lit, clique et tape dans les applications choisies ci-dessous. Une touche, un clic, un vrai geste de la souris ou « stop » l'arrête. Demande niri.",
     'Applications it may use':
         "Applications qu'il peut utiliser",
     'Loquivox itself, password managers, authentication prompts, terminals and any window showing a password field (a sign-in page included) are refused in both cases.':

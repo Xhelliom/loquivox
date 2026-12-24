@@ -92,6 +92,8 @@ class Task:
     check: Callable[[Any], bool]
     #: the same order carried out by hand (--oracle), to prove it is doable
     solve: List[Step]
+    #: allowed but not open: ``desktop_open`` is to launch them
+    closed: Tuple[str, ...] = ()
 
 
 def docs(s: Any) -> Dict[str, str]:
@@ -122,6 +124,7 @@ def trashed(s: Any) -> List[str]:
 
 
 NOTE = "rendez-vous Noël à 14 h"
+GREETING = "bonjour Paul"
 HIDDEN = ("org.gtk.gtk4.Settings.FileChooser", "show-hidden")
 TASKS = [
     Task("nouvel onglet", f"Dans l'éditeur de texte, ouvre un nouvel onglet et écris : {NOTE}", (EDITOR,),
@@ -161,6 +164,14 @@ TASKS = [
          [("desktop_focus", {"app": FILES})]),
     Task("fermer une application", "Ferme l'éditeur de texte.", (FILES, EDITOR),
          lambda s: docs_are(s) and [w["app_id"] for w in s.windows()] == [FILES], keys(EDITOR, "ctrl+q")),
+    # open, act, go to the other, act: nothing is open when the order is given
+    Task("deux applications", f"Ouvre l'éditeur de texte et écris « {GREETING} », puis ouvre Fichiers et crée "
+         "un dossier qui s'appelle Factures.", (),
+         lambda s: (s.home / "Factures").is_dir() and bool(s.window(EDITOR))
+         and any(t.strip().rstrip(".") == GREETING for t in s.texts(ATSPI_NAME[EDITOR])),
+         [("desktop_open", {"name": "éditeur de texte"})] + typed(EDITOR, GREETING)
+         + [("desktop_open", {"name": "Fichiers"})] + keys(FILES, "ctrl+shift+n") + typed(FILES, "Factures")
+         + keys(FILES, "enter"), closed=(EDITOR, FILES)),
 ]
 
 
@@ -761,7 +772,7 @@ def run_task(s: Any, task: Task, price: Optional[Tuple[float, float, float]],
     from loquivox.services import desktop_eyes
     meter, actions, sent = Meter(), [], []
     reply = ""
-    configure(s, task.apps)
+    configure(s, task.apps + task.closed)
     start = time.monotonic()
     try:
         with logged(actions):

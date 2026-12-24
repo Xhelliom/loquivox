@@ -1134,8 +1134,8 @@ to find the window). niri only. Its card is Settings → Tools → Desktop
 `app_choices` (open windows + the menu's applications, refused ones shown
 greyed), never typed; in `except` mode the excluded ones are listed first
 (`excluded_rows`) with a field to add one. Each mode has its own list: `apps`
-is never read as an exclusion. Six `chat_only` tools (`desktop_windows`,
-`focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
+is never read as an exclusion. Seven `chat_only` tools (`desktop_windows`,
+`open`, `focus`, `read`, `click`, `type`, `keys`), plus `desktop_click_seen` when pictures
 are on (below). Text and controls are the normal way. The engine is Cua Driver, pinned
 (`services/desktop_driver.py`: version + two checksums, the binary re-checked
 before every launch; `--install` or the Settings button is the only way in),
@@ -1162,6 +1162,24 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   refused, not wrong.
   The focused window is checked again just before every send. No Super chord:
   niri's own shortcuts would leave the list.
+- **Opening** (`desktop_open(name, another?)`): the model gives a name, **never
+  a command, argument, file or address**. `find_app` compares it with the names
+  of the menu's entries (`installed_entries`, the list behind Settings'
+  `installed_apps`): the name itself, then every word said, then a near spelling
+  (« musique assistant »); several free candidates = a `consent.Notice`, so a
+  question. `launch_refusal` applies `never` (to the id, the StartupWMClass
+  **and every program of the Exec line**), `Terminal=true`, the categories and
+  the except/only lists **before anything starts**. Already open = focused and
+  read, a second one only with `another`. The command is made of the entry alone
+  and run by `niri msg action spawn` (the session's environment, none of our
+  keys): `gio launch <file>`, or for `DBusActivatable` a `gdbus` call to
+  `Activate` — `gio launch` quits before that message leaves, so the application
+  starts with no window (measured). The window has `OPEN_SEC` (20 s) to appear,
+  else it is said; then its reading is returned so the request goes on in it. It
+  goes through `consent.guarded`, counts as a gesture, and a halt prevents it (a
+  launch already made is not undone). `tests/test_desktop_open.py`; order
+  « deux applications » of `tests/bench_desktop.py` (`Task.closed` = allowed,
+  not open).
 - **Halt** = `services/interrupt.py`, a generic bus that names no plugin: the
   bubble, the grabbed keyboard (`GrabbedKeys.poll`), `TalkSession.add_user` and
   both live transcripts report there. The plugin adds its own read-only evdev
@@ -1596,7 +1614,7 @@ fails. A real case that went wrong by voice becomes a scenario first.
 Does the assistant carry out « crée un dossier », « ferme l'éditeur » on a real
 niri — without touching the user's. `python tests/bench_desktop.py` (`--runs 3`,
 `--provider`/`--model`, `--only`, `--out DIR` for results.json and a picture of
-each final state) gives 11 spoken orders (and 3 in an application whose buttons
+each final state) gives 12 spoken orders (one opens two closed applications) (and 3 in an application whose buttons
 are only painted, `bench_desktop_dessin.py`; `--images` compares with pictures on) to the real `TalkSession` loop and
 prints successes, **false successes**, time and cost per order. It costs tokens,
 so it is **not** a self-check; `tests/test_bench_desktop.py` is (offline, 2 s).
