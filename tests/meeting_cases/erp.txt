@@ -1,0 +1,541 @@
+MOI: Bon, est-ce que tout le monde m'entend ? Parce que là j'ai une petite icône de micro barré quelque part et je ne sais pas si c'est le mien.
+AUTRES: Moi je t'entends. Enfin, je t'entends avec un écho, comme si tu étais dans une cathédrale.
+MOI: C'est la salle du fond, je crois. Il n'y a rien sur les murs, ça résonne. Attends, je baisse un peu le haut-parleur. Là, c'est mieux ?
+AUTRES: Oui, là c'est nettement mieux. Il y a juste Rachid qui est figé sur l'image avec la bouche ouverte.
+AUTRES: Je ne suis pas figé, je bâillais.
+AUTRES: Ah d'accord. Pardon.
+MOI: Bon, ça commence bien. Claire, tu nous vois aussi ?
+AUTRES: Je vous vois, mais je n'ai pas le partage d'écran. Enfin, j'ai un rectangle noir avec écrit « chargement » depuis deux minutes.
+MOI: Je n'ai encore rien partagé, Claire, c'est normal.
+AUTRES: Ah. Bon. Alors c'est parfaitement fidèle.
+AUTRES: Est-ce qu'on attend quelqu'un d'autre ?
+MOI: Non, on est au complet. Laurent, Amélie, Rachid, Claire. La direction ne vient pas, c'est le comité de suivi, on leur rendra compte après.
+AUTRES: Alors avant qu'on attaque, juste une chose, et ce n'est pas l'ordre du jour, mais la machine à café de l'atelier est encore en panne.
+AUTRES: Encore ? Mais elle a été réparée la semaine dernière.
+AUTRES: Réparée, c'est un grand mot. Le monsieur est venu, il a ouvert la porte, il a dit « ah oui », il a refermé la porte.
+AUTRES: Du coup les gars de l'expédition montent tous à l'étage pour le café, et ils repartent avec nos gobelets.
+AUTRES: C'est donc ça, les gobelets.
+MOI: Je note que la machine à café est un risque projet majeur.
+AUTRES: Tu rigoles, mais le jour de la bascule, si la machine est en panne, tu vas voir l'ambiance.
+MOI: C'est pas faux. Bon. Et le parking, on en est où avec les travaux ?
+AUTRES: Le parking, ils ont dit deux semaines, ça fait cinq semaines. Ce matin j'étais garée devant la boulangerie.
+AUTRES: Moi je suis sur le trottoir d'en face, entre une benne et un camping-car. Le camping-car, il est là depuis septembre, je pense que quelqu'un habite dedans.
+MOI: D'accord. Alors, l'ordre du jour. Je l'ai envoyé vendredi, je ne sais pas si vous l'avez vu.
+AUTRES: Je l'ai vu passer.
+AUTRES: « Vu passer », c'est joli.
+AUTRES: Il est dans ma boîte, il m'attend, il est très patient.
+MOI: Bon, je le redis. Un, le calendrier, la date de bascule. Deux, la reprise des données, la base clients, l'historique. Trois, l'ancien logiciel, ce qu'on en fait. Quatre, les écarts entre le standard et nos habitudes, notamment les bons de livraison. Cinq, le technique, la banque, les imprimantes, les droits. Six, la formation. Et ce qu'il reste comme temps pour les sujets divers.
+AUTRES: Les sujets divers, on les a déjà bien entamés.
+MOI: On a pris de l'avance, oui. Alors, le calendrier. Je vous rappelle d'où on part. Au tout début, quand on a signé, il y avait cette idée de démarrer au 1er janvier, pour faire coïncider avec l'exercice comptable.
+AUTRES: Attends, avant le calendrier, excuse-moi, je t'entends par paquets. Tu disais « au tout début » et après j'ai eu un bruit de robot.
+MOI: Et là ?
+AUTRES: Là ça va. C'est peut-être chez moi. Il y a quelqu'un qui télécharge quelque chose dans le bureau d'à côté.
+AUTRES: C'est la mise à jour des postes, elle est tombée ce matin. Le mien a redémarré au milieu d'un mail.
+AUTRES: Le mien m'a demandé si je voulais redémarrer maintenant ou tout à l'heure, j'ai dit tout à l'heure, et il a redémarré maintenant.
+MOI: D'accord. Je reprends. L'idée de départ, c'était le 1er janvier.
+AUTRES: Sur le papier, c'est le plus propre. On clôture l'année dans l'ancien, on ouvre la nouvelle dans le neuf.
+AUTRES: Sur le papier. Dans la vraie vie, on est mi-décembre.
+MOI: Voilà. Le 1er janvier, c'est dans trois semaines. On n'a pas migré une seule fiche, personne n'a été formé, et la moitié de l'atelier sera en congé entre les fêtes.
+AUTRES: Et le 2 janvier on a l'inventaire.
+AUTRES: L'inventaire plus une bascule, moi je démissionne.
+AUTRES: Et puis en janvier il y a toutes les relances de fin d'année, les soldes clients à vérifier, le bilan à préparer. La compta ne pourra pas.
+MOI: Claire, sur le papier, c'était toi la plus attachée au 1er janvier.
+AUTRES: J'y étais attachée parce que ça évite de reprendre des écritures en cours d'exercice. Mais non, là, honnêtement, ce n'est pas tenable. Je préfère reprendre un trimestre d'écritures que de démarrer dans le mur.
+MOI: Donc le 1er janvier, on l'écarte.
+AUTRES: Oui, on l'écarte.
+AUTRES: Enterré.
+AUTRES: Avec des fleurs.
+MOI: Alors ensuite, l'intégrateur avait proposé le 1er mars.
+AUTRES: Le 1er mars, c'est un peu après la grosse période, on a l'inventaire derrière nous, le salon n'est pas encore là.
+AUTRES: Le salon c'est quand, cette année ?
+AUTRES: Fin mai, comme d'habitude. Enfin, je crois. L'an dernier c'était la dernière semaine de mai.
+MOI: Pour l'instant, je propose qu'on raisonne avec le 1er mars en tête, comme hypothèse de travail, et on voit en déroulant les sujets si ça tient. On ne grave rien.
+AUTRES: Comme hypothèse, ça me va. Mais je vous préviens, deux mois et demi avec les fêtes au milieu, c'est court.
+AUTRES: C'est très court. Surtout si on découvre des saletés dans les données.
+MOI: Et on va en découvrir.
+AUTRES: On en a déjà découvert. La semaine dernière, en préparant un devis, j'ai trouvé trois fiches pour le même client. Une avec « SARL » devant, une avec « SARL » derrière, et une avec une faute dans le nom de la ville.
+AUTRES: Ah, les établissements Morel.
+AUTRES: Comment tu sais ?
+AUTRES: Parce que tout le monde sait. Il y a la fiche que la compta utilise, la fiche que les commerciaux utilisent, et la fiche fantôme.
+AUTRES: La fiche fantôme a quand même une adresse de livraison que personne n'a ailleurs. C'est pour le dépôt de derrière, celui avec le portail vert.
+AUTRES: Le portail vert est bleu maintenant.
+AUTRES: Depuis quand ?
+AUTRES: Depuis l'été. Les chauffeurs ont tourné une demi-heure.
+AUTRES: Il y en a un qui a livré la palette chez le voisin, d'ailleurs. Le voisin l'a gardée trois jours sans rien dire.
+AUTRES: C'était quoi, dedans ?
+AUTRES: Des plans de travail. Il a dû croire que c'était Noël.
+AUTRES: Et on a fait comment dans le logiciel ? Parce que le bon était signé.
+AUTRES: On a annulé la livraison, on en a refait une, et il reste une ligne en reliquat qui ne veut pas mourir. Elle ressort à chaque relance.
+AUTRES: Les reliquats fantômes, on en a quelques centaines. Des commandes soldées à quatre-vingt-dix-neuf pour cent parce qu'il manque un sachet de vis.
+AUTRES: Et ça aussi ça partirait dans le nouveau ?
+AUTRES: Si on reprend les commandes ouvertes telles quelles, oui. C'est le genre de chose qu'on découvre quand le premier état des retards sort avec une commande d'il y a trois ans en tête de liste.
+MOI: On a combien de commandes ouvertes en tout ?
+AUTRES: Aucune idée. Sur l'écran, ça défile longtemps.
+MOI: Passons à la reprise des données, puisqu'on y est. Parce que les doublons, si on les importe tels quels, on démarre avec la même pagaille dans un logiciel neuf, et les gens diront que c'est le logiciel.
+AUTRES: C'est exactement ce qu'ils diront.
+AUTRES: « Avant, ça marchait. »
+AUTRES: Avant, ça ne marchait pas non plus, mais on avait l'habitude que ça ne marche pas.
+AUTRES: C'est comme la porte du hangar. Tout le monde sait qu'il faut la soulever un peu en la tirant. Le jour où on l'a réparée, il y a eu trois personnes pour dire qu'elle était cassée.
+AUTRES: Ils la soulevaient encore.
+AUTRES: Ils la soulèvent toujours. Elle s'est redéréglée.
+MOI: Voilà, je voudrais éviter qu'on soulève le logiciel.
+MOI: On a combien de fiches clients, à peu près ?
+AUTRES: J'ai fait un export hier pour voir. Il y a un peu plus de six mille lignes. Et on a, disons, deux mille deux cents clients actifs, peut-être deux mille cinq cents.
+AUTRES: Six mille ? Mais c'est tout ce qu'on a vu depuis la création de la boîte, ça.
+AUTRES: Il y a des prospects dedans, des contacts de salon, des clients qui ont fermé, et au moins une fiche qui s'appelle « TEST NE PAS UTILISER ».
+AUTRES: Elle a une commande dessus, cette fiche.
+AUTRES: Non.
+AUTRES: Si. Douze cartons. Livrés.
+AUTRES: Je ne veux pas le savoir.
+MOI: Il y a bien un outil de dédoublonnage dans le nouveau, non ?
+AUTRES: Il y en a un, mais il repère les fiches qui ont le même numéro de SIRET. Et la moitié de nos fiches n'ont pas de SIRET.
+AUTRES: Il compare les noms aussi, l'intégrateur nous l'a montré.
+AUTRES: Il compare les noms à l'identique. « Morel » et « Ets Morel », pour lui, ce sont deux mondes.
+MOI: Donc il faut une personne qui s'y colle, qui connaisse les clients, et qui nettoie la base avant qu'on importe quoi que ce soit. Laurent, c'est toi qui connais le mieux la base.
+AUTRES: C'est toi qui connais le mieux la base, c'est la phrase qui ruine mes week-ends depuis huit ans.
+MOI: Je ne te demande pas tes week-ends.
+AUTRES: Non, non, je le prends. Les doublons de la base clients, c'est pour moi. Par contre il me faut une échéance réaliste, parce que là, avec les fêtes, je ne ferai rien avant janvier.
+MOI: Avant fin février, ça te va ?
+AUTRES: Fin février, oui. Avant fin février la base clients est propre. Enfin, propre. Sans doublons. Je ne garantis pas l'orthographe des rues.
+MOI: Sans doublons, c'est déjà énorme. Je note : Laurent, doublons clients, avant fin février.
+AUTRES: Et les fiches fournisseurs ? Parce qu'il y a le même problème, en plus petit.
+AUTRES: En beaucoup plus petit. Il y a quoi, trois cents fournisseurs ?
+AUTRES: À peu près. C'est moins grave.
+MOI: On n'ouvre pas ce chantier aujourd'hui.
+AUTRES: Et les articles ? Est-ce qu'on a un problème sur les articles ?
+AUTRES: Les articles, c'est pire que les clients, mais c'est différent. Ce ne sont pas des doublons, ce sont des articles morts. On a des références de visserie qu'on n'a pas commandées depuis que j'ai commencé.
+AUTRES: Il y a encore les charnières de l'ancien modèle, celles qui cassaient.
+AUTRES: Il en reste deux cartons au fond de l'allée C. Personne n'ose les jeter.
+AUTRES: C'est du patrimoine.
+AUTRES: C'est du patrimoine qui prend un emplacement de palette.
+MOI: Est-ce qu'on les importe, les articles morts ?
+AUTRES: Bonne question. Techniquement on peut filtrer sur la date du dernier mouvement. Mais alors il suffit qu'un client demande une pièce de rechange pour une machine de quinze ans, et on ne l'a plus.
+AUTRES: Ça arrive deux fois par an.
+AUTRES: Oui, mais ces deux fois-là, le client est très mécontent.
+MOI: D'accord, on laisse ça ouvert, je n'ai pas de réponse.
+AUTRES: Et les stocks, pendant qu'on parle des articles ? Parce que le stock informatique et le stock réel, ce n'est pas la même religion.
+AUTRES: L'écart à l'inventaire de l'an dernier, c'était surtout la quincaillerie. Les gars se servent au bac et ne sortent rien.
+AUTRES: Ils disent que c'est trop long de saisir douze vis.
+AUTRES: Ils ont raison, c'est trop long de saisir douze vis.
+AUTRES: Dans le nouveau, on peut déclarer des articles consommés automatiquement à la fabrication. Ça enlève la saisie.
+AUTRES: À condition que les nomenclatures soient justes. Et les nomenclatures, c'est Michel qui les avait faites, et Michel est à la retraite.
+AUTRES: Michel notait la vraie nomenclature au crayon sur un classeur bleu.
+AUTRES: Le classeur bleu existe toujours. Il est gras.
+MOI: Je ne veux pas savoir ce qu'il y a dessus aujourd'hui.
+MOI: L'historique, maintenant. Dans le cahier des charges, on avait écrit « reprise de cinq ans d'historique ». Commandes, factures, mouvements de stock.
+AUTRES: Est-ce qu'on parle de l'historique des devis aussi ? Parce que moi je ressors des vieux devis toute la journée pour les recopier.
+AUTRES: Des devis de quand ?
+AUTRES: De l'an dernier, en général. Parfois plus vieux, pour les collectivités, la mairie nous recommande les mêmes rayonnages tous les trois ans.
+AUTRES: La mairie recommande les mêmes rayonnages parce qu'ils perdent les notices.
+AUTRES: Peu importe, ils paient.
+AUTRES: Ils paient à quatre-vingt-dix jours.
+AUTRES: Cinq ans, c'est ce que l'atelier demandait, pour les garanties. On a des clients qui reviennent quatre ans après avec une pièce cassée, il faut retrouver la commande d'origine.
+AUTRES: Et moi, pour la compta, je dois garder les pièces bien plus longtemps que ça de toute façon.
+AUTRES: Garder, oui. Mais pas forcément dans le nouveau logiciel.
+AUTRES: C'est la nuance.
+AUTRES: La dernière fois qu'on a eu un contrôle, la dame voulait voir une facture d'achat de machine, très ancienne. On l'a retrouvée en papier, dans un classeur, aux archives, derrière les décorations de Noël.
+AUTRES: Le papier, finalement.
+AUTRES: Le papier, quand la cave ne prend pas l'eau.
+MOI: L'intégrateur m'a rappelé lundi. Il dit que chaque année d'historique en plus, c'est de la préparation, des contrôles, des rejets à corriger. La reprise de cinq ans, il l'estime à peu près au double du temps de la reprise de deux ans.
+AUTRES: Au double, seulement ? J'aurais dit plus. Parce qu'il y a cinq ans, on n'avait pas les mêmes familles d'articles. On a tout renuméroté.
+AUTRES: Ah oui, la grande renumérotation.
+AUTRES: Ne m'en parle pas. J'ai encore le tableau de correspondance imprimé, scotché à l'intérieur de mon armoire.
+AUTRES: Tu es sûr qu'il est complet, ce tableau ?
+AUTRES: Il est complet jusqu'à la page quatre. La page cinq a pris le café.
+AUTRES: Et donc tout ce qui date d'avant la renumérotation, il faudrait le reconvertir pour que ça rentre.
+AUTRES: Il y a quatre ans, on a aussi changé le plan comptable analytique. Les écritures d'avant ne tombent pas dans les bonnes cases.
+MOI: Voilà. Donc la vraie question, c'est : de quoi on a besoin au quotidien dans le nouveau, et de quoi on a besoin seulement pour aller consulter de temps en temps.
+AUTRES: Au quotidien, les commerciaux regardent les douze derniers mois. Pour comparer avec l'année d'avant, il en faut vingt-quatre.
+AUTRES: Et les statistiques que la direction demande, c'est année en cours contre année précédente. Jamais plus.
+AUTRES: Sauf la fois où le directeur a voulu la courbe depuis l'origine pour les trente ans.
+AUTRES: C'était pour un discours. On l'a faite à la main.
+AUTRES: Et les garanties ?
+AUTRES: La garantie commerciale, c'est deux ans. Au-delà, on dépanne par gentillesse.
+AUTRES: Par gentillesse facturée.
+AUTRES: Parfois facturée.
+AUTRES: L'autre jour j'ai eu un monsieur au téléphone, il avait un établi qu'on lui avait vendu il y a onze ans. Il voulait la même patte réglable.
+AUTRES: Tu l'as retrouvée ?
+AUTRES: Pas dans le logiciel. Je l'ai retrouvée parce que le gars de l'atelier a reconnu la photo. Il a dit « ça, c'est nous, on les faisait avec des chutes ».
+AUTRES: Donc même avec cinq ans d'historique, ton monsieur, il n'y était pas.
+AUTRES: Non, c'est vrai.
+MOI: Rachid, techniquement, tu as un avis ?
+AUTRES: Mon avis : deux ans. Cinq ans, on va passer février à corriger des rejets sur des factures que personne ne rouvrira jamais. Le reste, on le garde consultable quelque part.
+AUTRES: Si on le garde consultable, deux ans, ça me va.
+AUTRES: Moi aussi, à condition que « consultable » ne veuille pas dire « un disque dur dans le tiroir de quelqu'un ».
+AUTRES: Le tiroir de Laurent.
+AUTRES: Mon tiroir est très bien tenu.
+AUTRES: Ton tiroir contient trois agrafeuses qui ne sont pas à toi.
+AUTRES: Elles sont en sécurité.
+MOI: Alors on acte : on migre seulement deux ans d'historique, et pas cinq. Tout le monde est d'accord ?
+AUTRES: D'accord.
+AUTRES: Oui.
+AUTRES: Oui, d'accord.
+MOI: C'est acté. Deux ans.
+AUTRES: Et du coup, le reste, les trois ans et tout ce qui est plus vieux, on en fait quoi exactement ? Parce que je dois pouvoir sortir une facture en cas de contrôle.
+MOI: C'est là qu'il y a la question de l'archivage. Soit on exporte tout en fichiers, soit on prend un coffre-fort numérique, soit on garde l'ancien serveur allumé.
+AUTRES: L'ancien serveur, il a onze ans. Il fait un bruit d'aspirateur.
+AUTRES: Il faudrait des PDF des factures, au minimum, et des exports en tableur des mouvements. Et un coffre-fort, je ne sais pas ce que ça coûte.
+AUTRES: Ça va de presque rien à très cher, selon ce qu'on appelle un coffre-fort.
+MOI: Claire, puisque c'est toi qui as l'obligation légale sur le dos, est-ce que tu peux chiffrer le coût de l'archivage ? Qu'on sache de quoi on parle avant de choisir.
+AUTRES: Oui, je vais chiffrer le coût de l'archivage. Les deux ou trois options, avec ce que ça coûte par an.
+MOI: Parfait, merci Claire.
+AUTRES: Ne me remercie pas avant de voir les montants.
+AUTRES: Est-ce qu'il faut archiver les mails aussi ? Parce que les commandes par mail, c'est des pièces.
+AUTRES: Alors ça, c'est un autre monde.
+MOI: Un autre monde qu'on n'ouvre pas. Point trois, l'ancien logiciel. Qu'est-ce qu'il devient après la bascule ?
+AUTRES: Il faut qu'il reste ouvert. Les premières semaines, on ira tout le temps vérifier des choses dedans.
+AUTRES: Ouvert, mais alors personne ne saisit dedans. Sinon dans un mois on a la moitié des commandes d'un côté et la moitié de l'autre.
+AUTRES: Il y en a qui le feront. Je ne donne pas de noms, mais il y a un bureau, au rez-de-chaussée, à gauche.
+AUTRES: C'est le bureau qui a gardé un fax jusqu'à l'an dernier.
+AUTRES: Voilà.
+AUTRES: Donc en lecture seule. Ils consultent, ils ne touchent pas.
+MOI: Et combien de temps ? Trois mois, six mois, un an ?
+AUTRES: Trois mois, c'est juste. On n'aura même pas bouclé la première déclaration un peu compliquée.
+AUTRES: Un an, ça veut dire payer la maintenance un an de plus.
+AUTRES: Et il faut voir que l'ancien tourne sur un poste avec un système qui ne reçoit plus de mises à jour. L'informaticien de passage a fait une tête quand il l'a vu.
+AUTRES: Il fait toujours cette tête.
+AUTRES: Là c'était une tête spéciale.
+AUTRES: L'éditeur de l'ancien facture la maintenance au trimestre, en lecture seule ça coûte moins, ils me l'avaient dit au téléphone, mais je n'ai pas le montant en tête.
+AUTRES: Six mois, ça couvre la clôture du premier semestre et les retours clients sur les premières commandes.
+MOI: Six mois en lecture seule, donc ? Des objections ?
+AUTRES: Non, six mois c'est bien.
+AUTRES: Pas d'objection.
+AUTRES: Pourvu que le serveur tienne six mois.
+MOI: C'est acté : l'ancien logiciel reste en lecture seule pendant six mois après la bascule.
+AUTRES: Et au bout de six mois on l'éteint avec une petite cérémonie.
+AUTRES: Avec un marteau.
+MOI: Alors, pendant qu'on est sur les données. La migration elle-même. L'intégrateur fournit les gabarits, mais je ne veux pas que la première fois qu'on importe nos fichiers, ce soit la veille du démarrage.
+AUTRES: Non, ça c'est la recette de la catastrophe. Il faut un tour à blanc complet. Clients, articles, stocks, les deux ans de commandes, dans un environnement de test.
+AUTRES: Avec les stocks, attention, parce qu'entre le moment où tu extrais et le moment où tu compares, les gars ont sorti quarante pièces.
+AUTRES: Pour un essai ce n'est pas grave, on compare avec la photo du moment de l'extraction.
+MOI: Rachid, tu le prends, cet essai ?
+AUTRES: Oui. Mais pas en janvier, je n'aurai pas l'environnement de test avant la fin du mois, et les doublons ne seront pas faits.
+AUTRES: Et l'export de l'ancien, c'est toujours aussi pénible ? La dernière fois les accents sortaient en hiéroglyphes.
+AUTRES: C'est une histoire d'encodage, ça se règle. Ce qui m'embête plus, c'est le champ commentaire : les gens ont mis des points-virgules dedans, et le fichier se décale.
+AUTRES: Qui met des points-virgules dans un commentaire ?
+AUTRES: Quelqu'un de très bien élevé.
+AUTRES: C'est moi. J'écris des vraies phrases.
+AUTRES: Et il y en a un qui met le numéro de téléphone du gardien dans le champ fax.
+AUTRES: Au moins le champ fax sert à quelque chose.
+MOI: Mi-février ?
+AUTRES: Mi-février, c'est bien. Je fais un essai de migration à blanc mi-février, et on regarde les rejets.
+MOI: Très bien. Rachid, migration à blanc, mi-février. Merci.
+AUTRES: Il faudra que la base soit à peu près nettoyée d'ici là, au moins les gros clients.
+AUTRES: J'ai dit fin février, pas mi-février.
+AUTRES: Au moins les gros.
+AUTRES: Les gros, ils sont souvent les plus sales, c'est ça le drame. Tout le monde a créé sa fiche.
+MOI: On verra bien ce que l'essai remonte. Ça fait partie de l'intérêt.
+AUTRES: Est-ce que l'intégrateur sera là pendant l'essai ?
+MOI: Je n'ai pas la réponse. Dans le contrat il y a des jours d'assistance, mais je ne sais plus combien il en reste.
+AUTRES: Il en reste moins qu'on croit, à mon avis. La réunion de cadrage a duré trois jours.
+AUTRES: Dont une demi-journée sur la couleur des étiquettes de menu.
+AUTRES: C'était important pour certains.
+MOI: Quatrième point, les écarts avec nos habitudes. Le gros morceau, c'est le bon de livraison.
+AUTRES: Ah. Le fameux.
+AUTRES: Notre bon de livraison actuel a une case « nombre de colis », une case « poids approximatif », une ligne pour la signature du chauffeur, une autre pour la signature du client, et le petit schéma du quai.
+AUTRES: Le schéma du quai, personne ne le remplit.
+AUTRES: Moi je le remplis.
+AUTRES: Tu es le seul.
+AUTRES: Et quand il n'est pas rempli, le chauffeur m'appelle.
+AUTRES: La semaine dernière, le chauffeur m'a appelé alors qu'il était rempli. Il le tenait à l'envers.
+AUTRES: Et il y a le client de la zone portuaire qui exige son numéro de commande à lui en gros en haut de page, sinon la marchandise repart.
+AUTRES: Repart vraiment ?
+AUTRES: Elle est repartie deux fois. Le gardien ne prend rien sans le numéro. Il a un tampon, il a une chaise, il ne discute pas.
+AUTRES: Ça, le numéro de commande du client, c'est prévu dans le standard, c'est un champ de la commande.
+AUTRES: En gros ?
+AUTRES: En normal.
+AUTRES: Le gardien a des lunettes.
+MOI: Et le standard du nouveau logiciel, il donne quoi ?
+AUTRES: Le standard a les articles, les quantités, le reliquat, l'adresse, une zone de commentaire libre et une signature. Le nombre de colis, il y est. Le poids, il est calculé à partir des fiches articles, si les poids sont renseignés.
+AUTRES: « Si les poids sont renseignés. »
+AUTRES: Ils ne le sont pas.
+AUTRES: Ils le sont à moitié.
+AUTRES: Et le schéma du quai ?
+AUTRES: Pas de schéma. Mais on peut mettre une consigne de livraison sur la fiche client, qui s'imprime toute seule dans la zone de commentaire.
+AUTRES: « Portail bleu, sonner deux fois. »
+AUTRES: Voilà, par exemple.
+MOI: L'intégrateur a chiffré un développement pour refaire notre modèle à l'identique. C'est cinq jours, plus la maintenance à chaque changement de version.
+AUTRES: Cinq jours pour un bon de livraison ?
+AUTRES: C'est surtout le « à chaque changement de version » qui me fait peur. On a connu ça avec l'ancien. À chaque mise à jour, les éditions sautaient.
+AUTRES: Et on refaisait les marges à la main pendant une semaine.
+AUTRES: Le standard, ça ne me dérange pas, tant que la consigne client s'imprime.
+AUTRES: Les chauffeurs vont être surpris que la signature ne soit plus au même endroit.
+AUTRES: Les chauffeurs signent n'importe où de toute façon. J'en ai un qui signe en travers des quantités.
+MOI: Donc on reste sur le bon de livraison standard, et aucun développement spécifique ? Je veux que ce soit clair, parce que ça va revenir.
+AUTRES: Standard. Pas de spécifique.
+AUTRES: Oui, standard.
+AUTRES: D'accord.
+MOI: Acté. Bons de livraison, on utilise le standard, zéro développement spécifique. Et quand quelqu'un viendra pleurer pour le schéma du quai, vous direz que c'est moi.
+AUTRES: On dira que c'est toi avec beaucoup de plaisir.
+AUTRES: Pendant qu'on parle de l'entrepôt, est-ce qu'on reparle des tablettes ? Parce que le nouveau logiciel a un écran de préparation de commandes qui marche sur tablette, et ça éviterait d'imprimer les listes, de les cocher, et de ressaisir.
+AUTRES: On en aurait besoin de combien ?
+AUTRES: Quatre, peut-être six. Avec des coques solides, parce que le béton, ça ne pardonne pas.
+AUTRES: Et le wifi dans l'allée du fond ? Il n'y a rien, derrière les racks de tôle.
+AUTRES: Il faudrait une borne de plus, ou deux.
+AUTRES: Les tablettes avec des gants, ça marche ?
+AUTRES: Il y a des gants spéciaux.
+AUTRES: Les gars ne mettront jamais de gants spéciaux.
+MOI: Le budget n'est pas prévu pour ça. Je ne dis pas non, mais je ne dis pas oui non plus. On en reparlera plus tard, quand le reste tournera.
+AUTRES: Plus tard comme dans « jamais » ?
+MOI: Plus tard comme dans plus tard. Je n'ai pas de date et je ne veux pas trancher ça aujourd'hui.
+AUTRES: Très bien. Je continuerai à cocher mes listes au crayon.
+AUTRES: Avec ton crayon de menuisier.
+AUTRES: C'est un excellent crayon.
+MOI: Cinquième point, le technique. La banque. Le connecteur bancaire, celui qui récupère les relevés et qui envoie les virements. Claire, tu me disais qu'il y avait un souci.
+AUTRES: Le souci, c'est que dans la démonstration ils ont montré une connexion avec deux grandes banques, et la nôtre n'était pas dans la liste.
+AUTRES: J'ai regardé la documentation. Il est écrit « compatible avec le protocole bancaire standard », puis une note en bas qui dit « selon établissement ».
+AUTRES: « Selon établissement », c'est la phrase qui veut dire non.
+AUTRES: Ou qui veut dire oui avec un paramétrage que personne ne connaît.
+AUTRES: Si ça ne marche pas, je fais les rapprochements à la main. Je sais faire, mais c'est deux jours par mois.
+MOI: On ne peut pas rester dans le flou. Il faut poser la question à l'éditeur par écrit, avec un ticket, comme ça il y a une trace et un délai de réponse. Rachid ?
+AUTRES: Oui, je vais ouvrir un ticket chez l'éditeur pour le connecteur bancaire. Je mettrai le nom de la banque et le format des relevés qu'on reçoit.
+MOI: Super. Merci.
+AUTRES: La dernière fois qu'on a appelé leur support, on a attendu quarante minutes avec de la flûte de pan.
+AUTRES: C'est pour ça qu'on fait un ticket.
+AUTRES: Et est-ce que notre banque ne change pas son système cette année ? J'ai reçu un courrier là-dessus, je ne l'ai pas lu jusqu'au bout.
+MOI: Personne ne sait ?
+AUTRES: Non.
+MOI: Bon. Les imprimantes. Les étiquettes d'expédition et les étiquettes de rayonnage.
+AUTRES: On a deux imprimantes thermiques à l'expédition et une à la réception. Celle de la réception, c'est un modèle qui doit avoir dix ans.
+AUTRES: Celle qui imprime en diagonale quand il fait froid.
+AUTRES: Elle imprime très droit à partir de dix-huit degrés.
+AUTRES: Et il y a le rouleau. Le fournisseur a changé les rouleaux d'étiquettes au printemps, ils sont un millimètre plus larges, ça bourre.
+AUTRES: J'ai coupé un rouleau au cutter une fois.
+AUTRES: Et ?
+AUTRES: Et on ne recommence pas.
+AUTRES: La colle aussi n'est pas la même. Les étiquettes de rayonnage tombent. Hier j'en ai retrouvé une sur la semelle de ma chaussure, référence comprise.
+AUTRES: Donc il y a une étagère anonyme quelque part.
+AUTRES: Il y en a plusieurs.
+AUTRES: Le nouveau logiciel envoie un format particulier. Il faut vérifier qu'elles l'acceptent, sinon il faudra les changer, et ça, il vaut mieux le savoir avant le jour J.
+AUTRES: Et les codes-barres, il faut que les douchettes les relisent. J'ai vu des boîtes où le logiciel changeait le type de code-barres sans prévenir et plus rien ne passait.
+MOI: Donc quelqu'un doit vérifier les imprimantes d'étiquettes.
+AUTRES: Je m'en charge.
+MOI: Parfait. Ensuite, les droits d'accès. Qui voit quoi, qui peut modifier quoi. Sur l'ancien, tout le monde peut à peu près tout faire.
+AUTRES: Le stagiaire de cet été pouvait supprimer une facture.
+AUTRES: Il ne l'a pas fait.
+AUTRES: On ne sait pas.
+AUTRES: Le paramétrage des profils, l'intégrateur l'a préparé à partir du tableau qu'on avait rempli. Il faut que quelqu'un le relise ligne à ligne. Que les commerciaux ne voient pas les marges de revient, que l'atelier ne puisse pas modifier un prix, ce genre de choses.
+AUTRES: Je peux le faire, moi, les droits d'accès. Côté compta je connais les règles de séparation, qui saisit, qui valide, qui paie.
+MOI: Merci Claire. Note quand même que tu as l'archivage.
+AUTRES: C'est vrai. Et la clôture annuelle qui arrive.
+AUTRES: Attends, Claire, laisse, c'est plutôt à moi. Les profils, ça touche surtout les commerciaux et l'administration des ventes, c'est moi qui sais qui fait quoi. Toi tu as déjà la clôture sur le dos.
+AUTRES: Tu es sûr, Laurent ? Tu as les doublons.
+AUTRES: Les doublons, c'est jusqu'à fin février, je peux caser les droits à côté. Je vérifie les droits d'accès, c'est pour moi.
+AUTRES: Alors je te le laisse avec joie. La règle pour les paiements, c’est simple : jamais la même personne du début à la fin.
+MOI: Donc les droits d'accès, finalement c'est Laurent et pas Claire. C'est noté.
+AUTRES: Est-ce qu'il y aura une double authentification ? Parce que les gars de l'atelier n'ont pas tous un téléphone professionnel.
+AUTRES: Ils partagent un poste, à la réception.
+AUTRES: Et ils partagent le mot de passe, qui est sur un papier sous le clavier.
+AUTRES: Je n'ai rien entendu.
+MOI: Moi non plus. La question reste entière.
+AUTRES: Et le télétravail, on y accède depuis chez nous ?
+MOI: En théorie oui, c'est hébergé chez l'éditeur. En pratique, je ne sais pas ce qui est ouvert.
+AUTRES: Parce que mercredi dernier j'ai essayé la base de démonstration depuis la maison, et elle m'a déconnectée toutes les dix minutes.
+AUTRES: C'est la démo, elle coupe exprès.
+AUTRES: C'est charmant.
+AUTRES: Et puis sur la démo, tout est facile, il y a douze articles et trois clients qui s'appellent Dupont. Avec nos six mille fiches, je ne sais pas si la recherche sera aussi rapide.
+AUTRES: La recherche dans l'ancien, tu tapes un nom et tu as le temps d'aller fumer.
+AUTRES: Tu ne fumes pas.
+AUTRES: J'ai le temps de commencer.
+MOI: Rachid, on a une idée des temps de réponse ?
+AUTRES: Non. Sur le papier c'est rapide. Ça dépendra de notre connexion, et aux heures où tout le monde envoie ses photos de chantier par le réseau de la boîte, elle rame.
+AUTRES: Les photos de chantier sont indispensables.
+AUTRES: La photo de ton déjeuner, moins.
+MOI: Point six, la formation. C'est celui qui m'inquiète le plus, honnêtement. On peut avoir un logiciel parfait, si les gens ne savent pas saisir une commande le premier matin, c'est fini.
+AUTRES: Et on a tous les niveaux. Il y a des gens qui feront ça les yeux fermés, et il y a des gens pour qui le double-clic reste une aventure.
+AUTRES: Ne sois pas méchante.
+AUTRES: Je ne suis pas méchante, j'ai vu quelqu'un taper une adresse mail dans le champ du code postal trois fois de suite.
+AUTRES: C'était le champ qui était mal placé.
+MOI: Qu'est-ce que l'intégrateur propose ?
+AUTRES: Il propose de la formation à distance. Des sessions d'une heure et demie en visio, chacun à son poste, sur la base de démonstration. C'est moins cher, parce qu'ils ne comptent pas le déplacement, et on peut les enregistrer pour les revoir.
+AUTRES: L'enregistrement, c'est intéressant pour les nouveaux qui arrivent après.
+AUTRES: Et pour l'équipe du matin qui ne peut pas être là l'après-midi.
+AUTRES: Personne ne revoit jamais les enregistrements.
+AUTRES: Moi je les revois. En accéléré.
+MOI: Côté budget et organisation, la formation à distance m'arrange bien. On n'a pas à bloquer des journées entières, on glisse une session quand le service est calme.
+AUTRES: « Quand le service est calme. » À l'expédition, c'est entre six heures et six heures et quart.
+AUTRES: Sur le principe, à distance, pourquoi pas.
+MOI: Alors pour le moment on part sur la formation à distance, et on construit le plan là-dessus.
+AUTRES: On part là-dessus.
+AUTRES: Mais pour les gars de l'entrepôt, il faudra trouver des postes au calme avec un casque.
+AUTRES: On n'a pas de casques.
+AUTRES: On a des casques antibruit.
+AUTRES: Ce n'est pas pareil.
+AUTRES: Et il y a la langue. Dans la démo, certains boutons étaient encore en anglais. « Post », « Draft ». Les gars de l'atelier, « draft », ils pensent à la bière.
+AUTRES: « Post », moi j'ai cru qu'il fallait l'envoyer par courrier.
+AUTRES: Il paraît que la version française est complète dans la version qu'on aura.
+AUTRES: Il paraît.
+AUTRES: Le vocabulaire aussi change. Ce qu'on appelle un « reliquat », eux ils appellent ça un « reste à livrer ». Et un avoir, c'est une « note de crédit ».
+AUTRES: Une note de crédit, on n'est pas une banque.
+AUTRES: Ça va faire drôle aux anciens.
+MOI: Sur le plan de formation lui-même : qui doit apprendre quoi, dans quel ordre, combien d'heures, à quelles dates. Amélie, c'est dans ton périmètre.
+AUTRES: Oui, c'est moi qui fais le plan de formation. Tu le veux pour quand ?
+MOI: Il faut que l'intégrateur réserve ses formateurs, et ils demandent un mois et demi de préavis. Le 20 janvier ?
+AUTRES: Le 20 janvier. D'accord, le plan de formation sera rédigé pour le 20 janvier.
+MOI: Merci Amélie.
+AUTRES: Est-ce qu'on fait des fiches de procédure ? Des modes d'emploi d'une page, avec des captures d'écran.
+AUTRES: Des captures d'écran qui seront fausses à la première mise à jour.
+AUTRES: Des captures fausses, c'est toujours mieux que rien.
+AUTRES: Quand j'ai été embauchée, on m'a formée en me disant « tu fais comme d'habitude ». C'était mon premier jour.
+AUTRES: Et moi, on m'a mise à côté de Michel. Il tapait tellement vite que je n'ai rien vu pendant une semaine.
+AUTRES: Michel connaissait tous les raccourcis.
+AUTRES: Michel avait inventé des raccourcis. Il y en a qui marchaient uniquement sur son clavier.
+AUTRES: Le clavier est parti avec lui, je crois.
+AUTRES: L'atelier avait fait des fiches plastifiées pour l'ancien. Il y en a une encore accrochée à côté de la scie, elle parle d'un menu qui n'existe plus depuis quatre ans.
+MOI: C'est une question à se poser, je n'ai pas d'avis tranché.
+AUTRES: Et il faut des relais dans les équipes. Quand quelqu'un est bloqué à sept heures du matin, il ne va pas appeler l'intégrateur, il va demander à son voisin. Autant que le voisin sache.
+AUTRES: Un référent par service. Un à la compta, un aux ventes, un à l'atelier, un à l'expédition, un aux achats.
+AUTRES: Et il faut les choisir bien, parce que si tu prends le plus ancien par réflexe, tu prends parfois celui qui est le plus fâché avec le changement.
+MOI: Amélie, est-ce que tu peux désigner un référent par service ? Ça va avec ton plan.
+AUTRES: Oui, je désigne un référent par service. Il faudra que je parle aux chefs d'équipe, mais c'est pour moi.
+MOI: Très bien. Et ces référents-là, ils auront du temps dégagé ?
+AUTRES: Ce serait bien qu'on leur dise clairement. Sinon ils feront ça en plus, et ils le vivront mal.
+AUTRES: Ils le vivront mal de toute façon les deux premières semaines.
+AUTRES: Je me souviens du changement de pointeuse. Pendant un mois il y a eu une feuille en papier à côté, au cas où, et les gens signaient la feuille et ne pointaient pas.
+AUTRES: On a toujours la feuille.
+AUTRES: Non.
+AUTRES: Si, elle est aimantée sur l'armoire électrique.
+AUTRES: Je ne veux pas que tu me dises des choses pareilles sur une armoire électrique.
+AUTRES: D'ailleurs, puisqu'on parle de faire des choses en plus. Est-ce qu'il y a une prime « survivant de la migration » ? Je demande pour un ami.
+AUTRES: Pour un ami qui s'appelle Laurent.
+AUTRES: Une prime, plus une médaille, plus la machine à café réparée.
+MOI: La prime, je la mets dans la même colonne que le parking : des choses très désirables sur lesquelles je n'ai strictement aucun pouvoir.
+AUTRES: C'est noté quelque part ?
+MOI: Ce n'est noté nulle part.
+AUTRES: J'aurai essayé.
+AUTRES: À la limite une caisse de chouquettes le matin de la bascule.
+AUTRES: Des chouquettes avec de la farine sur les claviers, très bonne idée.
+MOI: On revient à nos moutons. J'ai une question qui vient de la direction : est-ce qu'on est sûrs du choix du logiciel ? Parce qu'ils ont entendu des choses.
+AUTRES: Qu'est-ce qu'ils ont entendu ?
+MOI: Qu'un confrère a eu des ennuis avec le même.
+AUTRES: Le confrère de la zone industrielle ? Eux, ils ont démarré sans former personne et en plein mois de décembre. Ce n'est pas le logiciel.
+AUTRES: Franchement, quand je vois la note sur le connecteur bancaire et le prix du moindre développement, il y a des jours où je me dis qu'on aurait dû changer d'éditeur, prendre l'autre, le deuxième de l'appel d'offres.
+AUTRES: L'autre n'avait pas de gestion des nomenclatures. On l'a écarté pour ça.
+AUTRES: Ils disent qu'ils l'ont maintenant.
+AUTRES: Ils disent.
+AUTRES: C'était juste une remarque en l'air, je ne propose rien.
+MOI: D'accord. C'était une remarque, on en reste là.
+AUTRES: Et si on te demande pour le café, tu réponds quoi ?
+MOI: Que c'est hors périmètre.
+AUTRES: Est-ce que quelqu'un a regardé ce qui se passe si internet tombe ? Parce que le nouveau est hébergé. Si la fibre est coupée, on fait quoi, on ne sort plus de bons de livraison ?
+AUTRES: La fibre a été coupée une fois en trois ans, par la pelleteuse du parking.
+AUTRES: Elle est toujours là, la pelleteuse.
+AUTRES: On peut basculer sur le partage de connexion d'un téléphone.
+AUTRES: Pour quinze postes ?
+AUTRES: Pour les trois qui comptent.
+MOI: Je n'ai pas de réponse toute faite. C'est une vraie question, je la laisse ouverte.
+MOI: Bon. Maintenant qu'on a fait le tour, je voudrais revenir sur la date, parce que tout à l'heure on a dit 1er mars en hypothèse, et avec ce qu'on vient de se dire, je ne suis plus à l'aise.
+AUTRES: Moi non plus. Je fais le compte à voix haute. La base propre fin février. L'essai à blanc mi-février. Entre l'essai à blanc et le 1er mars, il reste deux semaines.
+AUTRES: Deux semaines pour corriger les rejets, refaire un essai si nécessaire, et former tout le monde.
+AUTRES: Et la base ne sera propre qu'à la fin février, donc le 1er mars on importe une base qui a été finie la veille.
+AUTRES: Présenté comme ça, c'est ridicule.
+AUTRES: Et les formateurs, avec leur mois et demi de préavis, à partir du 20 janvier, ça nous met début mars pour la première session.
+MOI: Ah oui. Ça, je ne l'avais pas vu. La formation commencerait après le démarrage.
+AUTRES: Formidable.
+AUTRES: C'est original.
+AUTRES: C'est le même genre de planning que les travaux du parking.
+AUTRES: Ils ont tracé les places avant de goudronner.
+AUTRES: Ils ont vraiment fait ça ?
+AUTRES: Va voir. Il y a une demi-place handicapé qui finit dans le gravier.
+AUTRES: Bref. On ne fait pas pareil.
+MOI: Donc le 1er mars ne tient pas. Qu'est-ce qui tient ? Avril, mai, juin ?
+AUTRES: Mai, c'est le salon. On n'y touche pas.
+AUTRES: Juin, c'est la grosse saison de livraison. Et après c'est l'été, les intérimaires, les congés, et on se retrouve en septembre.
+AUTRES: Le 1er avril, c'est un début de trimestre. Pour la compta c'est propre, je reprends un trimestre complet et basta.
+AUTRES: Le 1er avril, sérieusement ? Les gars vont croire que c'est un poisson.
+AUTRES: Ils le croiront surtout si ça ne marche pas.
+AUTRES: C'est un mercredi ou quelque chose comme ça, non ?
+AUTRES: Je ne sais pas, je n'ai pas le calendrier sous les yeux.
+MOI: Peu importe le jour. Avec un démarrage au 1er avril, on a un mois complet après le nettoyage de la base, six semaines après l'essai à blanc, et la formation a le temps de se faire en mars.
+AUTRES: Et ça laisse avril pour absorber les problèmes avant le salon.
+AUTRES: Oui. Moi ça me va très bien.
+AUTRES: Pareil.
+AUTRES: Côté technique, c'est beaucoup plus raisonnable.
+MOI: Alors on le dit clairement, et on arrête de tourner : la bascule se fait le 1er avril. Pas le 1er mars. C'est acté pour tout le monde ?
+AUTRES: Acté.
+AUTRES: Oui, 1er avril.
+AUTRES: 1er avril.
+AUTRES: Avec un poisson dans le dos de chacun.
+MOI: Cela dit, ça change le planning que la direction a en tête, ils attendent toujours mars. C'est à moi de leur expliquer. Je présente le nouveau planning à la direction jeudi prochain, ils ont leur réunion mensuelle, je demande un quart d'heure.
+AUTRES: Tu vas te faire cuisiner.
+MOI: Probablement.
+AUTRES: Mets le schéma avec les deux semaines entre l'essai et le 1er mars, ça parle tout seul.
+MOI: C'est vrai que ça parle tout seul.
+AUTRES: Puisqu'on est sur le 1er avril, il y a un sujet compta que je veux poser maintenant. La fin mars. Si les gens continuent de saisir des factures et des règlements dans l'ancien jusqu'au 31 au soir, je ne peux pas arrêter des soldes propres à reprendre.
+AUTRES: Il te faut combien ?
+AUTRES: Deux jours. Les deux derniers jours de mars, plus aucune saisie comptable. Je sors les balances, on les charge, on contrôle.
+AUTRES: Et les factures qui partent ces jours-là ?
+AUTRES: Elles attendent le 1er avril et elles sont faites dans le nouveau.
+AUTRES: Les clients paieront deux jours plus tard. On survivra.
+AUTRES: Et les bons de livraison ? Parce que les camions, eux, ils partent.
+AUTRES: Je parle des saisies comptables. Les expéditions continuent. On ne ferme pas l'usine.
+AUTRES: J'ai juste peur qu'il y en ait qui empilent toutes leurs factures en retard sur le 28.
+AUTRES: Ils les empilent déjà.
+MOI: Donc on gèle les saisies comptables les deux derniers jours de mars. Tout le monde est d'accord ?
+AUTRES: D'accord.
+AUTRES: Oui, il le faut.
+MOI: C'est décidé : gel des saisies comptables les deux derniers jours de mars.
+AUTRES: Je voudrais revenir sur la formation, moi aussi, parce que ça me travaille depuis tout à l'heure.
+MOI: Vas-y, Amélie.
+AUTRES: À distance, je n'y crois pas. J'ai repensé à la démonstration en visio de la semaine dernière. On était six, au bout de vingt minutes il y en avait deux qui répondaient à leurs mails et un qui était parti signer un bon.
+AUTRES: C'était moi.
+AUTRES: Je sais.
+AUTRES: C'est vrai que quand le formateur ne voit pas ton écran, tu peux être perdu pendant une demi-heure sans que personne ne s'en rende compte.
+AUTRES: Et aujourd'hui même, regarde : on a passé les cinq premières minutes à savoir qui entendait qui.
+AUTRES: Et moi j'ai toujours mon rectangle noir par moments.
+AUTRES: Pour l'entrepôt, à distance, c'est mort. Ils ont besoin que quelqu'un soit à côté et leur dise « là, clique là ».
+MOI: Ça coûte plus cher, les formateurs sur place.
+AUTRES: De combien ?
+MOI: Le déplacement et la journée, je n'ai plus le chiffre exact, mais ce n'est pas le double. Et à côté d'une semaine où personne ne sait faire un bon, c'est peu.
+AUTRES: Alors en présentiel, et en petits groupes. Pas vingt personnes devant un vidéoprojecteur.
+AUTRES: Des groupes de huit, c'est bien. Au-delà, le formateur ne peut pas suivre les écrans.
+AUTRES: Huit, avec un référent dans chaque groupe.
+MOI: Alors on change ce qu'on avait dit tout à l'heure : on abandonne la formation à distance. La formation se fait en présentiel, par groupes de huit. Ça vous va ?
+AUTRES: Oui.
+AUTRES: Oui, beaucoup mieux.
+AUTRES: Ça va.
+AUTRES: Mon plan sera construit comme ça.
+MOI: Acté. Présentiel, groupes de huit.
+AUTRES: Et on fait ça où ? Parce que la salle du fond résonne, la salle de pause sent la soupe, et le bureau d'à côté est plein de cartons.
+AUTRES: Il faudrait la grande salle de l'étage, avec les tables en U. Mais elle est prise tout le temps par les commerciaux.
+MOI: Je m'occupe de la salle. Je réserve la salle de formation, je sais à qui parler.
+AUTRES: Avec des prises. La dernière fois il y avait deux prises pour dix portables.
+AUTRES: Et du chauffage.
+AUTRES: En mars, ça devrait aller.
+AUTRES: Tu n'as jamais passé un mois de mars dans la grande salle.
+AUTRES: Il y a un radiateur sur trois qui marche, et il est sous la fenêtre qui ne ferme pas.
+AUTRES: Donc il chauffe la rue.
+AUTRES: Avec beaucoup de dévouement.
+AUTRES: Et le vidéoprojecteur fait tout en vert depuis qu'il est tombé.
+AUTRES: Il n'est pas tombé, quelqu'un s'est pris les pieds dans le câble.
+AUTRES: Ce qui l'a fait tomber.
+MOI: Prises, chauffage, c'est noté. Est-ce qu'il reste des sujets ?
+AUTRES: Le repas de fin d'année. C'est un sujet.
+AUTRES: C'est le seul sujet qui intéresse l'atelier en ce moment.
+AUTRES: L'an dernier il y avait une raclette dans la salle du fond, et la salle a senti le fromage jusqu'en février.
+AUTRES: C'est peut-être pour ça qu'elle résonne.
+AUTRES: Le fromage ne fait pas résonner.
+AUTRES: Et il y a aussi la porte coupe-feu de la réception qui ne ferme plus. Ce n'est pas l'ordre du jour, mais chaque fois qu'un camion recule, les bons s'envolent.
+MOI: Ce n'est pas l'ordre du jour du tout.
+AUTRES: Je sais. Ça m'a fait du bien de le dire.
+AUTRES: J'ai une anecdote, pas un sujet. Ce matin un chauffeur m'a demandé si avec le nouveau logiciel il aurait toujours son café à la réception.
+AUTRES: Qu'est-ce que tu lui as répondu ?
+AUTRES: Que la machine était en panne.
+AUTRES: La boucle est bouclée.
+AUTRES: Moi j'ai une question pratique : le support de l'éditeur, après le démarrage, il répond le samedi ? Parce qu'on a parfois des expéditions le samedi.
+MOI: Je ne sais pas. Je crois que non, mais je ne voudrais pas affirmer.
+AUTRES: Et l'ancien contrat de maintenance, il se renouvelle tout seul en janvier ou pas ?
+AUTRES: Aucune idée.
+AUTRES: Et les licences, on en a pris combien, finalement ? Vingt ou vingt-cinq ?
+AUTRES: J'ai entendu les deux.
+MOI: Moi aussi. Je n'ai pas le bon de commande devant moi.
+AUTRES: Bon.
+MOI: Très bien. Merci à tous, on a bien avancé. On a même à peu près tenu l'heure.
+AUTRES: À peu près.
+AUTRES: Merci. Je retourne à mon trottoir, je vais voir si le camping-car a bougé.
+AUTRES: Bonne journée.
+AUTRES: Salut. Claire, ton image est figée.
+AUTRES: Je ne suis pas figée, je cherche le bouton pour partir.
+AUTRES: En bas, au milieu, le rouge.
+AUTRES: Ah oui. Merci.
+MOI: Salut à tous.

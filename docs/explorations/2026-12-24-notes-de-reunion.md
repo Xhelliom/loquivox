@@ -158,6 +158,10 @@ comprises.
 
 L'audio ne sort dans aucun cas.
 
+**Mesuré ensuite (24/12)** — [rapport du banc](2026-12-24-banc-notes/rapport.md) :
+sur 30 min fictives, Qwen3-14B local trouve 8 décisions sur 8 et 13 actions sur
+13, en 7 à 11 min de processeur ; 60 min reste à mesurer pour lui.
+
 ## 5. Conserver et effacer
 
 - Volume : 115 Mo par heure et par piste (16 kHz, 16 bits) ; le texte, moins de

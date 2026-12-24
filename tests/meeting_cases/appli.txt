@@ -1,0 +1,178 @@
+MOI: Bon, est-ce que tout le monde m'entend ? Je lance, hein. Karim, on te voit mais on t'entend pas, là.
+AUTRES: Attends... voilà. Et là ? C'est le casque, il s'était reconnecté sur l'ordinateur de la maison, enfin sur l'autre, bref.
+MOI: Là c'est parfait. Julie, tu es avec nous ?
+AUTRES: Oui oui, je suis là. J'ai juste pas de caméra ce matin, elle veut pas, elle me met un écran noir, j'ai redémarré deux fois.
+AUTRES: C'est pas plus mal, moi j'ai une tête de lendemain de tempête. Vous avez eu le vent cette nuit ? J'ai ma poubelle qui a traversé la rue, je l'ai retrouvée devant chez le voisin, ouverte évidemment.
+MOI: Chez moi c'est surtout la pluie. Thomas, t'es arrivé au bureau finalement ?
+AUTRES: Oui, trempé, mais oui. Et la machine à café est en panne, je le signale pour l'ambiance. Elle affiche « détartrage » depuis lundi et personne ne détartre.
+AUTRES: C'est toujours comme ça, chacun attend que l'autre le fasse. Moi j'ai amené ma cafetière italienne, je dis ça, je dis rien.
+MOI: Bon, allez, on a une demi-heure. Le point du jour c'est l'application de réservation, la version 2. Je voudrais qu'on fasse le tour : où on en est sur le calendrier, l'écran de réservation, l'hébergement, et puis la date, parce que la date, voilà, je suis un peu inquiet. Karim, tu veux commencer par le calendrier ?
+AUTRES: Ouais. Alors, le calendrier. Globalement ça marche, la vue semaine, la vue mois, les créneaux grisés quand c'est complet, tout ça c'est bon. Le truc qui coince, c'est les fuseaux horaires. Enfin, le fuseau. Quand le serveur enregistre un créneau, il le stocke en temps universel, ça c'est normal, mais à l'affichage, sur certains téléphones, il réapplique le décalage une deuxième fois. Du coup tu réserves la salle des fêtes à quatorze heures, et dans ta confirmation tu lis quinze heures.
+MOI: Ah oui, ça c'est embêtant.
+AUTRES: C'est très embêtant. Imagine la personne qui réserve le gymnase pour un anniversaire, elle arrive une heure après, il y a déjà le club de judo dedans.
+AUTRES: Et ça le fait sur tous les téléphones ou que sur certains ?
+AUTRES: Que sur certains. Je l'ai reproduit sur un vieux Android et sur l'iPad de ma belle-mère, ne me demandez pas pourquoi j'avais l'iPad de ma belle-mère. Sur mon téléphone à moi, rien, tout est nickel. C'est vicieux.
+MOI: Et le changement d'heure, ça joue ? Parce qu'on va avoir des réservations en mars, avril...
+AUTRES: Justement, c'est ce qui me fait peur. En hiver on a une heure de décalage, en été deux, donc si la correction est faite à la va-vite, ça va re-casser fin mars. Il faut faire ça proprement, avec la zone Europe slash Paris partout, et pas un décalage en dur.
+MOI: D'accord. Donc ce bug, moi j'ai besoin qu'il soit réglé vite, parce que la mairie va faire ses essais dessus. Karim, tu peux le corriger avant vendredi ?
+AUTRES: Vendredi... oui. Oui, c'est jouable. Je m'y mets et je corrige ça avant vendredi.
+MOI: Super, merci Karim. Le reste du calendrier, rien à signaler ?
+AUTRES: Le reste, non. Ah si, une question : les jours fériés, on les grise automatiquement ou c'est la mairie qui les saisit à la main ?
+MOI: Alors ça... bonne question. Je sais pas. Dans la réunion d'octobre, madame la directrice des services disait que certaines salles sont louées les jours fériés, justement, pour les associations. Donc pas automatiquement, je pense. Mais honnêtement je sais pas.
+AUTRES: Parce que la salle polyvalente, le quatorze juillet, chez moi, elle est prise par le comité des fêtes tous les ans.
+AUTRES: Chez moi aussi. Et le premier mai il y a le vide-grenier.
+AUTRES: Le vide-grenier, d'ailleurs, l'année dernière, il y avait une dame qui vendait exactement le même service à raclette que moi. Trois euros. Ça m'a vexée, je l'avais payé quarante.
+AUTRES: Tu l'as racheté ?
+AUTRES: Évidemment pas. Enfin... si. Pour les grandes tablées.
+MOI: On s'égare. Gentiment, mais on s'égare. Ce que je retiens, c'est que les jours fériés on peut pas décider à leur place, et que pour l'instant on sait pas.
+MOI: Bon, on laisse la question ouverte, on n'a pas la réponse ce matin. Julie, l'écran de réservation ?
+AUTRES: Alors, le parcours de réservation, les trois premières étapes sont validées : tu choisis le lieu, tu choisis le créneau, tu remplis le motif. Là où j'ai un trou, c'est la toute fin. L'écran de confirmation, aujourd'hui, c'est une ligne de texte qui dit « votre demande a été prise en compte » et c'est tout. Pas de récapitulatif, pas le nom de la salle, pas l'heure, rien.
+AUTRES: C'est moi qui l'ai fait, cet écran, c'était pour tester. Je l'assume. Il est moche.
+AUTRES: Il est très moche, Thomas.
+AUTRES: Il remplit sa fonction.
+AUTRES: Il remplit rien du tout, justement ! Les gens vont cliquer trois fois sur le bouton parce qu'ils croient que ça a pas marché. Et après on a trois réservations.
+MOI: Oui, et la mairie va nous appeler pour les doublons. Julie, il nous faut des maquettes de cet écran-là. Tu peux les préparer pour quand ?
+AUTRES: Les maquettes de l'écran de confirmation... pour mardi, je peux. Je fais la version téléphone et la version ordinateur, avec le récapitulatif, le bouton pour ajouter à son agenda, et le message qui dit clairement que la demande est en attente de validation, parce que c'est ça aussi le piège, les gens pensent que c'est réservé alors que c'est juste demandé.
+MOI: Parfait, mardi. Merci Julie. Et insiste bien sur le « en attente », la mairie y tient beaucoup.
+AUTRES: Oui, en gros et en couleur.
+AUTRES: En parlant de couleur, j'ai une idée. Enfin, une idée, un truc que j'ai essayé hier soir. Un mode sombre.
+AUTRES: Oh non.
+AUTRES: Attends, attends. Ça m'a pris une heure, c'est pas grand-chose, on inverse les fonds, on garde le bleu de la commune en accent, et pour les gens qui réservent le soir dans leur canapé, c'est quand même plus agréable.
+AUTRES: C'est une heure pour le prototype. Après il faut vérifier les contrastes sur tous les écrans, l'accessibilité, et pour une mairie, l'accessibilité c'est pas optionnel, ils ont des obligations. Le bleu de la commune sur fond noir, ça passe pas, je te le dis tout de suite, c'est illisible.
+MOI: Et personne nous l'a demandé, en fait. Moi je préfère qu'on le mette pas. On a assez à faire avec ce qui est demandé.
+AUTRES: Bon. Bon, je le retire. Il restera dans un coin de mon ordinateur, avec mes autres œuvres incomprises.
+AUTRES: On lui fera une exposition.
+MOI: Allez. Julie, pendant qu'on est sur toi, il y avait autre chose ?
+AUTRES: La page d'accueil. Je la trouve triste. La grande photo de l'hôtel de ville sous la pluie, là, elle donne pas envie. Et les trois pavés en dessous, « réserver », « mes demandes », « contact », on dirait un formulaire des impôts. Un jour, peut-être, il faudrait la repenser complètement.
+MOI: Un jour, peut-être, oui. Je dis pas que t'as tort, mais là c'est pas le sujet, elle fait le travail.
+AUTRES: Non non, c'est pas pour maintenant, c'est juste que je souffre quand je la vois.
+AUTRES: La photo, c'est le maire qui l'a choisie, je crois. Donc doucement.
+AUTRES: Ah. Elle est magnifique, cette photo.
+MOI: Voilà. Très belle lumière. Bon, et la communication autour du lancement, on avait dit que la newsletter aux associations devait annoncer l'arrivée de la nouvelle version.
+AUTRES: C'est fait, ça. Je l'ai envoyée la semaine dernière, la newsletter, mardi ou mercredi, je sais plus. À toutes les associations de la liste. J'ai même eu des retours, le club de pétanque demande s'il pourra réserver le terrain.
+MOI: Ah, très bien, j'avais pas vu passer. Merci. Et il dit quoi exactement, le club de pétanque ?
+AUTRES: Il dit, je cite, « est-ce que le boulodrome sera dans la machine ». Voilà.
+AUTRES: Est-ce que le boulodrome est dans la machine, Karim ?
+AUTRES: Le boulodrome est pas dans la machine. Enfin, pas dans la liste des équipements qu'on a reçue. Après c'est un terrain extérieur, est-ce que ça se réserve seulement ? Aucune idée.
+MOI: Pareil, je sais pas. C'est la mairie qui fixe la liste, nous on affiche ce qu'ils nous donnent. Bon. Thomas, à toi : la partie inscription. Tu m'avais parlé d'un problème avec les SMS.
+AUTRES: Oui. Alors, aujourd'hui, pour créer son compte, on peut s'inscrire soit par courriel soit par numéro de téléphone avec un code par SMS. Et le SMS, c'est un cauchemar. Le prestataire facture chaque envoi, il y a des délais, des fois le code arrive au bout de dix minutes, la session a expiré, la personne redemande un code, ça refacture, et les anciens forfaits avec les numéros courts bloqués, ça arrive même pas.
+AUTRES: Ma mère a jamais reçu un code de sa vie, je crois.
+AUTRES: Et en plus il faut gérer le numéro qui change, le numéro partagé dans un couple, les mineurs... Et niveau données personnelles, ça nous fait un prestataire de plus à déclarer.
+MOI: Ça représente combien d'inscriptions, sur la version actuelle ?
+AUTRES: De mémoire, moins d'une sur dix passe par le téléphone. Et dans celles-là, il y en a beaucoup qui échouent et qui recommencent par courriel ensuite.
+MOI: Et les gens qui ont pas d'adresse électronique ? Parce qu'il y en a, des personnes âgées...
+AUTRES: Ils vont à l'accueil de la mairie, comme aujourd'hui. L'agent saisit la réservation pour eux, ça existe déjà dans l'interface d'administration.
+AUTRES: Et honnêtement, la plupart ont au moins l'adresse d'un enfant ou d'un petit-fils.
+MOI: D'accord. Alors on tranche : on supprime l'inscription par SMS, on garde uniquement le courriel. Tout le monde est d'accord ?
+AUTRES: Oui.
+AUTRES: Oui, moi ça m'enlève un écran, je suis ravie.
+AUTRES: Très d'accord.
+MOI: C'est acté. Plus de SMS à l'inscription, courriel seulement. Ensuite... le paiement. Parce que j'ai eu la demande de la comptable de la mairie, enfin une remarque : pour les grandes salles, la location c'est trois cents, quatre cents euros, et elle se demandait si les gens pourraient payer en trois fois.
+AUTRES: Aïe.
+AUTRES: Techniquement le prestataire de paiement le propose, hein. Mais c'est pas juste cocher une case. Il faut gérer l'échéance qui échoue, l'annulation après la première mensualité, le remboursement partiel, et surtout la régie de la mairie, comment elle encaisse ça en comptabilité publique, je n'en ai pas la moindre idée.
+AUTRES: Et l'écran de paiement, il faut l'expliquer, les dates des prélèvements, les conditions... C'est pas deux maquettes, c'est six.
+MOI: Et la caution, on en fait quoi dans ce cas-là ? Non, ça devient une usine. La comptable disait que c'était un confort, pas une exigence.
+AUTRES: Alors non. Franchement, non.
+MOI: Oui. Pas de paiement en plusieurs fois dans cette version. On paie en une fois. Ce qui se passera plus tard, on n'en sait rien, mais pour la version 2, c'est non.
+AUTRES: Ça me va très bien.
+AUTRES: Le paiement en une fois, lui, il est testé, il marche. J'ai fait des essais avec la carte bancaire de test, celle qui refuse aussi, pour voir le message d'erreur.
+AUTRES: Le message d'erreur dit « erreur », Thomas.
+AUTRES: C'est exact et concis.
+AUTRES: Les gens vont savoir si c'est leur carte, le réseau, la banque ? Non. Ils vont lire « erreur » et ils vont recommencer en tapant plus fort.
+AUTRES: C'est une technique qui marche très bien sur les télécommandes.
+AUTRES: Et sur la machine à café, visiblement pas, j'ai essayé ce matin.
+MOI: Bon... je note rien là-dessus, tu vois bien ce que je pense. Passons à l'hébergement. Karim, tu avais regardé un autre hébergeur.
+AUTRES: Oui, j'avais regardé, par curiosité surtout. Il y en a un, français, avec les données dans la région, un peu moins cher sur le papier, et des sauvegardes plus fines. Le nôtre, il est correct, sans plus. On a eu la coupure de novembre, deux heures un dimanche.
+AUTRES: C'était pas eux, la coupure de novembre, c'était le certificat qu'on avait pas renouvelé.
+AUTRES: ... C'est vrai. C'était le certificat. Je retire ce que j'ai dit sur novembre.
+AUTRES: Et migrer en pleine préparation de la version 2, ça veut dire changer la base de place, refaire la configuration des envois de courriels, les tâches de nuit, les noms de domaine avec le service informatique de la mairie qui met trois semaines à répondre...
+MOI: Moi je vois surtout le risque. On change pas le moteur pendant qu'on roule.
+AUTRES: Sur le fond je suis d'accord. Peut-être après le printemps, quand le gros des réservations d'été sera passé.
+MOI: Alors on dit ça : on garde l'hébergement actuel, et pas de migration avant juin au moins. Après juin on pourra reposer la question, mais d'ici là on n'en parle plus.
+AUTRES: Vendu.
+AUTRES: Vendu aussi.
+MOI: Et dans le même sujet, le contrat avec l'hébergeur arrive à sa date anniversaire, je sais plus exactement quand, au printemps je crois. Il y a une clause de reconduction tacite et une histoire d'engagement de disponibilité que j'ai jamais lue jusqu'au bout. Je vais le relire, ce contrat. Je le prends pour moi.
+AUTRES: Regarde la partie sur les sauvegardes, je suis pas sûr qu'elles soient incluses au-delà de sept jours.
+MOI: Oui, c'est bien pour ça. Je note : relire le contrat d'hébergement, c'est moi.
+AUTRES: Il fait combien de pages ?
+MOI: Trente-deux, en petits caractères. Priez pour moi.
+AUTRES: Bon courage.
+AUTRES: Au fait, petite digression, mais vous avez vu que la boulangerie en bas du bureau ferme ? Définitivement.
+AUTRES: Non ! Celle avec les fougasses ?
+AUTRES: Celle avec les fougasses. Elle part à la retraite, personne reprend.
+AUTRES: C'est dramatique, ça. C'est plus grave que le fuseau horaire.
+AUTRES: Il paraît que ça va devenir une agence immobilière. La troisième de la rue.
+AUTRES: On mangera des compromis de vente à midi.
+AUTRES: Attendez, je vous ai perdus, là... Allô ? Vous êtes tous figés. Julie, on dirait un portrait.
+MOI: Julie a pas de caméra, c'est sa photo de profil.
+AUTRES: Ah. Oui. Bon. Alors elle est très figée, sa photo.
+AUTRES: C'est le réseau du bureau, ça fait ça dès que quelqu'un synchronise un gros dossier à côté.
+MOI: On observe une minute de silence après la réunion. Revenons-en aux performances. Thomas, l'an dernier, à l'ouverture des inscriptions pour les créneaux des associations, le site était tombé.
+AUTRES: Oui, la version 1, en janvier. Tout le monde s'est connecté le même matin à neuf heures, parce que la mairie avait annoncé l'heure exacte. La base a saturé, il y avait une requête qui allait chercher tout l'historique à chaque affichage du calendrier. Elle est corrigée, mais on a jamais mesuré combien de personnes en même temps on peut encaisser avec la version 2.
+MOI: Il nous faut des tests de charge, alors. Avant la mise en production, évidemment.
+AUTRES: Oui. Alors, moi là, avec les congés de fin d'année, je peux pas avant janvier. La semaine du 4 janvier, je suis là, au calme, et l'environnement de recette sera libre. Je lance les tests de charge cette semaine-là.
+MOI: Semaine du 4 janvier, les tests de charge, c'est Thomas. Parfait. Tu simules quoi, deux cents personnes ?
+AUTRES: Je monterai par paliers, cinquante, cent, deux cents, cinq cents, et on voit où ça casse. Deux cents c'est ce qu'on a eu l'an dernier au pic, à peu près.
+AUTRES: Et le prestataire de paiement, tu tapes pas dessus, hein. Ils bloquent le compte si on fait du volume sur leur bac à sable.
+AUTRES: Non non, le paiement je le simule. Je suis pas fou.
+MOI: Bon. Et du coup, ça m'amène au sujet qui fâche : la date. On avait annoncé la mise en production de la version 2 le 7 janvier.
+AUTRES: Le 7, avec des tests de charge la semaine du 4... ça tient pas. Si on trouve un problème le mercredi, on a une journée pour le corriger.
+AUTRES: Et moi les maquettes c'est mardi, mais après il faut les intégrer, et la mairie doit les voir.
+AUTRES: Et le 7 janvier, c'est la semaine de la rentrée, à l'accueil de la mairie ils sont débordés, les agents auront pas eu le temps de se former sur la nouvelle interface d'administration. Déjà qu'ils étaient pas enthousiastes.
+MOI: Si on décale d'une semaine, au 14, ça vous laisse de l'air ?
+AUTRES: Une semaine, oui. Ça laisse le temps de corriger ce que les tests vont sortir.
+AUTRES: Moi ça me va.
+AUTRES: Et ça tombe avant l'ouverture des créneaux des associations, qui est fin janvier, donc on est encore dans les clous. Au-delà du 14, par contre, ce serait trop juste pour eux.
+MOI: Alors on acte : la mise en production de la version 2 est reportée au 14 janvier, au lieu du 7. Et la mairie, c'est moi qui la préviens du report. C'est mon rôle, et je préfère que ça vienne de moi, avec les explications, plutôt qu'ils l'apprennent au détour d'un message.
+AUTRES: Tu vas avoir droit au « mais on l'avait annoncé au conseil municipal ».
+MOI: Sûrement. J'expliquerai que c'est une semaine et que c'est pour éviter de revivre le matin de l'an dernier. Ils s'en souviennent très bien, l'adjoint a répondu au téléphone toute la journée.
+AUTRES: Ça, comme argument, c'est imparable.
+AUTRES: Il m'en a parlé à la boulangerie, d'ailleurs, l'adjoint. Il m'a dit qu'il avait encore des cauchemars avec le téléphone qui sonne. Et puis il m'a parlé de ses tomates pendant un quart d'heure, donc je sais pas ce qui le traumatise le plus.
+AUTRES: Ses tomates, à tous les coups. Il a eu le mildiou.
+AUTRES: En décembre il parle encore de son mildiou ?
+AUTRES: C'est un homme fidèle.
+AUTRES: Est-ce qu'on laisse la version 1 ouverte jusqu'au 14 ?
+MOI: Oui, forcément, elle tourne, on la coupe pas avant d'avoir la nouvelle. Et les réservations déjà faites, elles sont reprises ?
+AUTRES: La reprise des données, je l'ai essayée deux fois sur une copie. La deuxième fois c'est passé sans erreur. Il y avait juste des vieilles réservations avec une salle qui existe plus, l'ancienne salle paroissiale, je les ai mises en archive.
+MOI: Très bien. Alors, il reste quoi... La documentation. Les partenaires, l'office de tourisme et la communauté de communes, veulent interroger les disponibilités depuis leurs propres sites. On a une API, mais elle est documentée nulle part.
+AUTRES: Elle est documentée dans ma tête.
+AUTRES: C'est bien ce qui inquiète tout le monde.
+AUTRES: Allez, je veux bien m'en charger. Je peux écrire la doc de l'API, ça me changera.
+MOI: Merci Thomas, c'est gentil.
+AUTRES: Après, Thomas, sans vouloir te couper l'herbe sous le pied... tu as déjà les tests de charge. Et les points d'entrée, c'est moi qui les ai écrits, tu vas passer ton temps à me demander ce que renvoie tel champ.
+AUTRES: C'est pas faux. Il y a un champ qui s'appelle « dispo2 », je sais toujours pas ce qu'il fait.
+AUTRES: « dispo2 », c'est les disponibilités après prise en compte des créneaux de ménage.
+AUTRES: Voilà. Prends-la, Karim.
+AUTRES: Ok, je la prends. La documentation de l'API pour les partenaires, c'est pour moi.
+MOI: Donc c'est Karim qui écrit la documentation, pas Thomas. C'est noté. Et tu mettras un mot sur « dispo2 », pitié.
+AUTRES: Un mot, un seul. Peut-être deux, c'est un champ compliqué.
+AUTRES: Est-ce qu'on leur donne accès aux noms des gens qui réservent, aux partenaires ?
+MOI: Non, jamais, juste libre ou occupé. Enfin c'est comme ça que c'est fait, non ?
+AUTRES: Oui, c'est comme ça aujourd'hui, l'API renvoie que les créneaux, aucune donnée personnelle.
+MOI: Bien. Autre chose qui traîne : la foire aux questions. Celle en ligne parle encore de l'ancienne version, il y a des captures d'écran qui ressemblent plus à rien, et elle explique comment recevoir son code par SMS, donc là, forcément, ça va plus du tout. Il faut la mettre à jour pour la version 2. Quelqu'un ?
+AUTRES: Oui, je m'en occupe.
+MOI: Parfait, merci. Je la mets dans la liste.
+AUTRES: Il y a aussi la question sur la caution, dans la foire aux questions, qui est fausse depuis le changement de tarif, le montant c'est plus le même.
+MOI: Oui, ça fait partie de la mise à jour, c'est le même document. Bon, il nous reste... cinq minutes. Est-ce qu'il y a des choses qu'on a oubliées ?
+AUTRES: Les courriels qui partent en indésirables. Chez certains fournisseurs, la confirmation arrive dans les spams. C'était déjà le cas avec la version 1. Est-ce qu'on sait d'où ça vient ?
+AUTRES: En partie des enregistrements du domaine, c'est le service informatique de la mairie qui les gère. En partie de la mauvaise humeur des messageries. Je sais pas quelle part est quoi.
+MOI: Et maintenant qu'on passe tout par courriel, c'est plus sensible qu'avant.
+AUTRES: Oui, c'est sûr. Après sur les essais de la semaine dernière, c'est arrivé normalement chez les trois fournisseurs que j'ai testés. Est-ce que c'est représentatif ? Aucune idée.
+MOI: On n'a pas la réponse aujourd'hui, on la laisse ouverte. Autre chose ?
+AUTRES: Est-ce que la mairie a dit quelque chose sur les tarifs différenciés ? Habitants, pas habitants ?
+MOI: Ils en ont parlé, mais le conseil municipal n'a pas voté. Donc pour l'instant, on ne touche à rien, ce n'est pas à nous de décider, et je n'en sais pas plus.
+AUTRES: Parce que mon beau-frère habite à deux cents mètres de la limite de la commune et il loue la salle tous les ans, il va faire un scandale.
+AUTRES: Ton beau-frère, ta belle-mère, on connaît toute la famille.
+AUTRES: C'est une petite commune.
+MOI: Et la visio de la semaine dernière avec eux, au fait, c'était une catastrophe, on entendait que l'aspirateur.
+AUTRES: C'était la femme de ménage dans la salle du conseil. L'adjoint a continué à parler comme si de rien n'était pendant dix minutes.
+AUTRES: J'ai rien compris de ses dix minutes. J'ai hoché la tête.
+AUTRES: Tu avais coupé ta caméra, Julie.
+AUTRES: J'ai hoché la tête intérieurement.
+MOI: Bon. Je récapitule vite fait pour être sûr. Mise en production au 14 janvier au lieu du 7. Pas de paiement en plusieurs fois dans cette version. On reste chez notre hébergeur, pas de migration avant juin au moins. Et on enlève l'inscription par SMS, courriel seulement. Côté actions : Karim, le bug de fuseau avant vendredi, et la documentation de l'API pour les partenaires. Julie, les maquettes de l'écran de confirmation pour mardi. Thomas, les tests de charge la semaine du 4 janvier. Moi, je préviens la mairie du report et je relis le contrat d'hébergement. Et la foire aux questions à mettre à jour.
+AUTRES: C'est bon pour moi.
+AUTRES: Pour moi aussi.
+AUTRES: Pareil. Et si quelqu'un sait détartrer une machine à café, qu'il se manifeste.
+MOI: Ça, je ne le note pas. Merci à tous, bonne journée, et restez au sec.
+AUTRES: Salut !
+AUTRES: Bonne journée.
