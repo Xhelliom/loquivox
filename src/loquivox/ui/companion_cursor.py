@@ -18,10 +18,16 @@ and a short line of text.
     g = cursor.act((812, 430), "click", "Ouvrir « Fichiers »")
     if g.wait() != "stopped":      # "posed": the tip is on the target; "absent": no cursor
         click(812, 430)
+    cursor.rest("Réflexion…", 60)  # it stays there, waiting, until told otherwise
     cursor.erase()                 # before any whole-screen capture
     cursor.stop()                  # everything off, at once
 
-``act``, ``finish``, ``stop`` and ``erase`` can be called from any thread;
+A gesture alone leaves by itself. One made with ``hold`` is part of a task: the
+cursor stays on the target, waiting, for the next ``act`` to take it elsewhere;
+``rest`` changes its words, ``finish`` lets it go, and ``hold`` seconds without
+any of them do too.
+
+``act``, ``rest``, ``finish``, ``stop`` and ``erase`` can be called from any thread;
 ``wait`` from any thread but the GTK one (use ``on_posed`` there). An unknown
 position (None, not finite, on no screen) or a compositor without layer-shell
 means no cursor at all, never an approximate one: the gesture ends "absent". A
@@ -190,6 +196,11 @@ def theme_color() -> tuple:
     return cb.STATES["idle"]
 
 
+def _short(text: str) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= TEXT_MAX else text[:TEXT_MAX - 1] + "…"
+
+
 HIDDEN_PAST, SHOWN_PAST = 6.0, 32.0      # px past the bubble's rim: not drawn / fully
 
 
@@ -294,6 +305,11 @@ class CompanionCursor:
         self._home = None                        # (centre, radius) of the bubble
         self._returning = False                  # flying back into it
         self._entering = False                   # it was not on screen: it grows in
+        self._erased = False                     # taken off for a capture only: ``rest`` puts it back
+        self._hold = 0.0                         # s it stays after the gesture (0: it leaves)
+        self._until = math.inf                   # monotonic time it leaves by itself
+        self._winding: Optional[float] = None    # when the typing stopped, before the waiting
+        self._linger = LINGER
         try:
             theme_color()                        # the first import costs a gesture's time
         except Exception:
@@ -301,9 +317,10 @@ class CompanionCursor:
 
     # ------------------------------------------------------------ any thread
     def act(self, position: Optional[Point], gesture: str = "click", text: str = "",
-            *, on_posed: Optional[Callable[[], None]] = None) -> Gesture:
+            *, on_posed: Optional[Callable[[], None]] = None, hold: float = 0.0) -> Gesture:
         """Go there and make the gesture. ``on_posed`` runs on the GTK thread, at the
-        moment to click: keep it short (hand the click to a thread)."""
+        moment to click: keep it short (hand the click to a thread). ``hold``: s it then
+        stays there, waiting, for what comes next."""
         if gesture not in GESTURES:
             raise ValueError(f"unknown gesture: {gesture}")
         handle = Gesture(on_posed)
@@ -311,22 +328,39 @@ class CompanionCursor:
             serial = self._supersede(handle)
         def start() -> None:
             try:
-                self._start(serial, position, gesture, text)
-            except Exception as exc:          # a broken cursor never blocks the action
-                print(f"⚠️  Cursor unavailable: {type(exc).__name__}: {exc}")
-                self._remove()
-                self._resolve(serial, "absent", f"it failed ({type(exc).__name__})")
+                self._start(serial, position, gesture, text, hold)
+            except Exception as exc:
+                self._failed(serial, exc)
         self._on_main(start)
         return handle
 
-    def finish(self) -> None:
-        """The typing or the waiting is over: linger a moment, then fade."""
+    def rest(self, text: str = "", keep: float = BUSY_MAX) -> None:
+        """The gesture is made, more may come: stay where it is, waiting, with ``text`` (""
+        = the words it has), for ``keep`` seconds at most. Back on screen if ``erase`` took
+        it off; nothing if it is not there: this never makes up a place."""
+        with self._lock:
+            serial = self._serial
+
+        def settle() -> None:
+            if serial != self._serial or not (self._win or self._erased):
+                return
+            try:
+                self._rest(text, keep)
+            except Exception as exc:
+                self._failed(serial, exc)
+        self._on_main(settle)
+
+    def finish(self, linger: float = LINGER) -> None:
+        """All is over: linger a moment, then fade."""
         with self._lock:
             serial = self._serial
 
         def end() -> None:
-            if serial == self._serial and self._win and self._ended is None:
-                self._ended = time.monotonic()
+            if serial != self._serial:
+                return
+            self._erased = False
+            if self._win and self._ended is None:
+                self._ended, self._linger = time.monotonic(), linger
                 self._run()
         self._on_main(end)
 
@@ -338,6 +372,7 @@ class CompanionCursor:
             if serial != self._serial:
                 return
             tied = self._bubble is not None
+            self._erased = False
             self._remove()
             if tied:
                 self._motion = None          # next time it comes out of the bubble again
@@ -351,6 +386,7 @@ class CompanionCursor:
         gone = threading.Event()
 
         def remove() -> None:
+            self._erased = self._erased or (self._win is not None and self._ended is None)
             self._remove()
             display = Gdk.Display.get_default()
             if display:
@@ -385,6 +421,13 @@ class CompanionCursor:
                 self._gesture.reason = reason
                 self._gesture._end(outcome)
 
+    def _failed(self, serial: int, exc: Exception) -> None:
+        """A broken cursor never blocks the action: it goes, and the caller is told."""
+        print(f"⚠️  Cursor unavailable: {type(exc).__name__}: {exc}")
+        self._erased = False
+        self._remove()
+        self._resolve(serial, "absent", f"it failed ({type(exc).__name__})")
+
     def _monitor_at(self, point) -> Optional[object]:
         try:
             x, y = float(point[0]), float(point[1])
@@ -400,9 +443,10 @@ class CompanionCursor:
                 return monitor
         return None
 
-    def _start(self, serial: int, position, gesture: str, text: str) -> None:
+    def _start(self, serial: int, position, gesture: str, text: str, hold: float = 0.0) -> None:
         if serial != self._serial:
             return
+        back, self._erased = self._erased, False
         monitor = self._monitor_at(position) if HAS_LAYER_SHELL else None
         if monitor is None or not GtkLayerShell.is_supported():
             self._remove()
@@ -435,20 +479,48 @@ class CompanionCursor:
             sy = -1 if goal[1] - g.y > g.height / 2 else 1
             motion = Motion.at((goal[0] + sx * ENTRY[0], goal[1] + sy * ENTRY[1]))
         self._motion = aim(motion, goal, plain=self._still)
-        self._kind, self._text = gesture, " ".join(text.split())
-        if len(self._text) > TEXT_MAX:
-            self._text = self._text[:TEXT_MAX - 1] + "…"
+        self._kind, self._text = gesture, _short(text)
         self._color = theme_color()
         self._style, self._size = chosen_look()
-        self._arrived = self._ended = None
+        self._arrived = self._ended = self._winding = None
+        self._hold, self._until, self._linger = hold, math.inf, LINGER
         self._last = time.monotonic()
-        self._entering = self._win is None and not self._still
+        self._entering = self._win is None and not self._still and not back
         if self._win is None:
             self._win = _Window(monitor, self._on_draw)
         self._layout(goal, g)
         self._place()
         self._win.show_all()
         self._run()
+
+    def _rest(self, text: str, keep: float) -> None:
+        now = time.monotonic()
+        if text:
+            self._text = _short(text)
+        self._hold, self._until = keep, now + keep
+        if self._returning:                   # called back on its way to the bubble
+            self._returning = False
+            self._motion = Motion.at((self._motion.x, self._motion.y))
+        fresh = self._win is None
+        if fresh:                             # erased for a capture: back where it was
+            self._win = _Window(self._monitor, self._on_draw)
+            self._erased = self._entering = False
+        if fresh or self._ended is not None:
+            self._await(now)
+        elif self._kind == "type" and self._arrived is not None and self._winding is None:
+            self._winding = now               # the hands come to rest first (``_step``)
+        # a click ends by itself and then waits; one still travelling lands first
+        self._layout(self._motion.goal, self._monitor.get_geometry())
+        self._place()
+        if fresh:
+            self._win.show_all()
+        self._run()
+
+    def _await(self, now: float) -> None:
+        """From here on it only waits, where it is."""
+        if self._kind != "label":
+            self._kind = "wait"
+        self._arrived, self._ended, self._winding, self._linger = now, None, None, LINGER
 
     def _layout(self, goal: Point, g) -> None:
         """Window size and the tip's place in it; the text goes where the screen has room."""
@@ -501,6 +573,13 @@ class CompanionCursor:
         self._timer = GLib.timeout_add(period, self._tick)
 
     def _tick(self) -> bool:
+        try:
+            return self._step()
+        except Exception as exc:
+            self._failed(self._serial, exc)
+            return False
+
+    def _step(self) -> bool:
         now = time.monotonic()
         dt, self._last = min(0.05, now - self._last), now
         m = self._motion
@@ -515,6 +594,7 @@ class CompanionCursor:
             return False
         if self._arrived is None:
             self._arrived = now
+            self._until = min(self._until, now + (self._hold or BUSY_MAX))
         since = now - self._arrived
         if since < PRESS and not self._still:
             self._win.queue_draw()
@@ -522,27 +602,33 @@ class CompanionCursor:
         # the tip is down: draw it there, then tell the caller
         self._resolve(self._serial, "posed")
         clicking = self._kind in ("click", "double_click")
-        if clicking:
-            busy_for = 0.0 if self._still else (
+        if self._ended is None:
+            busy_for = 0.0 if self._still or not clicking else (
                 PRESS + RIPPLE + (DOUBLE_GAP if self._kind == "double_click" else 0))
-            if self._ended is None and since >= busy_for:
-                self._ended = now
-        elif self._ended is None and since >= BUSY_MAX:
-            self._ended = now
+            if self._winding is not None:
+                if self._still or now - self._winding >= looks.WIND_DOWN:
+                    self._await(now)
+            elif clicking and since >= busy_for:
+                if self._hold:                # what it did is being looked at
+                    self._await(now)
+                else:
+                    self._ended = now
+            if self._ended is None and now >= self._until:
+                self._ended, self._linger = now, 0.0
         self._win.queue_draw()
         if self._ended is None:
-            if clicking:
+            if self._kind in ("click", "double_click"):
                 return True
             if self._still or self._kind == "label":      # nothing moves: one timer for the safety cap
-                self._timer = GLib.timeout_add(int((BUSY_MAX - since) * 1000) + 20, self._tick)
+                self._timer = GLib.timeout_add(int(max(0.0, self._until - now) * 1000) + 20, self._tick)
                 return False
             self._run(33)                     # the typing, the waiting
             return False
         idle = now - self._ended
         if idle < looks.WIND_DOWN and self._kind in ("type", "wait") and not self._still:
             return True
-        if idle < LINGER:                     # at rest: no frames until it fades
-            self._timer = GLib.timeout_add(int((LINGER - idle) * 1000) + 5, self._tick)
+        if idle < self._linger:               # at rest: no frames until it fades
+            self._timer = GLib.timeout_add(int((self._linger - idle) * 1000) + 5, self._tick)
             return False
         found = self._bubble and self._bubble.home(near=(self._motion.x, self._motion.y))
         if found:                             # back into the bubble, where it is now
@@ -550,7 +636,7 @@ class CompanionCursor:
             self._motion = aim(self._motion, found[0])
             self._run()
             return False
-        if idle < LINGER + (0 if self._still else FADE):
+        if idle < self._linger + (0 if self._still else FADE):
             self._run()
             return False
         self._timer = 0
@@ -581,6 +667,14 @@ class CompanionCursor:
         return self._returning or clear_of(away, radius) >= 1
 
     def _on_draw(self, _w, cr) -> bool:
+        try:
+            return self._draw(cr)
+        except Exception as exc:              # not taken off from inside its own drawing
+            serial = self._serial
+            GLib.idle_add(lambda: self._failed(serial, exc) if serial == self._serial else None)
+            return True
+
+    def _draw(self, cr) -> bool:
         cr.set_operator(cairo.OPERATOR_SOURCE)
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
@@ -595,7 +689,7 @@ class CompanionCursor:
             (hx, hy), radius = self._home
             alpha = clear_of(math.hypot(m.x - hx, m.y - hy) - beyond(self._size), radius)
         elif self._ended is not None and not self._still:
-            alpha = 1 - _smooth((now - self._ended - LINGER) / FADE)
+            alpha = 1 - _smooth((now - self._ended - self._linger) / FADE)
         elif self._entering and not m.done:
             alpha = _smooth(m.t / APPEAR)
         if self._returning:
@@ -604,10 +698,11 @@ class CompanionCursor:
             return True
         if self._kind != "label":
             since, busy = -1.0 if self._arrived is None else now - self._arrived, 1.0
-            if self._ended is not None:       # the typing stops where it is and comes to rest
-                busy = 0.0 if self._still else max(0.0, 1 - (now - self._ended) / looks.WIND_DOWN)
+            over = self._ended if self._ended is not None else self._winding
+            if over is not None:              # the typing stops where it is and comes to rest
+                busy = 0.0 if self._still else max(0.0, 1 - (now - over) / looks.WIND_DOWN)
                 if self._kind in ("type", "wait"):
-                    since = self._ended - self._arrived if self._arrived is not None else since
+                    since = over - self._arrived if self._arrived is not None else since
             looks.paint(cr, tip, name=self._style, size=self._size, color=self._color,
                         heading=m.heading, speed=math.hypot(m.vx, m.vy), bend=lean(m), kind=self._kind,
                         since=since, busy=busy, alpha=alpha, still=self._still)

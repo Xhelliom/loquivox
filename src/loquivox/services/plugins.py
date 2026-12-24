@@ -216,6 +216,8 @@ class Plugin:
     #: bounds it itself: ``going()`` = a round that used the tool is not cut by
     #: the loop's; ``cut()`` = why it was stopped before the end, "" if it was
     #: not; ``mark()`` then ``done(mark)`` = what really ran since, one line each;
+    #: ``enter()`` / ``leave()`` = an agent loop begins and is over, whatever
+    #: happened in it; ``vanish()`` = the session is over, nothing stays on screen;
     #: ``seconds`` = the longest it lasts
     work: Any = None
     #: not offered until ``Desks.load`` / ``Desks.find`` put it on the table:
@@ -536,6 +538,8 @@ class Desks:
     def close(self) -> None:
         """End the session's sources. Idempotent; called from the talk worker."""
         self.closed.set()
+        for work in {id(w): w for d in self._desks.values() if (w := d.plugin.work) is not None}.values():
+            work.vanish()
 
     def _offered(self) -> List[Desk]:
         """The desks whose tool is on the table: a tool, and not still deferred."""

@@ -1227,6 +1227,23 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   (`BOUNDS`: not a halt, nothing latches). Progress is judged on `_trace` (whole text length, caret,
   selection), not on `state()`, which caps each text at 300 characters. The driver, watcher and ear
   end with the request.
+- **The cursor is there for the whole request** (operator, 24/12/2026): from the
+  first desktop tool (`_looks`, on a thread of its own: a reading waits for
+  nothing) to the end, waiting (« Thinking… », the style's waiting drawing)
+  between two calls (`Pilot._waits`, after every `perform`). The end is told by
+  the agent loop (`Plugin.work.enter` / `leave`, in a `finally`) and by
+  `Desks.close` (`vanish`); a voice model that calls the tools itself says
+  nothing, so it leaves `CURSOR_IDLE` (8 s) after the last call. A halt takes it
+  off at once, task or not. No timer of it runs outside a request.
+  One capture as long as nothing moves (`_place`: same windows, columns, bars,
+  and none focused since; our own surfaces left out), since it is erased for
+  each: a change of window or a picture still makes it blink. `desktop_windows`
+  points at nothing: text alone.
+- **A broken cursor never stops an action** (`_lost`), not even one that does not
+  come in time: one note per session, in the talk bubble (`summon=False`: opening
+  it would take the focus) or beside the companion's.
+  `tests/test_cursor_presence.py`; `tests/bench_desktop_presence.py` (private
+  niri, scripted model: continuity, times, `--src` to compare a version, GIF).
 - **Cursor**: `window_origin` takes niri's `tile_pos_in_workspace_view`, else
   (tiled on niri 26.04) searches a local `grim` capture (after
   `cursor.erase()`) for the window's size (`find_windows`). Every neighbour of
@@ -1303,6 +1320,9 @@ Shows where the companion is about to act; only the desktop plugin calls it
 (gesture `label` = a line of text alone, for an unknown place). It clicks nothing and looks for nothing: `act(position, gesture,
 text)` → `Gesture.wait()` = `posed` (click now) / `absent` (no cursor: unknown
 position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
+`act(hold=s)` = part of a task: it then stays there, waiting; `rest(text)` changes
+its words (and puts it back after an `erase`, where it was, never elsewhere),
+`finish()` lets it go.
 `stop()` is immediate; `erase()` before a whole-screen capture.
 
 **Looks** (`ui/companion_cursor_styles.py`, pure cairo): `goutte` (default),

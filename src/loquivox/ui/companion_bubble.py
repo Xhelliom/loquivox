@@ -511,6 +511,14 @@ def look_at(point: Optional[Tuple[float, float]]) -> None:
         _on_screen.look_toward(point)
 
 
+def say(text: str) -> bool:
+    """A short message beside the bubble on screen; False without one."""
+    if _on_screen is None:
+        return False
+    _on_screen.say(text)
+    return True
+
+
 def gaze_toward(centre: Tuple[float, float], point: Tuple[float, float],
                 radius: float) -> Tuple[float, float]:
     """The direction of ``point`` seen from the bubble, growing from nothing while the

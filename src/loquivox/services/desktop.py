@@ -19,9 +19,10 @@ The model never sees it: it gets the plugin's own few tools, and this module hol
 * **opening** (``desktop_open``): the model gives a name, never a command. The
   .desktop entry that fits is found here, refused by the same rules BEFORE
   anything starts, and niri launches that file (``gio launch``);
-* **the companion's cursor** says where it is about to act. niri does not say
-  where a tiled window is: it is then found in a LOCAL capture by the focus ring
-  around it. Position unknown: no pointer, only the text of the action.
+* **the companion's cursor** says where it is about to act, and stays, waiting,
+  from the first tool of a request to its end. niri does not say where a tiled
+  window is: it is then found in a LOCAL capture by the focus ring around it, once
+  as long as nothing moves. Position unknown: no pointer, only the text of the action.
 
 Text and controls are the normal way. With ``[desktop] images`` (off), a picture
 of the ONE window is sent to Anthropic when they are not enough
@@ -1069,6 +1070,12 @@ class Ear:
 _cursor: Any = None
 
 
+#: s the cursor stays, waiting, after the last call: while an agent loop runs (it
+#: says when it is over: a safety net), and when the voice model calls the tools
+CURSOR_HOLD, CURSOR_IDLE = 90.0, 8.0
+CURSOR_LEAVES = 0.4             # s it lingers once the request is over
+
+
 def make_cursor() -> Any:
     """The companion's cursor, one for the process; None without GTK."""
     global _cursor
@@ -1189,6 +1196,9 @@ class Task:
         self.looked: Dict[str, Dict[str, int]] = {}
         #: (app_id, name) of the rows a click on has failed: listed is not clickable
         self.unclickable: set = set()
+        #: where the focused window was found: (it and the layout, when, its corner)
+        self.placed: Optional[Tuple[Any, float, Tuple[float, float]]] = None
+        self.pointed: Any = None    # id of the window the cursor is on
 
 
 class Pilot:
@@ -1206,6 +1216,11 @@ class Pilot:
         self.evidence: Optional[Dict[str, Any]] = None
         #: every gesture sent, as the user would be told it (``done``)
         self.log: List[str] = []
+        self.cursor: Any = None                 # the one in use, once there is one
+        self._loops = 0                         # agent loops at work (``enter`` / ``leave``)
+        self._scene = 0                         # one more each time something else is to be shown
+        self._told: Any = self                  # the session that knows the cursor is broken
+        self._search = threading.Lock()         # one capture searched at a time
         self._lock = threading.Lock()           # one tool call at a time
         self._gate = threading.RLock()          # the task's state, never held long
 
@@ -1228,15 +1243,18 @@ class Pilot:
         with self._gate:
             if why not in BOUNDS:
                 self.halted, self._said = why, False
+            self._scene += 1                    # what was about to be shown is not
             task = self.task
-            if task is None or task.stopped:
-                return
-            task.stopped = why
-            if task.driver:
-                task.driver.abort()
+            going = task is not None and not task.stopped
+            if going:
+                task.stopped = why
+                if task.driver:
+                    task.driver.abort()
         busy = self._lock.locked()
-        if _cursor is not None:
-            _cursor.stop()
+        if self.cursor is not None:             # with or without a task: it may still wait
+            self.cursor.stop()
+        if not going:
+            return
         self._release(task)
         if busy or why != "time":       # a finished request running out is no news
             print(f"✋ Desktop: stopped, {_WHY.get(why, why)}")
@@ -1245,6 +1263,8 @@ class Pilot:
         """The request is over (a new one, the plugin switched off, exit)."""
         with self._gate:
             task, self.task = self.task, None
+            if not self._loops:                 # else more is coming, for the same user
+                self.vanish()
         if task:
             if task.timer:
                 task.timer.cancel()
@@ -1318,6 +1338,119 @@ class Pilot:
     def done(self, mark: int) -> List[str]:
         return self.log[mark:]
 
+    def enter(self) -> None:
+        """An agent loop begins: what it calls is one request."""
+        with self._gate:
+            self._loops += 1
+
+    def leave(self) -> None:
+        with self._gate:
+            self._loops -= 1
+            if not self._loops:
+                self.vanish()
+
+    # ------------------------------------------------------------- the cursor
+    def _pointer(self) -> Any:
+        """The cursor to draw with, or None (switched off, or no GTK: the user is told)."""
+        if not config_module.CFG.DESKTOP_CURSOR:
+            return None
+        cursor = make_cursor()
+        if cursor is None:
+            self._lost("GTK cannot draw it")
+        else:
+            self.cursor = cursor
+        return cursor
+
+    def _lost(self, why: str) -> None:
+        """The cursor cannot be shown: what was asked goes on, and the user learns it once."""
+        from loquivox.state import STATE
+        with self._gate:
+            if self._told is STATE.talk_session:
+                return
+            self._told = STATE.talk_session
+        print(f"⚠️  Desktop: the cursor cannot be shown ({why}); going on without it")
+        note = _("🖱️ The pointer cannot be shown: I carry on without it.")
+        try:
+            if STATE.companion_session:         # it shows no conversation: beside its bubble
+                from loquivox.ui import companion_bubble
+                companion_bubble.say(note)
+            else:
+                from loquivox.managers.chat import ChatManager
+                # into the talk bubble, never opening one: it would take the focus we act in
+                ChatManager.add_message("note", note, summon=False)
+        except Exception as e:                  # a note is not worth the action
+            print(f"⚠️  Desktop: and it could not be said ({e})")
+
+    def _waits(self, text: str = "") -> None:
+        """The cursor stays where it is, waiting. Nothing when there is none on screen."""
+        with self._gate:
+            if self.cursor is None or self.task is None or self.task.stopped:
+                return
+            try:
+                self.cursor.rest(text, CURSOR_HOLD if self._loops else CURSOR_IDLE)
+            except Exception as e:
+                self._lost(type(e).__name__)
+
+    def vanish(self) -> None:
+        """The request, or the session, is over: it leaves."""
+        with self._gate:
+            self._scene += 1
+            if self.task:
+                self.task.pointed = None
+            if self.cursor is not None:
+                try:
+                    self.cursor.finish(CURSOR_LEAVES)
+                except Exception as e:
+                    print(f"⚠️  Desktop: the cursor could not leave ({type(e).__name__})")
+
+    def _looks(self, task: Task, label: str, win: Optional[Dict[str, Any]] = None) -> None:
+        """
+        Show that it looks at ``win`` (None: at no window in particular). The call does
+        not wait for it, and it gives way to whatever is shown next.
+        """
+        cursor = self._pointer()
+        if cursor is None:
+            return
+        if task.pointed is not None and (win is None or task.pointed == win["id"]):
+            self._waits(label)                  # there already
+            return
+        with self._gate:
+            self._scene += 1
+            scene = self._scene
+
+        def wanted() -> None:
+            if scene != self._scene or task.stopped or self.task is not task:
+                raise Stopped()
+
+        def show() -> None:
+            try:
+                point = None
+                if win is not None:
+                    point, _why = self._spot(task, win, [], cursor, None, None,
+                                             lambda erase: self._place(task, win, erase, wanted))
+                at = point or self._foot()
+                if at is None:
+                    return
+                with self._gate:
+                    wanted()
+                    task.pointed = win["id"] if point else None
+                    shown = cursor.act(at, "wait" if point else "label", label,
+                                       hold=CURSOR_HOLD if self._loops else CURSOR_IDLE)
+                if shown.wait() == "absent":
+                    task.pointed = None
+                    self._lost(_missed(shown))
+            except Stopped:
+                pass
+            except Exception as e:
+                self._lost(type(e).__name__)
+        threading.Thread(target=show, daemon=True, name="desktop-looks").start()
+
+    @staticmethod
+    def _foot() -> Optional[Tuple[float, float]]:
+        """Where the text goes when it is alone: the bottom of the screen in use."""
+        logical = (niri("focused-output") or {}).get("logical")
+        return logical and (logical["x"] + logical["width"] / 2, logical["y"] + logical["height"] - 90)
+
     def forget(self) -> None:
         self.evidence = None
 
@@ -1364,7 +1497,36 @@ class Pilot:
         def erase_if_wanted() -> None:
             self._guard(task)                   # a search left behind erases nothing
             erase()
-        return self._unless_halted(task, lambda: window_origin(win, erase_if_wanted))
+        return self._unless_halted(task, lambda: self._place(
+            task, win, erase_if_wanted, lambda: None))
+
+    def _place(self, task: Task, win: Dict[str, Any], erase: Callable[[], Any],
+               wanted: Callable[[], None]) -> Tuple[Optional[Tuple[float, float]], str]:
+        """
+        ``window_origin``, searched for once as long as nothing moves: the cursor goes
+        off for every capture, so one per gesture would make it blink. Nothing moved =
+        the same windows, sizes, columns, bars and focus, and none focused since (the
+        view may have scrolled there and back). ``wanted`` raises once it is too late.
+        """
+        if (win.get("layout") or {}).get("tile_pos_in_workspace_view") or not win.get("is_focused"):
+            return window_origin(win, erase)
+        with self._search:
+            wanted()
+            began, windows = time.monotonic(), niri("windows") or []
+            bars = [l for l in niri("layers") or []      # the cursor itself moves nothing
+                    if not str(l.get("namespace")).startswith("loquivox-")]
+            key = repr((win["id"], niri("workspaces"), bars, niri("outputs"), sorted(
+                (w["id"], w.get("workspace_id"), w.get("is_focused"), w.get("is_floating"),
+                 repr(w.get("layout"))) for w in windows)))
+            stamps = [w.get("focus_timestamp") or {} for w in windows]
+            focused = max((s.get("secs", 0) + s.get("nanos", 0) / 1e9 for s in stamps), default=0)
+            if task.placed and task.placed[0] == key and focused <= task.placed[1]:
+                return task.placed[2], ""
+            task.placed = None
+            origin, why = window_origin(win, erase)
+            if origin:
+                task.placed = (key, began, origin)
+            return origin, why
 
     # ------------------------------------------------------------- the target
     def _windows(self) -> List[Dict[str, Any]]:
@@ -1400,6 +1562,8 @@ class Pilot:
         """Focus the application and check, right now, that input would reach it."""
         win = self._window(app)
         if not win.get("is_focused"):
+            if self.task:
+                self.task.placed = None         # the view may scroll
             niri("action", "focus-window", "--id", str(win["id"]))
         end = time.monotonic() + 1.0
         while True:
@@ -1508,8 +1672,8 @@ class Pilot:
             raise self._stopped(self.halted)
         win = self._window(app)
         guard_nodes(win, probe(win["pid"]))
-        if _cursor is not None:
-            _cursor.erase()
+        if self.cursor is not None:
+            self.cursor.erase()
         png = desktop_eyes.capture(win["id"])
         now = self._window(app)             # still allowed, still that window
         if now["id"] != win["id"] or self.halted:
@@ -1622,6 +1786,11 @@ class Pilot:
     # ------------------------------------------------------------- the tools
     def windows(self) -> str:
         cfg = config_module.CFG
+        if cfg.DESKTOP_CURSOR and not self.halted:
+            try:                            # what is shown must be stoppable, like an action
+                self._looks(self._begin(), _("Look at the open windows"))
+            except (Stopped, ValueError):
+                pass                        # nothing to stop it with: listed, not shown
         said = json.dumps([{"app": w["app_id"], "title": w.get("title"), "focused": w.get("is_focused")}
                            for w in self._windows()], ensure_ascii=False)
         if cfg.DESKTOP_MODE != "except" and not cfg.DESKTOP_APPS:
@@ -1633,6 +1802,7 @@ class Pilot:
     def read(self, app: str) -> str:
         task = self._begin()
         win = self._window(app)
+        self._looks(task, _("Read {app}").replace("{app}", app_name(app)), win)
         task.looked[app] = {}
         text, plain = self._reading(task, app, win, self._nodes(win))
         if (app, plain) in task.seen:       # the same reading again
@@ -1773,17 +1943,30 @@ class Pilot:
 
     def _announce(self, task: Task, label: str) -> None:
         """What is about to happen, where no window can be pointed at."""
-        cursor = make_cursor() if config_module.CFG.DESKTOP_CURSOR else None
-        logical = (niri("focused-output") or {}).get("logical") if cursor else None
-        if logical:
-            self._text(task, cursor, logical, label)
-            cursor.finish()
+        cursor, at = self._pointer(), None
+        if cursor is not None:
+            at = self._foot()
+        if at:
+            try:
+                missed = self._text(task, cursor, at, label)
+            except Stopped:
+                raise
+            except Exception as e:              # a broken cursor never blocks the action
+                missed = type(e).__name__
+            if missed:
+                self._lost(missed)
 
-    def _text(self, task: Task, cursor: Any, logical: Dict[str, Any], label: str) -> str:
+    def _text(self, task: Task, cursor: Any, at: Tuple[float, float], label: str) -> str:
         """The line of text alone, held long enough to be read; why not, if not shown."""
-        text = cursor.act((logical["x"] + logical["width"] / 2,
-                           logical["y"] + logical["height"] - 90), "label", label)
-        if text.wait() != "posed":
+        with self._gate:
+            self._scene += 1
+            task.pointed = None
+            text = cursor.act(at, "label", label, hold=CURSOR_HOLD)
+        outcome = text.wait()
+        self._guard(task)
+        if outcome != "posed":
+            if outcome == "stopped":
+                cursor.stop()                   # too late now
             return _missed(text)
         until = time.monotonic() + LABEL_SEC
         while time.monotonic() < until:     # a halt cuts it
@@ -1851,7 +2034,7 @@ class Pilot:
                 raise ValueError("the window changed since the picture: nothing sent")
             if len(niri("outputs") or {}) != 1:
                 raise ValueError("a click on a picture needs a single screen: nothing sent")
-            erase = _cursor.erase if _cursor is not None else (lambda: None)
+            erase = self.cursor.erase if self.cursor is not None else (lambda: None)
             origin, _why = self._origin(task, now, erase)
             erase()
             if origin is None:
@@ -1933,7 +2116,7 @@ class Pilot:
         driver = self._driver(task)
         self._guard(task)
         label = label.replace("{app}", app_name(app))
-        cursor = self._show(task, win, nodes, gesture, label, target, point)
+        self._show(task, win, nodes, gesture, label, target, point)
         self._guard(task)
         win = self._front(app)                    # again: the pointer took half a second
         evidence = self._evidence()
@@ -1948,8 +2131,7 @@ class Pilot:
                              else _("{what} (failed)")).format(what=label))
             raise
         finally:
-            if cursor:
-                cursor.finish()
+            self._waits()                         # there, while what it did is looked at
         evidence["did"].append(label)
         self.log.append(_("{what} (effect not seen)").format(what=label))
         line = len(self.log) - 1
@@ -2001,45 +2183,62 @@ class Pilot:
         return done + read
 
     def _show(self, task: Task, win: Dict[str, Any], nodes: List[list], gesture: str, label: str,
-              target: Optional[Tuple[str, str]], at: Optional[Tuple[float, float]] = None) -> Any:
+              target: Optional[Tuple[str, str]], at: Optional[Tuple[float, float]] = None) -> None:
         """Point at where it will act and wait for the tip to be down. One journal
-        line per gesture says what was drawn, never what was on it."""
+        line per gesture says what was drawn, never what was on it. A cursor that
+        fails stops nothing."""
         drawn = "no pointer: it is switched off"
         try:
             if not config_module.CFG.DESKTOP_CURSOR:
-                return None                 # nothing drawn, so no capture to find the window
+                return                      # nothing drawn, so no capture to find the window
             drawn = "no pointer: GTK cannot draw it"
-            cursor = make_cursor()
+            cursor = self._pointer()
             if cursor is None:
-                return None
+                return
             drawn = "no pointer: stopped"
-            point, why = self._spot(task, win, nodes, cursor, target, at)
+            with self._gate:
+                self._scene += 1            # a reading still being shown gives way
+            point, why = self._spot(task, win, nodes, cursor, target, at,
+                                    lambda erase: self._origin(task, win, erase))
             self._guard(task)
             if point is None:
-                logical = (niri("focused-output") or {}).get("logical")
-                if not logical:
+                foot = self._foot()
+                if not foot:
                     drawn = f"no pointer: {why}; no screen for the text either"
-                    return cursor
-                missed = self._text(task, cursor, logical, label)
+                    return
+                missed = self._text(task, cursor, foot, label)
                 drawn = f"no pointer: {why}; no text either ({missed})" if missed else f"text only: {why}"
-                return cursor
-            handle = cursor.act(point, gesture, label)
+                if missed:
+                    self._lost(missed)
+                return
+            with self._gate:
+                task.pointed = win["id"]
+                handle = cursor.act(point, gesture, label, hold=CURSOR_HOLD)
             outcome = handle.wait()
             self._guard(task)
-            if outcome == "stopped":
-                drawn = "no pointer: it could not be shown in time"
-                raise ValueError("the cursor could not be shown in time: nothing sent")
-            drawn = "pointer shown" if outcome == "posed" else f"no pointer: {_missed(handle)}"
-            return cursor
+            drawn = "pointer shown"
+            if outcome != "posed":
+                if outcome == "stopped":    # by nobody: it did not come in time
+                    cursor.stop()
+                task.pointed = None
+                drawn = f"no pointer: {_missed(handle)}"
+                self._lost(_missed(handle))
+        except Stopped:
+            raise
+        except Exception as e:              # the cursor's, whatever it is: the action goes on
+            drawn = f"no pointer: it failed ({type(e).__name__})"
+            self._lost(type(e).__name__)
         finally:
             print(f"🖱️  Desktop: {gesture} in {win['app_id']} — {drawn}")
 
     def _spot(self, task: Task, win: Dict[str, Any], nodes: List[list], cursor: Any,
               target: Optional[Tuple[str, str]],
-              at: Optional[Tuple[float, float]]) -> Tuple[Optional[Tuple[float, float]], str]:
-        """Where on screen it will act, or None and why."""
+              at: Optional[Tuple[float, float]],
+              find: Callable[[Callable[[], Any]], Tuple[Optional[Tuple[float, float]], str]],
+              ) -> Tuple[Optional[Tuple[float, float]], str]:
+        """Where on screen it will act, or None and why. ``find``: the window's corner."""
         try:
-            origin, why = self._origin(task, win, cursor.erase)
+            origin, why = find(cursor.erase)
             if origin is None:
                 return None, why
             spot = at
@@ -2117,6 +2316,8 @@ def perform(name: str, args: Dict[str, Any]) -> str:
         except TypeError:
             PILOT._sterile(PILOT.task)
             return f"{FAILED}wrong arguments for {name}"
+        finally:
+            PILOT._waits(_("Thinking…"))        # until the model's next move, or the end
 
 
 def _frame(tool: str) -> Callable[[str], str]:

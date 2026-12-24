@@ -496,6 +496,19 @@ class TalkSession:
     def _with_tools(self, base: List[Dict[str, Any]],
                     stream: Optional[Callable[[str], None]],
                     say: Optional[Callable[[str], None]] = None) -> Optional[str]:
+        """The agent loop (``_loop``), whose beginning and end the plugins at work are told."""
+        works = self.desks.works()
+        for work in works:
+            work.enter()
+        try:
+            return self._loop(base, stream, say)
+        finally:
+            for work in works:
+                work.leave()
+
+    def _loop(self, base: List[Dict[str, Any]],
+              stream: Optional[Callable[[str], None]],
+              say: Optional[Callable[[str], None]] = None) -> Optional[str]:
         """
         The agent loop: our model, every enabled plugin's tool on the table,
         calls run *here* and their real result goes back into the exchange,

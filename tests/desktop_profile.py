@@ -111,7 +111,7 @@ class FakeCursor:
     def __init__(self) -> None:
         self.at: Optional[Tuple[float, float]] = None
 
-    def act(self, position: Tuple[float, float], gesture: str = "click", text: str = "") -> Any:
+    def act(self, position: Tuple[float, float], gesture: str = "click", text: str = "", hold: float = 0.0) -> Any:
         from loquivox.ui import companion_cursor as cc
         start = self.at or (position[0] - cc.ENTRY[0], position[1] - cc.ENTRY[1])
         motion, seconds = cc.aim(cc.Motion.at(start), position), 0.0
@@ -124,7 +124,10 @@ class FakeCursor:
             return "posed"
         return NS(wait=wait)
 
-    def finish(self) -> None:
+    def rest(self, text: str = "", keep: float = 0.0) -> None:
+        pass
+
+    def finish(self, linger: float = 0.0) -> None:
         pass
 
     def erase(self, timeout: float = 1.0) -> bool:

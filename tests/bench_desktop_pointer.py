@@ -123,6 +123,7 @@ def main(argv=None) -> int:
             if not ns.wait_for(lambda: s.window(app), 40):
                 raise ns.SessionError(f"{app} did not open a window")
             time.sleep(2.0)
+        b.CURSOR = True                     # drawn for real, below
         b.configure(s, (b.EDITOR, b.FILES))
         from loquivox.services import desktop
         from loquivox.ui.companion_cursor import CompanionCursor
