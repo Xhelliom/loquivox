@@ -1151,6 +1151,10 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 - A `dialog` / `alert` / `file chooser` still open is said before the rows
   (measured: buried among them, the folder's name was typed, not confirmed, and
   announced as created). The verification is unchanged.
+- `type` with a row goes by AT-SPI, which **adds** to the field. Into the focused
+  field whose text is selected (`_typed_over`) it goes by the keyboard instead,
+  so it replaces: since readings come back with each action the model names the
+  address bar after `ctrl+l`, and it read « …/Documentstrash:/// ».
 - The AT-SPI probe is started ahead (`keep_spare`, one spare, only while a
   request is under way): each process still reads once, so nothing cached is
   handed out.

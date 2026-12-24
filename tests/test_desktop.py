@@ -1275,6 +1275,24 @@ got = tool("desktop_steps", app=EDITOR, steps=keys)        # keys alone go on as
 assert len(sends) == 2 and "NOT sent" not in got, (sends, got)
 print("✓ after a gesture that failed: first step only, then no blind typing in a series")
 
+# a field with the focus and a selection: the text replaces it, as typed; by AT-SPI it was
+# added after what is selected, and the address bar led nowhere
+for name, focused, selected, by_keyboard in (("Nouvel onglet", True, True, True),
+                                             ("Nouvel onglet", True, False, False),
+                                             ("Nouvel onglet", False, True, False)):
+    cfg(DESKTOP=True, DESKTOP_APPS=(EDITOR,), DESKTOP_CURSOR=False)
+    quiet(desktop.shutdown)
+    fresh()
+    nodes[:] = [list(BUTTON)]
+    tool("desktop_read", app=EDITOR)
+    nodes[:] = [list(BUTTON[:6]) + ["", False, [0, 0, False, focused], selected]]
+    del sends[:]
+    tool("desktop_type", app=EDITOR, row=1, text="trash:///")
+    assert sends[0][0] == "type_text" and ("element_token" not in sends[0][1]) == by_keyboard, sends
+    assert (sends[0][1].get("delivery_mode") == "foreground") == by_keyboard, sends
+nodes[:] = [list(BUTTON)]
+print("✓ typed over a selection with the keyboard, else into the row")
+
 # the recheck is after the pointer's flight, just before sending
 class Moving(Cursor):
     def act(self, point, gesture, text):

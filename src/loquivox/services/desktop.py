@@ -631,7 +631,8 @@ def walk(node, depth, page):
             s = node.get_state_set()
             out.append([node.get_role_name(), node.get_name() or "", r.x, r.y, r.width, r.height, text,
                         s.contains(Atspi.StateType.CHECKED) or s.contains(Atspi.StateType.PRESSED),
-                        moved + [s.contains(Atspi.StateType.SELECTED), s.contains(Atspi.StateType.FOCUSED)]])
+                        moved + [s.contains(Atspi.StateType.SELECTED), s.contains(Atspi.StateType.FOCUSED)],
+                        bool(moved) and Atspi.Text.get_n_selections(t) > 0])
         count = node.get_child_count()
         if count > 2000: marks.add("truncated")
         for i in range(min(count, 2000)):
@@ -777,6 +778,19 @@ def _pages(nodes: List[list]) -> List[str]:
 def _count(nodes: List[list], control: Tuple[str, str]) -> int:
     role = _ROLES.get(control[0], control[0])
     return sum(_ROLES.get(n[0], n[0]) == role and n[1] == control[1] for n in nodes)
+
+
+def _typed_over(nodes: List[list], control: Tuple[str, str]) -> bool:
+    """
+    ``control`` is the focused field whose text is selected: what is typed
+    replaces it. Typing into it by AT-SPI would add to it instead (an address bar
+    read « /home/…/Documentstrash:/// »). The driver names an unnamed field after
+    its text, hence both.
+    """
+    role, name = _ROLES.get(control[0], control[0]), control[1]
+    alike = [n for n in nodes if _ROLES.get(n[0], n[0]) == role and name in (n[1], n[6])]
+    # several unnamed fields: nothing says which one the row means
+    return (bool(name) or len(alike) == 1) and any(len(n) > 9 and n[9] and n[8][-1] for n in alike)
 
 
 def control_centre(nodes: List[list], role: str, name: str) -> Optional[Tuple[float, float]]:
@@ -1476,7 +1490,7 @@ class Pilot:
         """
         try:
             titles = [(w["app_id"], w.get("title"), w.get("is_focused")) for w in self._windows()]
-            return repr((titles, [n[:2] + n[6:] for n in nodes or probe(win["pid"])]))
+            return repr((titles, [n[:2] + n[6:9] for n in nodes or probe(win["pid"])]))
         except (ValueError, OSError, subprocess.TimeoutExpired):
             return ""
 
@@ -1918,8 +1932,12 @@ class Pilot:
             args["element_token"], target = f"{snapshot}:{row - base}", index[row]
 
         def send(driver: Driver, win: Dict[str, Any]) -> str:
+            # the field that has the focus and a selection is typed into with the keyboard, as
+            # the user would: what is selected goes
+            if target and _typed_over(self._nodes(win), target):
+                args.pop("element_token", None)
             return self._send(driver, win, "type_text",
-                              **({} if row is not None else {"delivery_mode": "foreground"}), **args)
+                              **({} if "element_token" in args else {"delivery_mode": "foreground"}), **args)
         shown = " ".join(text.split())
         label = _("Type “{what}” in {app}").replace("{what}", shown[:18] + ("…" if len(shown) > 18 else ""))
         return self._act(app, "type", label, send, target=target, expect=expect)
