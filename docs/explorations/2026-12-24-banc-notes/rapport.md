@@ -73,8 +73,8 @@ Délai attendu, **extrapolé** des deux passages de 30 min : de l'ordre de 15 à
 
 ## Conditions
 
-- Trois réunions **fictives** (`tests/meeting_cases/`) : 30, 30 et 60 min, 17
-  personnes-actions et 14 décisions fixées d'avance (`attendu.toml`), avec des
+- Trois réunions **fictives** (`tests/meeting_cases/`) : 30, 30 et 60 min, 23
+  actions et 14 décisions fixées d'avance (`attendu.toml`), avec des
   pièges. Environ 3 600, 3 700 et 7 300 mots, soit un débit d'environ 120 mots
   par minute.
 - Erreurs de transcription ajoutées par le banc (graine fixe, 10 % des mots).
