@@ -54,7 +54,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import loquivox.config as config_module
 from loquivox.i18n import _
-from loquivox.services import consent
+from loquivox.services import consent, progress
 from loquivox.services.plugins import _REGISTRY, FAILED, Plugin, register
 
 #: seconds a server gets to start and list its tools (`connect_timeout` per
@@ -270,6 +270,7 @@ async def _alive(client: Any) -> None:
 def _call(s: _Server, tool: str, args: Dict[str, Any]) -> str:
     """Run one tool and journal it: name, outcome, duration — never the arguments."""
     t0 = time.monotonic()
+    progress.step(lambda: _("I am working on it."))     # no name, no argument of the server's
     out = _call_raw(s, tool, args)
     ok = not out.startswith(FAILED)
     print(f"🔧 MCP {s.name}.{tool}: {'ok' if ok else '❌'} "

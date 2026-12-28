@@ -723,6 +723,7 @@ class ModeHandler:
                         print(f"👁️  Screen context handed to the {label} session")
                     getattr(talk, "push_tools", lambda: False)()   # Realtime only
                     talk.push_result()
+                    getattr(talk, "push_progress", lambda: False)()   # the Live engines
                     if pressed == "screen":
                         # Google: frames of the window; else (or no frames) a description
                         if not (getattr(session, "live_look", None) and session.live_look()):

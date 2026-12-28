@@ -73,7 +73,8 @@ import loquivox.config as config_module
 from loquivox.i18n import _
 from loquivox.services import media
 from loquivox.services.consent import STILL_WAITING, TRANSCRIPT_WAIT
-from loquivox.services.live_audio import SPEECH_TAIL_TIMEOUT, LiveAudio  # noqa: F401
+from loquivox.services.live_audio import (PROGRESS_FRAME, SPEECH_TAIL_TIMEOUT,  # noqa: F401
+                                          LiveAudio)
 from loquivox.services.talk import ALREADY_WORKING
 from loquivox.state import STATE
 from loquivox.transcription.streaming import float32_to_pcm16
@@ -105,8 +106,17 @@ CONSULT_DESCRIPTION: str = (
 CONSULT_CLAUSE: str = (
     "\n\nFor anything beyond chatting — facts to look up, tools, actions, long "
     "reasoning — call " + CONSULT_TOOL + " instead of guessing, and never say that "
-    "something is done unless its answer says so.")
+    "something is done unless its answer says so. While it works, it may send "
+    "progress notes: say each in a few words, as something under way.")
 
+
+#: under a progress note: measured, the model called the function again after
+#: each one, although the call it answers is still running
+NOTE_HINT: str = ("\n[The task runs by itself on the call already made: do not call "
+                  + CONSULT_TOOL + " for this note.]")
+#: what such a call is answered when the task is already over: running the loop
+#: again, with nothing new said, could redo what was just done
+NOTHING_NEW: str = "Nothing new was asked. Nothing was started. Say nothing about it."
 
 #: after a question an acting tool is held on
 HELD_HINT: str = (
@@ -161,6 +171,10 @@ class GeminiLive(LiveAudio):
         self._answered: Dict[str, str] = {}
         self._orphans: list = []
         self._calls_lock = threading.Lock()
+        #: the consult call whose task is running, the one progress notes answer
+        self._task_call: Optional[str] = None
+        #: calls made on hearing a note
+        self._echoes: set = set()
         #: latest ``session_resumption_update.new_handle``; a go_away reopens with it
         self._handle_token: Optional[str] = None
         self._goaway = False
@@ -319,6 +333,31 @@ class GeminiLive(LiveAudio):
         self._asked_at = time.monotonic()
         return True
 
+    def _say_progress(self, narrator) -> bool:
+        """An intermediate response to the pending call: the call goes on."""
+        if self._conn is None:
+            return False
+        with self._calls_lock:          # never after the final response
+            key = self._task_call
+            if key is None or key in self._cancelled:
+                return False
+            phrase = narrator.due()
+            if not phrase:
+                return False
+            self._comment = 1
+            try:
+                asyncio.run_coroutine_threadsafe(self._conn.send_tool_response(
+                    function_responses=[{"id": key, "name": CONSULT_TOOL,
+                                         "response": {"output": PROGRESS_FRAME.format(phrase=phrase)
+                                                      + NOTE_HINT},
+                                         "will_continue": True,
+                                         "scheduling": "WHEN_IDLE"}]), self._loop)
+            except Exception as e:
+                print(f"⚠️  Progress note not sent to the Gemini session: {e}")
+                return False
+        print(f"💬 Progress: '{phrase}'")
+        return True
+
     def _on_cancellation(self, ids) -> None:
         """The server gave up on these calls; the work ran, so its result is still owed."""
         with self._calls_lock:
@@ -411,8 +450,18 @@ class GeminiLive(LiveAudio):
         # What is already heard is recorded, as the yes counts on it; a transcription
         # still arriving is waited for by ``Consent`` itself.
         self._close_turn("user")
+        key = getattr(call, "id", None)
+        if self._delegation == "consult" and name == CONSULT_TOOL:
+            with self._calls_lock:
+                echo = key in self._echoes
+                self._echoes.discard(key)
+                if self._task_call is None and not echo:    # a second call starts nothing
+                    self._task_call = key
+                idle = self._task_call is None
         try:
-            if self._delegation == "consult":
+            if self._delegation == "consult" and name == CONSULT_TOOL and idle and echo:
+                output = NOTHING_NEW
+            elif self._delegation == "consult":
                 output = self._consult() if name == CONSULT_TOOL else "Error: unknown tool."
             else:
                 desk = self._session.desks.get(name)
@@ -429,7 +478,7 @@ class GeminiLive(LiveAudio):
         except Exception as e:
             print(f"⚠️  Function call {name} failed: {e}")
             output = f"Error: {e}"
-        if output == ALREADY_WORKING:
+        if output in (ALREADY_WORKING, NOTHING_NEW):
             scheduling = "SILENT"   # the call in progress brings the result
         elif output == STILL_WAITING:
             # A question is already out and nobody has answered it: asking again
@@ -438,9 +487,12 @@ class GeminiLive(LiveAudio):
             scheduling = "SILENT"
         if self._stop:
             return   # the session is closing: nobody is left to hear it
-        key = getattr(call, "id", None)
         try:
             with self._calls_lock:
+                if self._task_call == key:      # its result: no more notes
+                    self._task_call = None
+                    if self._comment == 1:      # the note was never said
+                        self._comment = 0
                 if scheduling != "SILENT":
                     if key in self._cancelled:
                         self._orphans.append(output)
@@ -651,6 +703,8 @@ class GeminiLive(LiveAudio):
             self._on_cancellation(cancelled)
         for call in getattr(getattr(message, "tool_call", None), "function_calls", None) or []:
             self._working[id(call)] = time.monotonic()
+            if self._comment:       # made while a note is being said: nobody asked
+                self._echoes.add(getattr(call, "id", None))
             threading.Thread(target=self._call, args=(call,), daemon=True).start()
         content = getattr(message, "server_content", None)
         if content is None:
@@ -678,6 +732,7 @@ class GeminiLive(LiveAudio):
         if getattr(content, "turn_complete", False):
             self._speaking = False
             self._flush_turns()
+            self._comment = 0
             if not self._audible:
                 self._asked_at = None   # the turn ended without a word: nothing is coming
 
