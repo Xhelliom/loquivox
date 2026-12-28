@@ -947,6 +947,8 @@ CATALOG = {
     "the rest of “{request}”": "le reste de « {request} »",
     "Say “continue” and I carry on from there.": "Dis « continue » et je reprends de là.",
     "{what} (effect not seen)": "{what} (effet non constaté)",
+    "In {app}, “{what}” is still open.": "Dans {app}, « {what} » est encore ouvert.",
+    "I stopped: {why}.": "Je me suis arrêté : {why}.",
     "{what} (failed)": "{what} (échec)",
     "{what} (interrupted, perhaps half done)": "{what} (interrompu, peut-être à moitié fait)",
     "you pressed a key": "tu as appuyé sur une touche",
