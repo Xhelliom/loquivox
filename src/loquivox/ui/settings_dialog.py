@@ -2048,9 +2048,10 @@ class SettingsDialog:
         cls._cursor_size.set_value(looks.clamp_size(config_module.CFG.COMPANION_CURSOR_SIZE))
         cls._cursor_size.connect("value-changed", cls._on_cursor_look_changed)
         cls._field(body, _("Cursor size (px)"), cls._cursor_size, labels)
-        gaze = Gtk.CheckButton(label=_("Cursor comes out of the bubble, which watches it (trial)"))
-        gaze.set_tooltip_text(_("For the cursor of Desktop control: it returns into the bubble, "
-                                "and the bubble looks its way without moving."))
+        gaze = Gtk.CheckButton(label=_("Cursor comes out of the bubble, which watches it"))
+        gaze.set_tooltip_text(_("For the cursor of Desktop control: it waits beside the bubble while it "
+                                "does not know where to act, returns into it at the end, and the "
+                                "bubble looks its way without moving."))
         gaze.set_active(config_module.CFG.COMPANION_CURSOR_FROM_BUBBLE)
         gaze.connect("toggled", cls._on_cursor_from_bubble_toggled)
         body.pack_start(gaze, False, False, 0)

@@ -462,10 +462,10 @@ CATALOG = {
         "Taille de la bulle (px)",
     "Also on the mouse wheel over the bubble":
         "Aussi à la molette sur la bulle",
-    "Cursor comes out of the bubble, which watches it (trial)":
-        "Le curseur sort de la bulle, qui le suit du regard (essai)",
-    "For the cursor of Desktop control: it returns into the bubble, and the bubble looks its way without moving.":
-        "Pour le curseur du contrôle du bureau : il rentre dans la bulle, et la bulle regarde vers lui sans bouger.",
+    "Cursor comes out of the bubble, which watches it":
+        "Le curseur sort de la bulle, qui le suit du regard",
+    "For the cursor of Desktop control: it waits beside the bubble while it does not know where to act, returns into it at the end, and the bubble looks its way without moving.":
+        "Pour le curseur du contrôle du bureau : il attend près de la bulle tant qu’il ne sait pas où agir, y rentre à la fin, et la bulle regarde vers lui sans bouger.",
     "Music and other sounds":
         "Musique et autres sons",
     "A classic Bluetooth headset pauses every player when its microphone opens, and nothing resumes them. Lowering the volume instead only shows on speakers, a wired headset or a Bluetooth LE Audio headset — on a classic one it behaves like resume.":
@@ -1154,8 +1154,8 @@ CATALOG = {
         'Modèle juge de l’écoute',
     'Read {app}':
         'Lire {app}',
-    'Look at the open windows':
-        'Regarder les fenêtres ouvertes',
+    'Looking…':
+        'Je regarde…',
     '🖱️ The pointer cannot be shown: I carry on without it.':
         '🖱️ Le pointeur ne peut pas s’afficher : je continue sans lui.',
     'Switch to {app}':

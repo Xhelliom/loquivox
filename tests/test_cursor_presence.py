@@ -219,7 +219,7 @@ def model(steps, thinking=0.0, seen=None):
     AIService.complete = staticmethod(complete)
 
 
-READ = ("desktop_read", {"app": EDITOR})
+READ = ("desktop_read", {"app": EDITOR, "for_action": True})
 CLICK = ("desktop_click", {"app": EDITOR, "row": 1, "user_doubt": "", "spoken_action": "clic"})
 KEYS = ("desktop_keys", {"app": EDITOR, "keys": ["ctrl", "a"], "user_doubt": "", "spoken_action": "tout"})
 TYPE = ("desktop_type", {"app": EDITOR, "text": "bonjour", "user_doubt": "", "spoken_action": "texte"})
@@ -229,6 +229,7 @@ def session():
     notes.clear()
     Driver.sent.clear()
     Driver.broken = False
+    button[1] = "Nouvel onglet"
     interrupt.spoke()
     STATE.talk_session = TalkSession(write=False)
     return STATE.talk_session
@@ -365,7 +366,7 @@ def test_unknown_position_is_words_only() -> None:
     cursor, talk = new_cursor(), session()
     layout = window["layout"]
     window["layout"] = {"window_size": [900, 600], "tile_pos_in_workspace_view": None}
-    real, desktop.window_origin = desktop.window_origin, lambda win, erase: (None, "not told")
+    real, desktop.window_origin = desktop.window_origin, lambda win, erase, after=None: (None, "not told")
     kept, desktop.LABEL_SEC = desktop.LABEL_SEC, 0.05
     try:
         model([READ, KEYS])
@@ -382,9 +383,11 @@ def test_one_capture_for_a_window_that_does_not_move() -> None:
     layout, captures = window["layout"], []
     window["layout"] = {"window_size": [900, 600], "tile_pos_in_workspace_view": None}
 
-    def origin(_win, erase):
+    def origin(_win, erase, after=None):
         erase()
         captures.append(cursor.visible)
+        if after:
+            after()
         return (10.0, 20.0), ""
     real, desktop.window_origin = desktop.window_origin, origin
     try:
@@ -408,6 +411,239 @@ def test_one_capture_for_a_window_that_does_not_move() -> None:
         window["layout"], desktop.window_origin = layout, real
         window["focus_timestamp"] = {"secs": 1, "nanos": 0}
     assert gone(cursor)
+
+
+# ------------------------------------------------------------- out of the bubble
+class Bubble:
+    """What the cursor asks of the companion's bubble."""
+    _drop = 56
+
+    def __init__(self, x=1850.0, y=100.0, mapped=True):
+        self.x, self.y, self.mapped, self.looked = x, y, mapped, []
+
+    def get_mapped(self):
+        return self.mapped
+
+    def centre(self, near=None):
+        return self.x, self.y
+
+    def look_toward(self, point):
+        self.looked.append(point)
+
+
+@contextlib.contextmanager
+def bubble(**where):
+    from loquivox.ui import companion_bubble as cb
+    kept, cb._on_screen = cb._on_screen, Bubble(**where)
+    try:
+        yield cb._on_screen
+    finally:
+        cb._on_screen = kept
+
+
+@contextlib.contextmanager
+def nowhere():
+    """The window's place cannot be told."""
+    layout = window["layout"]
+    window["layout"] = {"window_size": [900, 600], "tile_pos_in_workspace_view": None}
+    real, desktop.window_origin = desktop.window_origin, lambda win, erase, after=None: (None, "not told")
+    try:
+        yield
+    finally:
+        window["layout"], desktop.window_origin = layout, real
+
+
+def beside(cursor, b) -> bool:
+    """At rest next to the bubble, clear of it, the text on the side away from it."""
+    m = cursor._motion
+    away = ((m.x - b.x) ** 2 + (m.y - b.y) ** 2) ** 0.5
+    text = cursor._pill[0] + cursor._pill[2] <= cursor._tip[0] if m.x < b.x else cursor._pill[0] >= cursor._tip[0]
+    return m.done and b._drop / 2 + 20 < away < 200 and text and 0 <= m.x < 1920 and 0 <= m.y < 1080
+
+
+def test_a_question_without_action_shows_nothing() -> None:
+    with bubble():
+        cursor, talk = new_cursor(), session()
+        model([("desktop_windows", {}), ("desktop_read", {"app": EDITOR})], thinking=0.1)
+        assert ask(talk, "que dit cette fenêtre ?").text == "C'est fait."
+        assert cursor.shown == [] and not cursor.said, (cursor.shown, cursor.said)
+        # and a talk without any tool
+        model([])
+        ask(talk, "quelle heure est-il ?")
+        assert cursor.shown == [], cursor.shown
+
+
+def test_out_of_the_bubble_and_back() -> None:
+    """It waits beside the bubble as soon as an action is prepared, goes to its target,
+    stays between two gestures, and ends in the bubble."""
+    with bubble() as b:
+        cursor, talk = new_cursor(), session()
+        seen = []
+
+        def waiting():
+            seen.append(wait(lambda: cursor._motion and beside(cursor, b)) and cursor._kind)
+            return READ
+
+        def there():
+            seen.append((cursor._kind, cursor._motion.goal, beside(cursor, b)))
+            return KEYS
+        model([("desktop_windows", {"for_action": True}), waiting, CLICK, there], thinking=0.3)
+        ask(talk)
+        assert seen[0] == "wait" and seen[1][0] in ("click", "wait") and seen[1][1:] == ((117.0, 37.0), False), seen
+        assert "Looking…" in [t for _k, t in cursor.said], cursor.said
+        assert cursor.shown == [True], cursor.shown
+        ends = []
+        assert wait(lambda: cursor._returning and ends.append(cursor._motion.goal) is None), "it does not go home"
+        assert ends[0] == (b.x, b.y) and gone(cursor) and b.looked[-1] is None, (ends, b.looked[-1])
+
+
+def test_the_first_acting_tool_brings_it_out() -> None:
+    with bubble() as b:
+        cursor, talk = new_cursor(), session()
+        model([KEYS])
+        ask(talk)
+        assert cursor.shown == [True] and b.looked[0] and abs(b.looked[0][0] - b.x) < 1, b.looked[:1]
+        assert gone(cursor)
+
+
+def test_unknown_place_waits_by_the_bubble() -> None:
+    for where in ({}, {"x": 60.0, "y": 1040.0}, {"x": 960.0, "y": 2.0}, {"x": 1917.0, "y": 500.0},
+                  {"x": 2.0, "y": 500.0}, {"x": 960.0, "y": 1077.0}):     # the last four: stowed
+        with bubble(**where) as b, nowhere():
+            cursor, talk = new_cursor(), session()
+            seen = []
+
+            def look():
+                seen.append((wait(lambda: beside(cursor, b) and cursor._text == "Thinking…", 1.5), cursor._kind, cursor._text))
+                return KEYS
+            model([READ, KEYS, look])
+            began = time.monotonic()
+            out = io.StringIO()
+            interrupt.spoke()
+            with contextlib.redirect_stdout(out):
+                talk.reply("fais-le")
+            assert seen == [(True, "wait", "Thinking…")], (where, seen)
+            assert "by the bubble" in out.getvalue() and "text only" not in out.getvalue(), out.getvalue()
+            assert "label" not in {k for k, _t in cursor.said}, cursor.said
+            assert cursor.shown == [True], (where, cursor.shown)
+            assert time.monotonic() - began < 8
+            assert gone(cursor), where
+
+
+def test_waiting_by_the_bubble_delays_nothing_more() -> None:
+    """The text is read while it flies: never longer than the line of text alone was."""
+    with nowhere():
+        spent = []
+        for around in (contextlib.nullcontext(), bubble()):
+            with around:
+                cursor, talk = new_cursor(), session()
+                show, took = desktop.PILOT._show, []
+
+                def timed(*a, **k):
+                    began = time.monotonic()
+                    try:
+                        return show(*a, **k)
+                    finally:
+                        took.append(time.monotonic() - began)
+                desktop.PILOT._show = timed
+                try:
+                    model([READ, KEYS, TYPE])
+                    ask(talk)
+                finally:
+                    del desktop.PILOT._show
+                spent.append(max(took))
+                assert gone(cursor)
+    assert spent[1] < spent[0] + 0.1, spent
+
+
+def test_no_bubble_to_leave_from() -> None:
+    """Hidden, on another screen, or the box unticked: the text alone, as before."""
+    other = NS(get_geometry=lambda: NS(x=1920, y=0, width=1920, height=1080))
+
+    class TwoScreens(Cursor):
+        def _monitor_at(self, point):
+            return (SCREEN if point[0] < 1920 else other) if point else None
+    unticked = replace(config_module.CFG, COMPANION_CURSOR_FROM_BUBBLE=False)
+    for where, kind, cfg in (({"mapped": False}, Cursor, config_module.CFG),
+                             ({"x": 3700.0}, TwoScreens, config_module.CFG), ({}, Cursor, unticked)):
+        kept, config_module.CFG = config_module.CFG, cfg
+        try:
+            with bubble(**where), nowhere():
+                cursor, talk = new_cursor(kind), session()
+                model([READ, KEYS])
+                ask(talk)
+                assert {k for k, _t in cursor.said} <= {"label", "click"} and cursor._kind == "label", (where, cursor.said)
+                assert cursor._motion.goal == (960.0, 990.0), cursor._motion.goal
+                assert gone(cursor)
+        finally:
+            config_module.CFG = kept
+
+
+def test_a_halt_by_the_bubble_takes_it_off_at_once() -> None:
+    with bubble(), nowhere():
+        cursor, talk = new_cursor(), session()
+        taken = []
+
+        def halt():
+            assert wait(lambda: cursor.visible)
+            interrupt.stop("key")
+            taken.append(wait(lambda: not cursor.visible, 0.15))
+            return KEYS
+        model([READ, halt])
+        ask(talk)
+        assert taken == [True] and not Driver.sent and gone(cursor, 0.1), (taken, Driver.sent)
+        assert cursor.shown == [True, False], cursor.shown
+
+
+def test_a_capture_puts_it_back_where_it_was() -> None:
+    """Off for the capture alone, not for the search nor for the model that looks at it."""
+    with bubble() as b:
+        cursor, talk = new_cursor(), session()
+        layout, seen = window["layout"], []
+        window["layout"] = {"window_size": [900, 600], "tile_pos_in_workspace_view": None}
+
+        def origin(_win, erase, after=None):
+            was = cursor._motion and (cursor._motion.x, cursor._motion.y)
+            erase()
+            off = not cursor.visible
+            after()
+            seen.append((off, wait(lambda: cursor.visible, 0.5), was, (cursor._motion.x, cursor._motion.y)))
+            return (10.0, 20.0), ""
+
+        def refocused():                # the place is searched for again
+            wait(lambda: cursor._motion.done)
+            window["focus_timestamp"] = {"secs": int(time.monotonic()) + 1, "nanos": 0}
+            return KEYS
+        real, desktop.window_origin = desktop.window_origin, origin
+        try:
+            model([READ, CLICK, refocused], thinking=0.2)
+            ask(talk)
+        finally:
+            window["layout"], desktop.window_origin = layout, real
+            window["focus_timestamp"] = {"secs": 1, "nanos": 0}
+        assert len(seen) == 2 and all(off and back for off, back, _w, _n in seen), seen
+        assert seen[0][2] is None, "nothing was on screen before the first capture"
+        assert seen[1][2] == seen[1][3], ("not back where it was", seen[1])
+        assert cursor.shown == [True, False, True], cursor.shown
+        assert gone(cursor)
+
+
+def test_animations_off() -> None:
+    """No flight: it is simply there, beside the bubble, then gone."""
+    kept, cc.Gtk = cc.Gtk, NS(Settings=NS(get_default=lambda: NS(get_property=lambda _n: False)))
+    try:
+        with bubble() as b, nowhere():
+            cursor, talk = new_cursor(), session()
+            seen = []
+
+            def look():
+                seen.append(wait(lambda: cursor._motion is not None and beside(cursor, b), 1))
+                return KEYS
+            model([READ, look], thinking=0.1)
+            ask(talk)
+            assert seen == [True] and not cursor._returning and gone(cursor), seen
+    finally:
+        cc.Gtk = kept
 
 
 if __name__ == "__main__":

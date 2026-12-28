@@ -5,10 +5,11 @@ Its look and size are ``[companion] cursor_style`` / ``cursor_size``, read at
 every gesture (``companion_cursor_styles``: the drawing, shared with the preview
 in Settings, ``Demo`` below).
 
-With ``[companion] cursor_from_bubble`` (a trial, off) it comes out of the
-companion's bubble and flies back into it instead of fading where it is, drawn
-less and less as it gets over the bubble so the state there is never hidden, and
-tells the bubble where it is so that it can look that way.
+With ``[companion] cursor_from_bubble`` (on) it comes out of the companion's
+bubble and flies back into it instead of fading where it is, drawn less and less
+as it gets over the bubble so the state there is never hidden, and tells the
+bubble where it is so that it can look that way. No bubble on screen: it comes
+and goes without one.
 
 It does **not** click, read a window or look for anything: the caller (the desktop
 plugin) gives a position in the compositor's logical screen coordinates, a gesture
@@ -31,8 +32,9 @@ any of them do too.
 ``wait`` from any thread but the GTK one (use ``on_posed`` there). An unknown
 position (None, not finite, on no screen) or a compositor without layer-shell
 means no cursor at all, never an approximate one: the gesture ends "absent". A
-caller that does not know where it acts says so in words instead: gesture
-"label" draws the line of text alone, centred on the point it is given.
+caller that does not know where it acts says so in words instead, gesture
+"label": the cursor waits beside the bubble with them (``Gesture.beside``), or,
+without a bubble on that screen, the line of text alone is centred on the point given.
 
 It moves like a ship: it turns toward its target, then pushes and goes where its
 nose points, in a curve if need be, and brakes to land exactly there, with the
@@ -368,6 +370,19 @@ def beyond(size: float) -> float:
     return max(0.0, size - 24.0)
 
 
+PERCH = 6.0                  # px more than what clears the bubble, for one that waits beside it
+
+
+def perch(home: Point, radius: float, size: float, screen: Box, pad: float) -> Point:
+    """Where it waits beside the bubble: on the side of the middle of the screen, whole,
+    whichever edge the bubble is stowed against. ``screen``: left, top, right, bottom."""
+    left, top, right, bottom = screen
+    out = radius + SHOWN_PAST + beyond(size) + PERCH
+    side = -1 if home[0] > (left + right) / 2 else 1
+    return (max(left + pad, min(right - pad, home[0] + side * out)),
+            max(top + pad, min(bottom - pad, home[1])))
+
+
 def from_bubble() -> bool:
     from loquivox import config
     return config.CFG.COMPANION_CURSOR_FROM_BUBBLE
@@ -415,6 +430,7 @@ class Gesture:
     def __init__(self, on_posed: Optional[Callable[[], None]] = None):
         self.outcome = "pending"
         self.reason = ""                  # why "absent", for the journal
+        self.beside = False               # a "label" that waits by the bubble
         self._done = threading.Event()
         self._on_posed = on_posed
 
@@ -459,9 +475,11 @@ class CompanionCursor:
         self._corner = (0, 0)                    # and where it is on its screen
         self._bubble = None                      # cb, when tied to the bubble for this gesture
         self._home = None                        # (centre, radius) of the bubble
+        self._beside = False                     # waiting next to it: it points at nothing
         self._returning = False                  # flying back into it
         self._entering = False                   # it was not on screen: it grows in
         self._erased = False                     # taken off for a capture only: ``rest`` puts it back
+        self._bound: Optional[Point] = None      # taken off while on its way there, by the bubble
         self._hold = 0.0                         # s it stays after the gesture (0: it leaves)
         self._until = math.inf                   # monotonic time it leaves by itself
         self._winding: Optional[float] = None    # when the typing stopped, before the waiting
@@ -619,23 +637,33 @@ class CompanionCursor:
             self._motion, self._monitor = None, monitor
         g = monitor.get_geometry()
         motion = self._motion
+        style, size = chosen_look()
         self._bubble = self._home = None
-        self._returning = False
-        if from_bubble() and not self._still and gesture != "label":
+        self._returning = self._beside = False
+        if from_bubble():
             from loquivox.ui import companion_bubble as cb
-            found = cb.home(near=goal)
-            if found:
+            found = cb.home() if gesture == "label" else cb.home(near=goal)
+            if gesture == "label" and found and self._monitor_at(found[0]) is monitor:
+                gesture, self._beside, self._home = "wait", True, found    # it waits there, aims at nothing
+                goal = perch(*found, size, (g.x, g.y, g.x + g.width, g.y + g.height),
+                             looks.reach(style, size))
+                if self._still:
+                    motion = Motion.at(goal, motion.heading if motion else REST)
+            if found and gesture != "label" and not self._still:
                 self._bubble, self._home = cb, found
-                if motion is None:            # it comes out of there nose first
-                    (hx, hy), _radius = found
+                if motion is None or (self._win is None and not back):
+                    (hx, hy), _radius = found             # it comes out of there nose first
                     motion = Motion.at((hx, hy), math.atan2(goal[1] - hy, goal[0] - hx))
+        with self._lock:
+            if serial == self._serial and self._gesture:
+                self._gesture.beside = self._beside
         if gesture == "label" or self._kind == "label":      # a line of text: no flight to or from it
             motion = Motion.at(goal, motion.heading if motion else REST)
         if motion is None:                    # comes in from the side that has room
             sx = -1 if goal[0] - g.x > g.width / 2 else 1
             sy = -1 if goal[1] - g.y > g.height / 2 else 1
             motion = Motion.at((goal[0] + sx * ENTRY[0], goal[1] + sy * ENTRY[1]))
-        self._style, self._size = chosen_look()
+        self._style, self._size = style, size
         self._motion = aim(motion, goal, plain=self._still, arm=looks.arm(self._style, self._size),
                            within=(g.x, g.y, g.x + g.width, g.y + g.height))
         self._kind, self._text = gesture, _short(text)
@@ -659,11 +687,15 @@ class CompanionCursor:
         if self._returning:                   # called back on its way to the bubble
             self._returning = False
             self._motion = Motion.at((self._motion.x, self._motion.y), self._motion.heading)
-        fresh = self._win is None
+        fresh, bound = self._win is None, self._bound
         if fresh:                             # erased for a capture: back where it was
             self._win = _Window(self._monitor, self._on_draw)
             self._erased = self._entering = False
-        if fresh or self._ended is not None:
+        if fresh and bound:                   # it was still on its way to its place by the bubble
+            self._motion = aim(self._motion, bound, arm=looks.arm(self._style, self._size))
+            self._arrived = self._ended = self._winding = None
+            self._last = now
+        elif fresh or self._ended is not None:
             self._await(now)
         elif self._kind == "type" and self._arrived is not None and self._winding is None:
             self._winding = now               # the hands come to rest first (``_step``)
@@ -693,6 +725,8 @@ class CompanionCursor:
         pad = looks.reach(self._style, self._size)
         above, below = looks.hang(self._style, self._size, landing(self._motion))    # the text stays off it
         left = bool(width) and goal[0] + _PILL_GAP + width > g.x + g.width
+        if self._beside and width:            # never over the bubble it waits by
+            left = goal[0] < self._home[0][0]
         up = goal[1] + below + _PILL_H > g.y + g.height
         side = max(pad, _PILL_GAP + width) if width else pad
         under = max(pad, below + _PILL_H) if width and not up else pad
@@ -810,7 +844,9 @@ class CompanionCursor:
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
-        if self._motion and not self._motion.done:       # cut short: it starts again from here
+        moving = self._motion is not None and not self._motion.done
+        self._bound = self._motion.goal if moving and self._beside and not self._returning else None
+        if moving:                            # cut short: it starts again from here
             self._motion = Motion.at((self._motion.x, self._motion.y), self._motion.heading)
         if self._win:
             self._win.destroy()
