@@ -862,6 +862,7 @@ def bubble_menu() -> list:
     return [("item", talk, wake_key),
             *([("note", why)] if why else []),
             ("item", meeting.menu_label(), meeting.toggle),
+            ("item", _("Past meetings…"), meeting.open_window),
             ("sub", _("Wake word"),
              [(wake_label(w), w == current, lambda w=w: pick(w)) for w in wake_choices(current)],
              hint)]

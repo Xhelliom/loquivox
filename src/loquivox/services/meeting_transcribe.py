@@ -1,7 +1,8 @@
 """
 A meeting written down as it goes: each track is cut into sentences on its
 pauses, each sentence is transcribed by the local whisper.cpp and appended to
-``transcript.md``, and its sound is erased at once. Driven by ``handlers/meeting.py``.
+``transcript.md``, and its sound is erased at once. Driven by ``handlers/meeting.py``;
+``meeting_notes`` takes over from the file.
 
 Nothing goes through the transcription dispatcher (whose primary is a cloud
 one), nothing is downloaded, the sound never touches the disk, and no line of
@@ -13,6 +14,7 @@ import collections
 import itertools
 import os
 import queue
+import resource
 import threading
 import time
 from datetime import datetime
@@ -213,6 +215,16 @@ class MeetingTranscriber:
                 part[:] = 0
 
 
+#: folders a meeting is still writing in
+OPEN: set = set()
+
+
+def no_core_dump() -> None:
+    """A crash must not leave the sound or the words in a core file: for this process and
+    what it starts from now on (systemd-coredump honours the limit)."""
+    resource.setrlimit(resource.RLIMIT_CORE, (0, resource.getrlimit(resource.RLIMIT_CORE)[1]))
+
+
 def meetings_dir() -> Path:
     base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
     return Path(base) / "loquivox" / "meetings"
@@ -240,6 +252,7 @@ class Meeting:
 
     def __init__(self, on_state: Callable[[str, str], None] = lambda track, state: None) -> None:
         backend = meeting_backend()
+        no_core_dump()
         root = meetings_dir()
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         name = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
@@ -250,6 +263,7 @@ class Meeting:
                 break
             except FileExistsError:
                 continue
+        OPEN.add(self.folder)
         self.transcriber = MeetingTranscriber(self.folder / "transcript.md", backend,
                                               config_module.CFG.WHISPER_LANGUAGE)
         self._on_state = on_state
@@ -283,3 +297,4 @@ class Meeting:
         """Blocks until the last sentence is written."""
         self.capture.stop()
         self.transcriber.close()
+        OPEN.discard(self.folder)

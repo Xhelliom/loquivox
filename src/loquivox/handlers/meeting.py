@@ -13,6 +13,9 @@ The witness (``ui/meeting_panel.py``) is on screen before the capture opens and
 until it has ended: no witness, no recording. A locked screen would hide it and
 a sleep breaks the call, so both PAUSE; only a click starts it again.
 
+Once ended and transcribed, the notes are drafted beside (``services/meeting_notes``),
+and a message says when they are ready; ``ui/meetings_window.py`` reads, sends, deletes.
+
 Every step runs on one worker thread, in the order asked: the keyboard listener,
 the GTK thread and the bus only queue. ``STATE.meeting`` is what the rest reads:
 "" / "starting" / "recording" / "paused".
@@ -27,10 +30,27 @@ from typing import Callable, Optional
 from gi.repository import GLib
 
 from loquivox.handlers import companion
-from loquivox.i18n import _
+from loquivox.i18n import N_, _
 from loquivox.services import meeting_capture as mc
+from loquivox.services import meeting_notes as mn
 from loquivox.services import meeting_transcribe as mt
 from loquivox.state import STATE
+
+#: how a draft ended, by ``NotesDesk``'s outcome
+OUTCOMES = {
+    "ready": N_("The meeting's notes are ready: a draft to read over."),
+    "postponed": N_("The meeting's notes are postponed: not enough free memory. They will be "
+                    "drafted when there is, and the transcript is kept."),
+    "memory": N_("The meeting's notes were given up: the computer ran short of memory. "
+                 "The transcript is kept."),
+    "no_model": N_("No model is set to draft the meeting's notes on this computer (Settings → "
+                   "Tools → Meetings). The transcript is kept."),
+    "empty": N_("Nothing was said in this meeting: there are no notes to draft."),
+    "long": N_("This meeting is too long for the model of this computer. The transcript is kept."),
+    "engine": N_("The model did not answer: no notes were drafted. The transcript is kept."),
+    "unreadable": N_("The model's answer could not be read: no notes were drafted. "
+                     "The transcript is kept."),
+}
 
 CLOSE_WAIT = 10.0   # s for the companion's conversation to end before giving up
 
@@ -42,6 +62,7 @@ class MeetingMode:
         self._asking = False
         self._tracks: dict = {}
         self._finishing: list = []
+        self.notes = mn.NotesDesk(on_change=refresh_window, on_end=self._notes_ended)
         self._steps: queue.Queue = queue.Queue()
         threading.Thread(target=self._work, daemon=True).start()
         if watch:
@@ -185,11 +206,22 @@ class MeetingMode:
 
     def _finish(self, meeting) -> None:
         meeting.stop()
-        text = _("Meeting transcript written in {folder}").format(folder=meeting.folder)
+        text = _("The meeting is written down.")
         if meeting.transcriber.failed:
             text += "\n" + _("Sentences that could not be transcribed: {n}").format(
                 n=meeting.transcriber.failed)
-        self.panel.message(text)
+        if mn.local_model() is None:
+            self.panel.message(f"{text}\n{_(OUTCOMES['no_model'])}",
+                               action=(_("Open"), lambda: open_window(meeting.folder)))
+            refresh_window()
+            return
+        self.panel.message(text + "\n" + _(
+            "Its notes are being drafted on this computer: it can take ten minutes or more, "
+            "and a message will say when they are ready."))
+        self.notes.write(meeting.folder)
+
+    def _notes_ended(self, folder, outcome: str) -> None:
+        self.panel.message(_(OUTCOMES[outcome]), action=(_("Open"), lambda: open_window(folder)))
 
     def _end(self) -> None:
         self.meeting = None
@@ -237,6 +269,27 @@ def toggle() -> None:
 
 def refuse() -> None:
     _get().refuse()
+
+
+def notes() -> mn.NotesDesk:
+    return _get().notes
+
+
+def refresh_window() -> None:
+    def run() -> bool:
+        from loquivox.ui.meetings_window import MeetingsWindow  # lazy: GTK
+        MeetingsWindow.refresh()
+        return False
+    GLib.idle_add(run)
+
+
+def open_window(folder=None) -> None:
+    """The meetings kept, on ``folder``'s one if given."""
+    def run() -> bool:
+        from loquivox.ui.meetings_window import MeetingsWindow  # lazy: GTK
+        MeetingsWindow.show(folder)
+        return False
+    GLib.idle_add(run)
 
 
 def menu_label() -> str:

@@ -3325,8 +3325,40 @@ class SettingsDialog:
         cls._meeting_combo.connect("changed", lambda _w: cls._refresh_meeting_model())
         cls._refresh_meeting_model()
 
+        cls._meeting_notes_model = Gtk.Entry()
+        cls._meeting_notes_model.set_text(config_module.CFG.MEETING_NOTES_MODEL)
+        browse = Gtk.Button(label=_("Choose…"))
+        browse.connect("clicked", cls._on_choose_notes_model)
+        cls._field(body, _("Notes model"), cls._meeting_notes_model, labels, extra=browse)
+        cls._note(body, _("A GGUF file run by llama-server, on this machine: Qwen3-14B at least. It "
+                          "needs about 13 GB of free memory and ten minutes; short of memory, the "
+                          "notes wait. Empty: the transcript alone. With small above, half as many "
+                          "words are wrong, and the notes are better for it."))
+
+        past = Gtk.Button(label=_("Open past meetings"))
+        past.set_halign(Gtk.Align.START)
+        past.connect("clicked", lambda _b: cls._open_meetings())
+        cls._field(body, "", past, labels)
+
         cls._meeting_status = Gtk.Label()
         cls._actions(body, cls._on_apply_meeting, cls._meeting_status)
+
+    @staticmethod
+    def _open_meetings() -> None:
+        from loquivox.handlers import meeting
+        meeting.open_window()
+
+    @classmethod
+    def _on_choose_notes_model(cls, _btn) -> None:
+        chooser = Gtk.FileChooserNative(title=_("Notes model"), transient_for=cls._instance,
+                                        action=Gtk.FileChooserAction.OPEN)
+        only = Gtk.FileFilter()
+        only.set_name("GGUF")
+        only.add_pattern("*.gguf")
+        chooser.add_filter(only)
+        if chooser.run() == Gtk.ResponseType.ACCEPT:
+            cls._meeting_notes_model.set_text(chooser.get_filename())
+        chooser.destroy()
 
     @classmethod
     def _refresh_meeting_model(cls, error: str = "") -> None:
@@ -3364,12 +3396,18 @@ class SettingsDialog:
 
     @classmethod
     def _on_apply_meeting(cls, _btn) -> None:
+        from pathlib import Path
         from loquivox.config_io import ConfigWriteError, update_section
 
         model = cls._meeting_combo.get_active_id()
-        if model != config_module.CFG.MEETING_MODEL:
+        notes = cls._meeting_notes_model.get_text().strip()
+        if notes and not Path(notes).expanduser().is_file():
+            cls._meeting_status.set_markup(
+                _("<small>❌ The notes model is not a file on this machine.</small>"))
+            return
+        if (model, notes) != (config_module.CFG.MEETING_MODEL, config_module.CFG.MEETING_NOTES_MODEL):
             try:
-                update_section("meeting", {"model": model})
+                update_section("meeting", {"model": model, "notes_model": notes})
             except ConfigWriteError as e:
                 cls._meeting_status.set_markup(f"<small>❌ {e}</small>")
                 return

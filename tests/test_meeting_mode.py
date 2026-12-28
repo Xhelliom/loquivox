@@ -66,7 +66,7 @@ class _Panel:
 
     def warn(self, text): pass
 
-    def message(self, text): LOG.append(("message", text))
+    def message(self, text, action=None): LOG.append(("message", text))
 
 
 def views() -> list:
