@@ -29,6 +29,7 @@ from typing import Any, Dict
 
 import loquivox.config as config_module
 from loquivox.i18n import N_, _
+from loquivox.services import progress
 from loquivox.services.plugins import FAILED, Plugin, register
 
 _PROMPT = (
@@ -107,6 +108,7 @@ def _run(arguments: Dict[str, Any]) -> str:
     if not question:
         return ""
     print(f"🔎 Research: {question}")
+    progress.step(lambda: _("I am searching the web."))
     return run_research(question)
 
 

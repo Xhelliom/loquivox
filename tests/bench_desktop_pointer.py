@@ -17,6 +17,7 @@ import argparse
 import contextlib
 import io
 import json
+import shutil
 import sys
 import threading
 import time
@@ -38,8 +39,28 @@ layout {{
     inactive-color "#505050"
   }}
 }}
+window-rule {{
+  geometry-corner-radius 20
+  clip-to-geometry true
+}}
+include "noctalia.kdl"
+"""
+#: included after the layout, as the shell does: its plain colour replaces the gradient
+THEME = """\
+layout {
+  focus-ring { active-color "#226296"; inactive-color "#f8f9fe"; }
+}
 """
 WIDTH = 1905        # two such tiles and three gaps of 10 fill the screen
+
+
+class Session(ns.NiriSession):
+    """With the shell's colours, a file the config includes."""
+
+    def _start(self) -> None:
+        self.run.mkdir(mode=0o700, parents=True)
+        (self.run / "noctalia.kdl").write_text(THEME)
+        super()._start()
 
 
 def scenario(s, out: Path, report: list) -> None:
@@ -103,6 +124,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tools", type=Path, default=ns.DEFAULT_TOOLS)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--dock", type=int, default=900, help="width of the dock over the windows, 0: none")
+    ap.add_argument("--wallpaper", type=Path, help="a picture to stand behind the windows (copied to --out)")
     opts = ap.parse_args(argv)
     out, tools = opts.out.resolve(), opts.tools.resolve()
     if not ns.in_sandbox():
@@ -113,11 +136,20 @@ def main(argv=None) -> int:
             return ns.EXIT_MISSING
         out.mkdir(parents=True, exist_ok=True)
         read_only = [ROOT] + [Path(p) for p in {sys.prefix, sys.base_prefix} if not Path(p).is_relative_to("/usr")]
+        more = ["--dock", str(opts.dock)]
+        if opts.wallpaper:                  # /home does not exist in there
+            shutil.copy(opts.wallpaper, out / "wallpaper.jpg")
+            more += ["--wallpaper", str(out / "wallpaper.jpg")]
         ns.enter_sandbox([sys.executable, str(Path(__file__).resolve()), "--tools", str(tools),
-                          "--out", str(out)], tools, read_only, [out])
+                          "--out", str(out), *more], tools, read_only, [out])
     ns.NIRI_CONFIG += LAYOUT
     report: list = []
-    with ns.NiriSession(Path("/tmp/s0"), "3840x2160") as s:
+    run = Path("/tmp/s0")
+
+    with Session(run, "3840x2160") as s:
+        shell = [sys.executable, str(ROOT / "tests" / "bench_desktop_shell.py"), "--dock", str(opts.dock)]
+        s.spawn(*shell, *(["--wallpaper", str(opts.wallpaper)] if opts.wallpaper else []))
+        time.sleep(3.0)
         for argv_, app in ((("gnome-text-editor",), b.EDITOR), (("nautilus",), b.FILES)):
             s.spawn(*argv_)
             if not ns.wait_for(lambda: s.window(app), 40):

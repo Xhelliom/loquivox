@@ -43,6 +43,12 @@ PREBUFFER: float = 0.2
 SPEECH_TAIL_TIMEOUT: float = 15.0
 #: how long after the user's sentence a reply with nothing at work is still awaited
 REPLY_WAIT: float = 8.0
+#: a step of a running task, handed to the voice (``services/progress.py``)
+PROGRESS_FRAME = (
+    "[Progress note from the task still running. It is NOT a result. Say it to the "
+    "user now, in their language, as one very short sentence and nothing else: "
+    "« {phrase} » Do not say or imply that anything is done, add no other step, "
+    "call nothing, then wait.]")
 #: output level (the bubble's scale) from which the reply counts as heard
 HEARD_LEVEL: float = 0.02
 
@@ -83,6 +89,22 @@ class LiveAudio:
         self._working: Dict[object, float] = {}
         #: when the user last spoke while something was at work
         self._renewed = 0.0
+        #: a progress note: 0 none, 1 handed to the voice, 2 being said. What it
+        #: says is neither a turn of the conversation nor the question a held
+        #: action waits on
+        self._comment = 0
+
+    def push_progress(self) -> bool:
+        """
+        Say what the running task is doing — only while nobody speaks and no
+        question waits for an answer. Polled by the conversation loop; what
+        cannot be said now is not queued (``Narrator``).
+        """
+        narrator = getattr(self._session, "narrator", None)
+        if (narrator is None or self._stop or self._live or not self._quiet()
+                or self._session.desks.consent.awaiting):
+            return False
+        return self._say_progress(narrator)
 
     def _init_audio(self) -> None:
         #: the jitter buffer, all under ``_audio_lock``: output chunks as
@@ -327,6 +349,10 @@ class LiveAudio:
             self._last_delta[role] = self._last_activity = time.monotonic()
             if role == "user":
                 self._asked_at = self._last_activity
+                if self._comment == 1:
+                    self._comment = 0   # what comes next answers them
+            elif self._comment:
+                self._comment = 2
             else:
                 self._session.desks.consent.saying()
         if role == "user":
@@ -364,6 +390,10 @@ class LiveAudio:
         """Record a spoken reply, stripping the end-of-briefing marker."""
         from loquivox.managers.chat import ChatManager
 
+        if self._comment == 2:          # a progress note: shown, never a turn
+            self._comment = 0
+            ChatManager.add_message("assistant", text)
+            return
         reply = self._session.add_assistant(text)
         if reply.done:
             self.done = True

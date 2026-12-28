@@ -462,10 +462,10 @@ CATALOG = {
         "Taille de la bulle (px)",
     "Also on the mouse wheel over the bubble":
         "Aussi à la molette sur la bulle",
-    "Cursor comes out of the bubble, which watches it (trial)":
-        "Le curseur sort de la bulle, qui le suit du regard (essai)",
-    "For the cursor of Desktop control: it returns into the bubble, and the bubble looks its way without moving.":
-        "Pour le curseur du contrôle du bureau : il rentre dans la bulle, et la bulle regarde vers lui sans bouger.",
+    "Cursor comes out of the bubble, which watches it":
+        "Le curseur sort de la bulle, qui le suit du regard",
+    "For the cursor of Desktop control: it waits beside the bubble while it does not know where to act, returns into it at the end, and the bubble looks its way without moving.":
+        "Pour le curseur du contrôle du bureau : il attend près de la bulle tant qu’il ne sait pas où agir, y rentre à la fin, et la bulle regarde vers lui sans bouger.",
     "Music and other sounds":
         "Musique et autres sons",
     "A classic Bluetooth headset pauses every player when its microphone opens, and nothing resumes them. Lowering the volume instead only shows on speakers, a wired headset or a Bluetooth LE Audio headset — on a classic one it behaves like resume.":
@@ -947,6 +947,8 @@ CATALOG = {
     "the rest of “{request}”": "le reste de « {request} »",
     "Say “continue” and I carry on from there.": "Dis « continue » et je reprends de là.",
     "{what} (effect not seen)": "{what} (effet non constaté)",
+    "In {app}, “{what}” is still open.": "Dans {app}, « {what} » est encore ouvert.",
+    "I stopped: {why}.": "Je me suis arrêté : {why}.",
     "{what} (failed)": "{what} (échec)",
     "{what} (interrupted, perhaps half done)": "{what} (interrompu, peut-être à moitié fait)",
     "you pressed a key": "tu as appuyé sur une touche",
@@ -1152,8 +1154,8 @@ CATALOG = {
         'Modèle juge de l’écoute',
     'Read {app}':
         'Lire {app}',
-    'Look at the open windows':
-        'Regarder les fenêtres ouvertes',
+    'Looking…':
+        'Je regarde…',
     '🖱️ The pointer cannot be shown: I carry on without it.':
         '🖱️ Le pointeur ne peut pas s’afficher : je continue sans lui.',
     'Switch to {app}':
@@ -1598,4 +1600,13 @@ CATALOG = {
         'Ouvrir les réunions passées',
     '<small>❌ The notes model is not a file on this machine.</small>':
         "<small>❌ Le modèle des notes n'est pas un fichier de cette machine.</small>",
+    "I am opening {app}.": "J’ouvre {app}.",
+    "I am looking at {app}.": "Je regarde {app}.",
+    "I am switching to {app}.": "Je passe sur {app}.",
+    "I am clicking “{what}” in {app}.": "Je clique sur « {what} » dans {app}.",
+    "I am clicking in {app}.": "Je clique dans {app}.",
+    "I am typing in {app}.": "J’écris dans {app}.",
+    "I am using the keyboard in {app}.": "Je travaille au clavier dans {app}.",
+    "I am working on it.": "Je m’en occupe.",
+    "I am searching the web.": "Je cherche sur le web.",
 }

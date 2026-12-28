@@ -525,9 +525,16 @@ Electron applications (Obsidian, Discord…) can only be read when started with 
 A key, a click, the wheel, a real gesture of the mouse or a finger (a small nudge or a resting finger does not count), "stop" or a click on the bubble halts it at once.
 A request may take up to 30 actions and 3 minutes as long as it moves forward; a
 minute without progress ends it. Cut short, it says what was done and what is
-left, and "continue" carries on. A pointer of its own stays on
-screen from the first step to the last: where it acts, and that it is reading or thinking in
-between (it can be switched off).
+left, and "continue" carries on. A pointer of its own comes out
+of the companion's bubble as soon as it prepares to act, and stays on screen to the last step:
+where it acts, and that it is reading or thinking in between. When it cannot tell where, it
+waits beside the bubble; at the end it goes back in (it can be switched off).
+
+When a task lasts, it says in a few words what it is doing ("I am opening Files.", "I am typing
+in Text Editor."), at most once every 9 seconds, never as done; a task over in a few seconds gets
+only its result, and your voice silences it. This works with the Live voices (Gemini, and
+gpt-live-1 with the thinking done here), not with the standard speech-to-text conversation or
+OpenAI Realtime.
 
 What you ask for runs at once, even a deletion. It asks **one** question when it
 meets a step that cannot be undone and that you did not ask for, or when the

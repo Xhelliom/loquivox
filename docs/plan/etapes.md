@@ -353,6 +353,37 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
   - [x] Test réel au casque USB, une dizaine de réponses en parlant jusqu'au début de chacune : plus de fausse note 🔇
   - [x] Sur haut-parleurs, l'interruption marche toujours : `✋ Cut off` quand on parle, jamais sinon
 
+### Lot — Lot 64 — Compagnon oublié : se mettre en retrait (planned, one at a time)
+
+- **Compagnon oublié : cesser d’annoncer après 2 notifications sans réponse** — backlog
+
+  Demande de l'opérateur (28/12/2026) : quand on a oublié le compagnon, il doit cesser tout seul de parler dans le vide. L'absence (10 min sans clavier ni souris) et le verrouillage par logind sont déjà traités (`set_away`). Reste le cas où l'opérateur est au PC mais ne répond pas : chaque nouvelle notification rouvre une session et le fait reparler.
+  
+  Décidé avec lui :
+  - Après 2 annonces de suite sans réponse, le compagnon se met EN RETRAIT : il n'ouvre plus de session pour une notification. Le nombre est réglable, 0 = jamais.
+  - Ce n'est PAS le silence : il continue d'écouter son mot d'éveil et son nom.
+  - Les messages restent dans la file. Dès que l'opérateur lui reparle, il en fait UN résumé, comme au retour de silence.
+  - La bulle montre le retrait, sans rien dire à voix haute.
+  
+  Définitions :
+  - Annonce sans réponse = session ouverte avec `cause="notification"`, où au moins un message a vraiment été dit, et finie sans parole de l'opérateur ni clic sur la bulle ou touche du compagnon. Une session qui n'a pas pu s'ouvrir ou n'a rien dit ne compte pas.
+  - Le compte repart de zéro et le retrait se lève dès que l'opérateur parle au compagnon ou ouvre une session (nom, mot d'éveil, clic, touche). Bouger la souris ne suffit pas.
+  - Le retrait vit en mémoire : un redémarrage le lève. Il ne modifie ni `presence_mode` ni les raisons d'absence.
+  
+  Pistes, à vérifier dans le code :
+  - `src/loquivox/handlers/companion.py` : `announce_if_due()` (seul endroit qui ouvre pour une source), `wake()` et son `finally`, `suspended()` pour la ligne du menu de la bulle.
+  - `src/loquivox/services/plugins.py` : réutiliser `Desks.summarize` / `_digest`, ne pas écrire un second résumé.
+  - Réglage `[companion]` dans `src/loquivox/config.py`, `config.example.toml`, Réglages › Compagnon › Présence (`src/loquivox/ui/settings_dialog.py`), textes français dans `src/loquivox/locale_fr.py`.
+  - Le cœur ne nomme aucun plugin. Le journal dit l'entrée et la sortie du retrait, jamais le contenu des messages.
+  Mettre CLAUDE.md à jour en quelques lignes. Ne pas redémarrer Loquivox ni toucher au checkout principal de l'opérateur.
+
+  - [ ] Après 2 annonces de suite sans réponse, une nouvelle notification n’ouvre plus de session et reste dans la file (test)
+  - [ ] En retrait, le mot d’éveil et le nom ouvrent toujours une session (test)
+  - [ ] À la reprise, les messages gardés sont dits en un seul résumé, sans ceux devenus faux entre-temps (test)
+  - [ ] Une parole, un clic ou la touche remet le compte à zéro ; une session non ouverte ou sans message dit ne compte pas (test)
+  - [ ] Le nombre se règle dans Réglages › Compagnon › Présence, 2 par défaut, 0 = jamais en retrait
+  - [ ] La bulle ou son menu montre le retrait, et la recette est écrite sur la carte
+
 ### Lot — Lot 27 — Explorer Gemini Live (launched, one at a time)
 
 - **Explorer : Gemini Live comme second moteur Live (et le compagnon dessus)** — done
@@ -1039,6 +1070,8 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   À étudier aussi : un champ de mot de passe visible ailleurs sur l'écran (masquer cette zone avant l'envoi, ou refuser ?) ; comment exclure une application de l'image ; deux écrans ; ce qui sort de la machine, exactement ; les gestes que Cua Driver sait faire à l'échelle de l'écran sur niri 26.04.
   
   Garde-fous stricts : uniquement la session niri isolée. JAMAIS de capture ni de pilotage du vrai bureau, aucune image réelle de l'opérateur envoyée. Ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Jetons : estimer le coût avant, 3 passages par tâche, s'arrêter et le dire au-delà de 10 $.
+  
+  Ajout de l'opérateur (28/12) : essai repris APRÈS le lot 65 « Vitesse », la méthode (1) est donc le plugin à la sortie de ce lot. Comparer aussi un modèle Gemini qui pilote à partir d'images (vérifier dans la documentation ACTUELLE ce qui existe, images ou vidéo, et ses limites), sur les mêmes tâches et le même plafond de 10 $. Seulement des images de la session isolée.
 
   - [ ] Un tableau compare les trois méthodes sur au moins 8 tâches : réussites, fausses réussites, temps médian, coût par tâche, avec la commande pour refaire
   - [ ] Une vidéo ou un GIF d'une tâche sur deux applications, filmée en session isolée, est publié sur la carte
@@ -1070,9 +1103,9 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Chaque envoi laisse une ligne au journal, sans contenu, et l’image n’est pas conservée
   - [x] Un réglage coupe les images, et le plugin fonctionne alors comme avant
 
-### Lot — Lot 63 — Pilotage : rapide, présent à l'écran, et qui commente (planned, one at a time)
+### Lot — Lot 63 — Pilotage : rapide, présent à l'écran, et qui commente (launched, one at a time)
 
-- **Curseur : sortir du compagnon dès qu'il va agir, et rester visible près de lui** — backlog
+- **Curseur : sortir du compagnon dès qu'il va agir, et rester visible près de lui** — done
   - after: Pilotage sur le vrai écran : 10 à 15 s par geste, arrêt à tort et curseur sans flèche
 
   Demande de l'opérateur (28/12), après son premier essai réel : « on ne sait pas s'il va faire un truc, on attend ; d'un coup le curseur apparaît et il disparaît ». Il voudrait que le curseur sorte du compagnon, ou reste près de lui, et soit plus présent dès que le compagnon s'apprête à agir.
@@ -1090,13 +1123,13 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Essais en session niri isolée (tests/bench_desktop_presence.py), jamais sur le vrai bureau ; ne pas redémarrer Loquivox.
 
-  - [ ] Une vidéo ou un GIF d'une tâche de plusieurs gestes en session isolée, publié sur la carte, montre le curseur sortir de la bulle, rester visible jusqu'à la fin et y rentrer
-  - [ ] Un second GIF montre une cible inconnue : le curseur attend près de la bulle avec le texte, sans viser
-  - [ ] Entre deux gestes, aucune disparition hors capture ; la durée de celles-ci est mesurée et dite dans la PR
-  - [ ] Une question sans action sur le bureau ne fait pas apparaître le curseur
-  - [ ] Un arrêt le retire aussitôt, et le temps des gestes n'augmente pas (mesure avant et après)
-  - [ ] La bulle rangée ou masquée a un comportement prévu et testé
-- **Compagnon : commenter un peu à voix haute pendant qu'il agit** — backlog
+  - [x] Une vidéo ou un GIF d'une tâche de plusieurs gestes en session isolée, publié sur la carte, montre le curseur sortir de la bulle, rester visible jusqu'à la fin et y rentrer
+  - [x] Un second GIF montre une cible inconnue : le curseur attend près de la bulle avec le texte, sans viser
+  - [x] Entre deux gestes, aucune disparition hors capture ; la durée de celles-ci est mesurée et dite dans la PR
+  - [x] Une question sans action sur le bureau ne fait pas apparaître le curseur
+  - [x] Un arrêt le retire aussitôt, et le temps des gestes n'augmente pas (mesure avant et après)
+  - [x] La bulle rangée ou masquée a un comportement prévu et testé
+- **Compagnon : commenter un peu à voix haute pendant qu'il agit** — done
   - after: Curseur : sortir du compagnon dès qu'il va agir, et rester visible près de lui
 
   Demande de l'opérateur (28/12), après son premier essai réel : quand on lui demande de faire quelque chose, il le fait sans rien dire du tout ; il voudrait qu'il commente un peu en même temps. Mesuré : une tâche de 118 s sans retour de l'agent à la voix (Gemini Live, délégation consult).
@@ -1120,12 +1153,12 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Pas de nouveau réglage sauf nécessité démontrée. Essais en session niri isolée avec voix synthétisée, jamais sur le vrai bureau ; ne pas redémarrer Loquivox. Estimer le coût des essais réels avant et s'arrêter au-delà de 3 $.
 
-  - [ ] Une tâche de pilotage de plusieurs étapes commence par une phrase courte et donne de brèves nouvelles aux étapes qui comptent ; la transcription horodatée d'un essai réel est publiée sur la carte
-  - [ ] Aucun commentaire n'annonce comme fait un geste qui n'est pas vérifié, ni ne dit un nom d'outil, un chemin ou le texte tapé ; un test le vérifie
-  - [ ] Une tâche très courte n'est pas alourdie, et le temps des gestes n'augmente pas (mesure avant et après)
-  - [ ] La parole de l'opérateur coupe le commentaire, et la voix du compagnon ne déclenche ni arrêt ni accord ; un test pour chaque cas
-  - [ ] La PR dit quels moteurs sont couverts
-- **Pilotage sur le vrai écran : 10 à 15 s par geste, arrêt à tort et curseur sans flèche** — backlog
+  - [x] Une tâche de pilotage de plusieurs étapes commence par une phrase courte et donne de brèves nouvelles aux étapes qui comptent ; la transcription horodatée d'un essai réel est publiée sur la carte
+  - [x] Aucun commentaire n'annonce comme fait un geste qui n'est pas vérifié, ni ne dit un nom d'outil, un chemin ou le texte tapé ; un test le vérifie
+  - [x] Une tâche très courte n'est pas alourdie, et le temps des gestes n'augmente pas (mesure avant et après)
+  - [x] La parole de l'opérateur coupe le commentaire, et la voix du compagnon ne déclenche ni arrêt ni accord ; un test pour chaque cas
+  - [x] La PR dit quels moteurs sont couverts
+- **Pilotage sur le vrai écran : 10 à 15 s par geste, arrêt à tort et curseur sans flèche** — done
 
   Premier essai à la voix de l'opérateur sur son vrai bureau (28/12, écran 3840×2160, niri, Gemini Live + agent claude-sonnet-5-6, [desktop] cursor et images allumés) : ouvrir Fichiers, créer « vacances », puis le supprimer. Le résultat est bon (dossier créé à 10:43:17, à la corbeille à 10:43:48), mais lent et interrompu.
   
@@ -1150,32 +1183,119 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   
   Garde-fous : essais uniquement en session niri isolée (tests/niri_session.py). Aucune capture ni pilotage du vrai bureau, ne pas redémarrer Loquivox, ne pas toucher au checkout principal. Lire la configuration niri de l'opérateur est permis, pas la modifier.
 
-  - [ ] La PR dit, chiffres à l'appui, où partaient les 10 à 15 s et donne le temps par geste avant et après, en 4K avec plusieurs fenêtres et un navigateur
-  - [ ] Une suite de gestes qui réussit n'est plus arrêtée pour absence de progrès, même lente ; une vraie boucle l'est toujours ; un test pour chaque cas
-  - [ ] Avec trois fenêtres de même taille et l'anneau de focus de niri, la flèche est posée sur la bonne fenêtre, ou la PR explique pourquoi c'est impossible
-  - [ ] Le journal donne les durées par étape d'un geste, sans contenu
-  - [ ] Plus d'erreur BrokenPipe dans le journal à l'arrêt
-  - [ ] Arrêté juste après une action réussie, le compagnon dit ce qui est fait et ne demande pas de la valider ; un test le vérifie
+  - [x] La PR dit, chiffres à l'appui, où partaient les 10 à 15 s et donne le temps par geste avant et après, en 4K avec plusieurs fenêtres et un navigateur
+  - [x] Une suite de gestes qui réussit n'est plus arrêtée pour absence de progrès, même lente ; une vraie boucle l'est toujours ; un test pour chaque cas
+  - [x] Avec trois fenêtres de même taille et l'anneau de focus de niri, la flèche est posée sur la bonne fenêtre, ou la PR explique pourquoi c'est impossible
+  - [x] Le journal donne les durées par étape d'un geste, sans contenu
+  - [x] Plus d'erreur BrokenPipe dans le journal à l'arrêt
+  - [x] Arrêté juste après une action réussie, le compagnon dit ce qui est fait et ne demande pas de la valider ; un test le vérifie
 
-### Lot — Lot 61 — Commander Noctalia à la voix (planned, one at a time)
+### Lot — Lot 65 — Vitesse : agir en 1 à 2 s, puis enchaîner (planned, one at a time)
 
-- **Commander Noctalia à la voix : lanceur, luminosité, éclairage nocturne, couleurs** — backlog
+- **Vitesse 5/5 : regarder l'écran seulement quand il en a besoin** — backlog
+  - after: Vitesse 4/5 : mesurer un agent plus rapide (cache, réflexion, Haiku)
 
-  Noctalia se commande par `noctalia msg <commande>`, sans curseur. Un plugin de Loquivox (services/noctalia.py, désactivé si le binaire est absent, sa carte dans Réglages › Outils) offre une liste FERMÉE d'actions, jamais la commande brute au modèle :
-  - ouvrir le lanceur, l'historique du presse-papiers (l'opérateur choisit lui-même) ;
-  - luminosité, éclairage nocturne, micro coupé ou non, lecture de la musique ;
-  - thème de couleurs parmi ceux qui existent.
+  Cap de l'opérateur (28/12/2026) : du quasi instantané. Première action 1 à 2 s après la fin de sa phrase, puis les gestes s'enchaînent.
   
-  Exclu, et refusé par le code : verrouillage et session, extinction des écrans, réseau, Bluetooth, lecture ou effacement du presse-papiers, config-set, log-level. Un argument est un nombre borné ou un choix de la liste. Les noms de commandes et arguments se vérifient dans `noctalia msg --help` (lecture seule). Actions par consent.guarded. Couper le micro coupe aussi le compagnon : le dire avant.
+  Mesuré sur son essai réel de 16:03 (« crée le dossier vacances », Gemini Live en consult, agent claude-sonnet-5-6) : 48,7 s en tout. Environ 4 s avant le premier outil ; ouverture de Fichiers 8,7 s ; puis 4,2 + 4,8 + 4,1 + 3,7 s d'outils ; le modèle décide d'un geste en 1 à 2 s ; environ 15 s de vérification et de rédaction, dont une image envoyée. Le nom était tapé au bout de 25 s, le reste est venu après.
   
-  Ne lancer aucune commande qui agit sur le vrai Noctalia de l'opérateur : tests avec un faux binaire.
+  Décidé avec l'opérateur : la capture automatique à l'ouverture d'une conversation du compagnon disparaît ; c'est le modèle qui demande à voir, avec l'outil qui existe (`src/loquivox/services/look.py`, 3 images sous Gemini). Reste à l'ouverture la ligne locale sur la fenêtre active (`_talk_work`), sans image.
   
-  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Textes par _() + locale_fr. Mettre à jour CLAUDE.md.
+  Aujourd'hui : `src/loquivox/handlers/companion.py` appelle `ModeHandler._talk_look` à l'ouverture, qui lance la description ET `_talk_work`. F4 garde sa capture (Legacy). La touche S et l'outil restent. La vérification du pilotage n'est pas concernée ici.
+  
+  Vérifier que la voix pense à regarder quand on lui parle de l'écran (« c'est quoi ça ? », « résume cette page ») et ne regarde pas sinon : une dizaine de phrases, écran factice. Sans outil activé, il dit qu'il ne voit pas l'écran, il n'invente pas.
+  
+  Garde-fous : consentement (`consent.guarded`), arrêt immédiat et exclusions inchangés ; « c'est fait » seulement si le code l'a constaté. Essais en session isolée (voir CLAUDE.md, « Desktop bench ») avec voix synthétisée, jamais sur le vrai bureau ; ne pas redémarrer Loquivox ni toucher au checkout principal. Estimer le coût des essais avant, s'arrêter au-delà de 3 $. Mettre CLAUDE.md à jour en quelques lignes.
 
-  - [ ] Test avec un faux binaire : chaque action envoie exactement la commande attendue
-  - [ ] Test : commande hors liste, argument hors borne ou texte libre refusés sans rien lancer
-  - [ ] Binaire absent : le plugin n'est pas proposé et rien n'échoue
-  - [ ] Réglages › Outils : la carte montre l'état et un interrupteur
+  - [ ] Ouvrir une conversation du compagnon n'envoie aucune image (test)
+  - [ ] Le nom de la fenêtre active est toujours connu de la conversation
+  - [ ] Sur au moins 10 phrases, il regarde quand il faut et seulement alors ; résultats publiés
+  - [ ] F4 inchangé ; réglages et textes d'aide à jour
+- **Vitesse 4/5 : mesurer un agent plus rapide (cache, réflexion, Haiku)** — backlog
+  - after: Vitesse 3/5 : des gestes qui s'enchaînent, relecture et vérification légères
+
+  Cap de l'opérateur (28/12/2026) : du quasi instantané. Première action 1 à 2 s après la fin de sa phrase, puis les gestes s'enchaînent.
+  
+  Mesuré sur son essai réel de 16:03 (« crée le dossier vacances », Gemini Live en consult, agent claude-sonnet-5-6) : 48,7 s en tout. Environ 4 s avant le premier outil ; ouverture de Fichiers 8,7 s ; puis 4,2 + 4,8 + 4,1 + 3,7 s d'outils ; le modèle décide d'un geste en 1 à 2 s ; environ 15 s de vérification et de rédaction, dont une image envoyée. Le nom était tapé au bout de 25 s, le reste est venu après.
+  
+  Une mesure d'abord, un changement seulement s'il gagne. Pour l'agent (`src/loquivox/services/ai.py`, `src/loquivox/api.py`) :
+  - L'agent passe par le point d'accès d'Anthropic compatible OpenAI. Vérifier dans la documentation ACTUELLE s'il permet le cache de prompt et le réglage de la réflexion ; sinon, chiffrer ce que donnerait l'API native.
+  - Mesurer, par tour : délai du premier jeton, durée, jetons d'entrée, de sortie et de réflexion s'ils sont donnés.
+  - Comparer `claude-sonnet-5-6` (tel quel, puis avec cache et réflexion réduite si possible) et `claude-haiku-5-5`, avec `tests/bench_desktop.py` et `tests/bench_mcp.py --judge` : temps, réussites, fausses réussites, actions à tort, coût.
+  Le changement de modèle est le choix de l'opérateur : recommander, ne pas changer son réglage. Un gain technique sans effet sur la qualité (cache) peut être livré. Au-delà de 8 $ d'essais (et non 3), s'arrêter et le dire.
+  
+  Garde-fous : consentement (`consent.guarded`), arrêt immédiat et exclusions inchangés ; « c'est fait » seulement si le code l'a constaté. Essais en session isolée (voir CLAUDE.md, « Desktop bench ») avec voix synthétisée, jamais sur le vrai bureau ; ne pas redémarrer Loquivox ni toucher au checkout principal. Estimer le coût des essais avant, s'arrêter au-delà de 3 $. Mettre CLAUDE.md à jour en quelques lignes.
+
+  - [ ] Un tableau compare les variantes : temps par tour, durée d'une tâche, réussites, fausses réussites, coût, avec la commande pour refaire
+  - [ ] La PR dit si le modèle réfléchit avant d'agir et combien de temps cela prend, chiffres à l'appui
+  - [ ] Le cache est livré s'il est possible et gagne du temps ; sinon la raison est dite
+  - [ ] Une recommandation claire à l'opérateur ; son modèle réglé n'est pas changé
+- **Vitesse 3/5 : des gestes qui s'enchaînent, relecture et vérification légères** — backlog
+  - after: Vitesse 2/5 : les fichiers sans passer par la souris
+
+  Cap de l'opérateur (28/12/2026) : du quasi instantané. Première action 1 à 2 s après la fin de sa phrase, puis les gestes s'enchaînent.
+  
+  Mesuré sur son essai réel de 16:03 (« crée le dossier vacances », Gemini Live en consult, agent claude-sonnet-5-6) : 48,7 s en tout. Environ 4 s avant le premier outil ; ouverture de Fichiers 8,7 s ; puis 4,2 + 4,8 + 4,1 + 3,7 s d'outils ; le modèle décide d'un geste en 1 à 2 s ; environ 15 s de vérification et de rédaction, dont une image envoyée. Le nom était tapé au bout de 25 s, le reste est venu après.
+  
+  Pour les applications où il faut vraiment piloter. Dans `src/loquivox/services/desktop.py` et `src/loquivox/services/talk.py` :
+  1. Relecture : Fichiers fait parcourir 1 137 à 1 178 éléments à CHAQUE geste (1,4 à 2,3 s). Se limiter au visible ou à ce qui a changé, sans perdre la recherche d'un champ de mot de passe, qui doit rester complète.
+  2. Attentes : pilote 1,05 s par geste et 2 s à chaque reprise, repos fixe 0,30 s, attente de la fenêtre 3,1 s. Attendre un événement plutôt qu'une durée, garder le pilote vivant pendant la demande.
+  3. Fin de tâche : quand le code constate le résultat (élément apparu, dialogue fermé), ne plus demander l'avis d'un modèle ni envoyer d'image. Le second avis reste pour ce que le code ne voit pas. Regarder pourquoi l'essai a refait une lecture et un geste clavier après la saisie.
+  4. Enchaînement : plusieurs gestes déjà décidés en un seul tour. `desktop_steps` avait été mesuré sans gain puis retiré avec gpt-oss-120b, et avait tapé à l'aveugle : ne le reprendre que si Sonnet fait mieux au banc, chaque geste gardant ses contrôles et la suite s'arrêtant au premier imprévu.
+  Mesurer avec `tests/bench_desktop.py --profile --compare`, avant et après.
+  
+  Garde-fous : consentement (`consent.guarded`), arrêt immédiat et exclusions inchangés ; « c'est fait » seulement si le code l'a constaté. Essais en session isolée (voir CLAUDE.md, « Desktop bench ») avec voix synthétisée, jamais sur le vrai bureau ; ne pas redémarrer Loquivox ni toucher au checkout principal. Estimer le coût des essais avant, s'arrêter au-delà de 3 $. Mettre CLAUDE.md à jour en quelques lignes.
+
+  - [ ] Tableau avant et après par étape sur les ordres du banc : le temps médian d'un geste baisse d'au moins moitié, ou ce qui reste est chiffré
+  - [ ] Pas plus de fausses réussites ni moins de réussites qu'avant au banc
+  - [ ] Une fenêtre avec un champ de mot de passe hors de la vue est toujours refusée (test)
+  - [ ] Quand le code constate le résultat, aucun appel de vérification ni image (test)
+  - [ ] L'arrêt garde sa latence (tests/bench_desktop_stop.py)
+- **Vitesse 2/5 : les fichiers sans passer par la souris** — backlog
+  - after: Vitesse 1/5 : première action en 1 à 2 s, lancée directement par la voix
+
+  Cap de l'opérateur (28/12/2026) : du quasi instantané. Première action 1 à 2 s après la fin de sa phrase, puis les gestes s'enchaînent.
+  
+  Mesuré sur son essai réel de 16:03 (« crée le dossier vacances », Gemini Live en consult, agent claude-sonnet-5-6) : 48,7 s en tout. Environ 4 s avant le premier outil ; ouverture de Fichiers 8,7 s ; puis 4,2 + 4,8 + 4,1 + 3,7 s d'outils ; le modèle décide d'un geste en 1 à 2 s ; environ 15 s de vérification et de rédaction, dont une image envoyée. Le nom était tapé au bout de 25 s, le reste est venu après.
+  
+  Voulu : un petit plugin (nouveau fichier `src/loquivox/services/files.py`, déclaré dans `src/loquivox/services/plugins.py`) qui crée un dossier, renomme, déplace, copie, ouvre, et met à la corbeille directement, sans piloter Fichiers. Il déclare qu'il est direct (carte 1/5). Le résultat est constaté sur le disque par le code : ni image, ni second avis d'un modèle.
+  
+  Limites voulues :
+  - Dossier personnel seulement, chemin résolu (liens symboliques compris) avant chaque action. Dossiers et fichiers cachés refusés (clés, configuration).
+  - Corbeille (Gio), JAMAIS d'effacement définitif. Jamais d'écrasement : si la cible existe, on le dit.
+  - Ouvrir ne lance jamais un programme ni un script : un fichier exécutable ou .desktop est refusé.
+  - Plusieurs candidats pour un nom : une question, pas un choix au hasard. Emplacement non dit : dossier personnel, et il le dit.
+  - Lire le contenu des fichiers n'est pas dans cette carte.
+  Interrupteur dans Réglages › Outils, allumé seulement si le pilotage du bureau l'est, sauf raison contraire dite dans la PR.
+  
+  Garde-fous : consentement (`consent.guarded`), arrêt immédiat et exclusions inchangés ; « c'est fait » seulement si le code l'a constaté. Essais en session isolée (voir CLAUDE.md, « Desktop bench ») avec voix synthétisée, jamais sur le vrai bureau ; ne pas redémarrer Loquivox ni toucher au checkout principal. Estimer le coût des essais avant, s'arrêter au-delà de 3 $. Mettre CLAUDE.md à jour en quelques lignes.
+
+  - [ ] « Crée le dossier vacances » finit en moins de 5 s après la fin de parole en médiane, ou l'écart est expliqué par la mesure
+  - [ ] Hors du dossier personnel, fichier caché, lien qui en sort, cible existante, exécutable : refusés, un test par cas
+  - [ ] Mettre à la corbeille est réversible depuis la corbeille du bureau ; aucun effacement définitif dans le code
+  - [ ] « C'est fait » n'est dit que si le disque le confirme (test)
+  - [ ] Réglage, textes français et recette écrits
+- **Vitesse 1/5 : première action en 1 à 2 s, lancée directement par la voix** — backlog
+
+  Cap de l'opérateur (28/12/2026) : du quasi instantané. Première action 1 à 2 s après la fin de sa phrase, puis les gestes s'enchaînent.
+  
+  Mesuré sur son essai réel de 16:03 (« crée le dossier vacances », Gemini Live en consult, agent claude-sonnet-5-6) : 48,7 s en tout. Environ 4 s avant le premier outil ; ouverture de Fichiers 8,7 s ; puis 4,2 + 4,8 + 4,1 + 3,7 s d'outils ; le modèle décide d'un geste en 1 à 2 s ; environ 15 s de vérification et de rédaction, dont une image envoyée. Le nom était tapé au bout de 25 s, le reste est venu après.
+  
+  Aujourd'hui, en `consult`, Gemini n'a qu'une fonction (`ask_loquivox`) et tout passe par un second modèle avant le premier geste.
+  
+  Voulu : un mode mixte. Les actions simples et sans ambiguïté (ouvrir ou mettre devant une application, puis les fichiers de la carte 2/5) sont déclarées directement à la voix, qui les lance elle-même ; `ask_loquivox` reste pour le reste. Une demande composée (« ouvre Fichiers et crée… ») doit pouvoir démarrer par l'action directe et continuer dans la boucle, sans faire deux fois le même geste : une seule tâche à la fois, comme aujourd'hui.
+  
+  Pistes : `src/loquivox/services/gemini_live.py` (`_config`, réponse aux appels ; le mode `native` sait déjà déclarer des plugins), `src/loquivox/services/plugins.py` (un plugin DÉCLARE qu'il est direct, le cœur n'en nomme aucun). Préparer ce qui peut l'être à l'ouverture de la session, sans rien afficher ni agir. Lire la documentation ACTUELLE de Gemini Live sur les fonctions.
+  
+  Ajouter au journal une ligne ⏱️ par demande : fin de parole → appel → première action visible → fin, sans aucun contenu. C'est la mesure de tout le lot. Si 1 à 2 s n'est pas tenable, dire quel morceau l'empêche, chiffres à l'appui.
+  
+  Garde-fous : consentement (`consent.guarded`), arrêt immédiat et exclusions inchangés ; « c'est fait » seulement si le code l'a constaté. Essais en session isolée (voir CLAUDE.md, « Desktop bench ») avec voix synthétisée, jamais sur le vrai bureau ; ne pas redémarrer Loquivox ni toucher au checkout principal. Estimer le coût des essais avant, s'arrêter au-delà de 3 $. Mettre CLAUDE.md à jour en quelques lignes.
+
+  - [ ] Le journal donne pour chaque demande le délai entre la fin de parole et la première action, sans contenu
+  - [ ] « Ouvre Fichiers » : délai médian avant la première action publié avant et après, sur au moins 10 essais ; cible 2 s, sinon la cause est chiffrée
+  - [ ] Une demande composée ne refait pas l'action déjà lancée, et une seule tâche tourne à la fois (test)
+  - [ ] Consentement, arrêt et exclusions s'appliquent aussi aux actions directes (test)
+  - [ ] Le cœur ne nomme aucun plugin ; la PR dit quels moteurs sont couverts
 
 ### Lot — Lot 53 — Bureau : retours du premier essai (launched, one at a time)
 
@@ -1233,6 +1353,26 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Position inconnue : le texte de repli reste visible au moins 1 s
   - [x] Le journal dit pour chaque geste si le curseur a été montré, et sinon pourquoi
   - [x] Un arrêt (parole, clavier, souris) reste immédiat
+
+### Lot — Lot 61 — Commander Noctalia à la voix (planned, one at a time)
+
+- **Commander Noctalia à la voix : lanceur, luminosité, éclairage nocturne, couleurs** — backlog
+
+  Noctalia se commande par `noctalia msg <commande>`, sans curseur. Un plugin de Loquivox (services/noctalia.py, désactivé si le binaire est absent, sa carte dans Réglages › Outils) offre une liste FERMÉE d'actions, jamais la commande brute au modèle :
+  - ouvrir le lanceur, l'historique du presse-papiers (l'opérateur choisit lui-même) ;
+  - luminosité, éclairage nocturne, micro coupé ou non, lecture de la musique ;
+  - thème de couleurs parmi ceux qui existent.
+  
+  Exclu, et refusé par le code : verrouillage et session, extinction des écrans, réseau, Bluetooth, lecture ou effacement du presse-papiers, config-set, log-level. Un argument est un nombre borné ou un choix de la liste. Les noms de commandes et arguments se vérifient dans `noctalia msg --help` (lecture seule). Actions par consent.guarded. Couper le micro coupe aussi le compagnon : le dire avant.
+  
+  Ne lancer aucune commande qui agit sur le vrai Noctalia de l'opérateur : tests avec un faux binaire.
+  
+  Garde-fous : essais seulement dans la session niri isolée (tests/niri_session.py) ; ne jamais piloter ni capturer le vrai bureau de l'opérateur, ne rien installer sur son système, ne pas redémarrer Loquivox, ne pas mettre à jour son checkout principal. Textes par _() + locale_fr. Mettre à jour CLAUDE.md.
+
+  - [ ] Test avec un faux binaire : chaque action envoie exactement la commande attendue
+  - [ ] Test : commande hors liste, argument hors borne ou texte libre refusés sans rien lancer
+  - [ ] Binaire absent : le plugin n'est pas proposé et rien n'échoue
+  - [ ] Réglages › Outils : la carte montre l'état et un interrupteur
 
 ### Not in a lot
 

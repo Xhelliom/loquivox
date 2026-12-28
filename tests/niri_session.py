@@ -219,7 +219,7 @@ class NiriSession:
     def _start(self) -> None:
         outer = self.run / "outer"
         for d in (self.run, outer, self.home):
-            d.mkdir(mode=0o700, parents=True)
+            d.mkdir(mode=0o700, parents=True, exist_ok=True)
         (self.run / "niri.kdl").write_text(NIRI_CONFIG.format(run=self.run))
         # no key, no variable of the caller: a program of the session gets this and nothing else
         self.env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "fr_FR.UTF-8",

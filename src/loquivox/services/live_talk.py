@@ -58,6 +58,7 @@ from loquivox.services.plugins import ACT_DIRECTLY, NO_FALSE_DONE
 from loquivox.services.audio import resolve_input_device
 from loquivox.services.talk import (ALREADY_WORKING, _strip_marker, user_said_done,
                                      user_said_stop)
+from loquivox.services.live_audio import PROGRESS_FRAME
 from loquivox.services.live_audio import (BLOCK, ECHO_HANGOVER, PREBUFFER,  # noqa: F401
                                           SPEECH_TAIL_TIMEOUT,
                                           LiveAudio)
@@ -243,6 +244,9 @@ class LiveTalk(LiveAudio):
         self._seen: set = set()
         # Per delegation: the calls of one backend response, see _on_response_event.
         self._calls: dict = {}
+        #: the client delegation whose task is running, the one progress notes join
+        self._task_delegation: Optional[str] = None
+        self._note_lock = threading.Lock()
         #: set once the briefing is over — a finish phrase or the model's marker
         self.error: Optional[Exception] = None
         self._thread: Optional[threading.Thread] = None
@@ -497,6 +501,24 @@ class LiveTalk(LiveAudio):
             return False
         return True
 
+    def _say_progress(self, narrator) -> bool:
+        """A step of the delegated task, as commentary on its delegation."""
+        with self._note_lock:           # never after its result
+            if self._task_delegation is None:
+                return False
+            phrase = narrator.due()
+            if not phrase:
+                return False
+            self._comment = 1
+            try:
+                self._append("commentary", PROGRESS_FRAME.format(phrase=phrase),
+                             delegation_id=self._task_delegation)
+            except Exception as e:
+                print(f"⚠️  Progress note not sent to the Live session: {e}")
+                return False
+        print(f"💬 Progress: '{phrase}'")
+        return True
+
     # --- delegation --------------------------------------------------------
 
     def _on_delegation(self, event) -> None:
@@ -536,7 +558,18 @@ class LiveTalk(LiveAudio):
             self._settle(expect_new=True)
             ChatManager.add_message("note", _("🧠 Thinking…"))
             started = time.time()
-            answer = self._session.consult()
+            with self._note_lock:
+                mine = self._task_delegation is None    # a second call starts nothing
+                if mine:
+                    self._task_delegation = delegation_id
+            try:
+                answer = self._session.consult()
+            finally:
+                if mine:
+                    with self._note_lock:               # its result: no more notes
+                        self._task_delegation = None
+                        if self._comment == 1:          # the note was never said
+                            self._comment = 0
             took = time.time() - started
             if self._stop:   # closed while thinking: the answer would be sent to nobody
                 print(f"🧠 Delegation dropped (session closed after {took:.1f}s)")
