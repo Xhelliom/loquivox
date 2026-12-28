@@ -260,6 +260,80 @@ audio.AudioService.stop_recording()
 STATE.talk_active = False
 print("✓ a conversation's turns are left to their own grab")
 
+# -- a streaming backend whose session takes long to open -----------------------
+class Session:
+    def __init__(self):
+        self.fed, self.closed = 0, False
+
+    def feed(self, chunk):
+        self.fed += len(chunk)
+
+    def close(self):
+        self.closed = True
+
+
+opening, sessions = threading.Event(), []
+
+
+def slow_start_stream(*_a, **_k):
+    opening.wait(5)
+    sessions.append(Session())
+    return sessions[-1]
+
+
+streamed = []
+dispatcher.streaming_backend = lambda: SimpleNamespace(stream_sample_rate=16000)
+dispatcher.start_stream = slow_start_stream
+ModeHandler.process_stream_async = staticmethod(
+    lambda mode, session, data, **k: streamed.append((session, data, dev.grabbed)))
+
+
+def start_slow():
+    opening.clear()
+    KeyboardHandler._held.clear()
+    chord()
+    release_chord()
+    assert STATE.recording, "ALT+SPACE did not start the dictation"
+    assert dev.grabbed, "no grab while the live session is opening"
+
+
+dev.app.clear()
+start_slow()
+dev.app.clear()
+tap(SPACE)
+assert STATE.paused, "Space not handled while the session is opening"
+tap(SPACE)
+tap(ESC)
+assert not STATE.recording and not dev.grabbed, "Esc not handled while the session is opening"
+assert not [e for e in dev.app if e[1] == 1], f"the application was sent {dev.app}"
+opening.set()
+pump(0.2)
+assert sessions[-1].closed and STATE.stream_session is None, \
+    "the session of a cancelled dictation was kept"
+print("✓ slow live session: grabbed at once; Space and Esc act while it opens")
+
+start_slow()
+opening.set()
+pump(0.3)
+session = sessions[-1]
+assert STATE.stream_session is session and not session.closed
+chord()
+release_chord()
+got, data, grabbed_then = streamed.pop()
+assert got is session and session.fed == len(data) and not grabbed_then
+print("✓ slow live session, once open: it gets all the audio, from the first block")
+
+start_slow()
+pump(0.2)
+threading.Timer(0.3, opening.set).start()
+chord()                              # stopped before the session is open
+pump(0.5)
+release_chord()
+got, data, grabbed_then = streamed.pop()
+assert got is sessions[-1] and got.fed == len(data) > 0 and not grabbed_then, \
+    "a dictation stopped early lost its live session"
+print("✓ stopped while still opening: keyboard back, then the session gets the audio")
+
 KeyboardHandler.stop()
 
 # -- the cancel button ---------------------------------------------------------

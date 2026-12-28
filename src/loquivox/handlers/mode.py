@@ -88,7 +88,7 @@ class ModeHandler:
         """
         if STATE.recording:
             try:
-                AudioService.stop_recording()  # closes the stream, no processing
+                AudioService.stop_recording(discard=True)  # closes, no processing
             except Exception:
                 pass
         session = STATE.stream_session

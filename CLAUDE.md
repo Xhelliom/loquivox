@@ -124,6 +124,11 @@ a vanished device purges it too (`tests/test_phantom_modifier.py`).
 while it records, the listener grabs its own devices (`follow`, each turn of
 its loop), so Esc / Space / the stop chord reach it and not the app behind.
 Same rule as everywhere: never grabbed with a key down (it stays pending).
+The listener never waits for the live session: it starts the recording with
+`background_stream=True` (`audio._Opening`), or nothing would be grabbed nor
+read while a streaming backend connects. A stop made meanwhile waits for it,
+keyboard released; a cancel drops it. Opening the microphone itself still runs
+on the listener: until it is open, keys reach the app.
 `AudioService.stop_recording` releases first — every way out goes through it,
 before transcription and paste; a dead listener or a microphone silent for
 `MIC_SILENT_SEC` releases too. Typing and niri's own shortcuts wait meanwhile.

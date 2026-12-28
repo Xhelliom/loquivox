@@ -603,7 +603,8 @@ class KeyboardHandler:
         if cls._is_recording_mode(mode):
             STATE.current_mode = mode
             OverlayManager.show(mode)
-            AudioService.start_recording()
+            # not on this thread: it must read (and hold) the keys meanwhile
+            AudioService.start_recording(background_stream=True)
 
     @classmethod
     def _toggle_pause(cls) -> None:

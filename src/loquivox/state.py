@@ -139,6 +139,7 @@ class AppState:
     # Monotonic counter bumped on each new recording; used to discard a
     # transcription whose recording was superseded before it returned.
     recording_generation: int = 0
+    stream_opening: Any = None  # a live session still connecting (services/audio.py)
     audio_at: float = 0.0      # monotonic time of the microphone's last block
     # True while a recording is paused: audio is neither buffered nor streamed,
     # but the input stream stays open so capture can resume instantly.
