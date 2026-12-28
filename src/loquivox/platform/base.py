@@ -112,6 +112,10 @@ class AwayBackend(ABC):
         Returns False when the signal cannot be watched.
         """
 
+    def watch_sleep(self, on_sleep: Callable[[bool], None]) -> bool:
+        """Call ``on_sleep(True)`` as the computer goes to sleep, ``False`` once it is back."""
+        return False
+
     def watch_idle(self, seconds: int, on_idle: Callable[[bool], None]) -> bool:
         """
         Call ``on_idle(True)`` after ``seconds`` without keyboard/mouse input and

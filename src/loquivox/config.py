@@ -58,6 +58,7 @@ HOTKEY_DESCRIPTIONS: Dict[str, str] = {
     "refine":     N_("Stop & pick this dictation's refinement"),
     "companion":  N_("Companion: toggle silence mode"),
     "companion_wake": N_("Companion: open / end a session"),
+    "meeting":    N_("Meeting notes: start / end"),
 }
 
 
@@ -790,6 +791,7 @@ class Config:
         # keeps the table complete for anything that iterates it.
         "companion":  {"icon": "🫧", "text": "Companion...",    "bg": "bg", "fg": "accent"},
         "companion_wake": {"icon": "🫧", "text": "Companion...", "bg": "bg", "fg": "accent"},
+        "meeting":    {"icon": "📝", "text": "Meeting...",      "bg": "bg", "fg": "accent"},
     })
 
     #: The modes whose hotkey records audio while it is held. MODES above is the
@@ -826,6 +828,9 @@ class Config:
         # Companion: open a session without the wake word (also in silence
         # mode), or end the open one.
         "companion_wake": ("F8",  ["F8"]),
+        # Meeting notes: open the panel that comes before a recording, or end it.
+        # Unbound by default — the bubble's menu does the same.
+        "meeting":    ("(unset)", []),
     })
 
 

@@ -1,6 +1,6 @@
 """
 The two tracks of a meeting: "me" (the microphone) and "others" (everything the
-computer plays). No interface and nothing written to disk: the caller gets the
+computer plays). Nothing written to disk: the caller gets the
 samples and is told when a track stops being worth anything.
 
 Never through ``AudioService`` or ``media.mic_opened``, which lower the other
