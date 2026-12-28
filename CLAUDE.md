@@ -29,6 +29,7 @@ shown in a GTK overlay, with optional TTS read-back.
 | `Esc`            | `cancel`     | Abort active recording / in-flight transcription         |
 | `Space`          | `pause`      | Pause / resume the current recording                     |
 | *(unbound)*      | `refine`     | Stop recording, then pick this dictation's refine level  |
+| *(unbound)*      | `meeting`    | Meeting notes: open the panel, or end the meeting        |
 
 - The first spec in each list is the primary key; the rest are aliases (incl.
   media keys). Specs support chords like `"ALT+SPACE"` or `"CTRL+SHIFT+D"`.
@@ -1579,8 +1580,8 @@ it in sync with upstream instead of editing it.
 
 ## Meeting capture (`services/meeting_capture.py`)
 
-No interface yet, and nothing calls it (`meeting_transcribe.Meeting` composes
-it with the transcription below). `MeetingCapture(on_audio, on_state)`
+`meeting_transcribe.Meeting` composes it with the transcription below, and
+`handlers/meeting.py` drives both. `MeetingCapture(on_audio, on_state)`
 records two tracks, "me" (default microphone) and "others" (monitor of the
 default output: **everything** the computer plays, the operator's choice of
 24/12/2026, headphones advised), 16 kHz mono in memory, nothing on disk. One
@@ -1612,6 +1613,31 @@ Tools → Meetings; missing → `base`). **No text of a meeting is ever printed*
 (the log keeps stdout) nor given to `memory`. `tests/test_meeting_transcribe.py`
 pins all of it; `tests/bench_meeting_live.py` is the 10-minute real-time run
 (system Python: uv's has no `os.memfd_create`).
+
+## Meeting mode (`handlers/meeting.py`, `ui/meeting_panel.py`)
+
+By hand only: bubble menu or the `meeting` hotkey (unbound). `off → asking →
+recording ⇄ paused → off`, every step on one worker thread; `STATE.meeting` is
+what the rest reads. Rules to keep:
+
+- **Nothing is captured, no folder made, before « they have been told »**
+  (`confirm`, the only way in; operator's choice D, 24/12/2026).
+- **Total silence** = `set_away("meeting")` from that click: a mode picked
+  meanwhile is kept for after (`_set_mode_locked`), F7 and a click are refused and
+  say so, as are F4, F6, dictation (cloud engines) and TTS. On the way out the mode
+  from before returns and `Desks._digest` sums up what was held.
+- **The witness** (overlay layer, red dot, time, End) is on screen before the
+  capture opens and until it ended; not shown = not recorded; a destroyed window
+  is put back within a second. The bubble and the tray icon carry the mark too.
+- **Lock and sleep pause** (`watch_lock`, `watch_sleep` = logind's
+  `PrepareForSleep`); the way back starts nothing, only « Resume » does. The box
+  « silence on lock » does not matter here. A lock screen that emits no logind
+  `Lock` (Noctalia's own, see above) is not seen: the capture goes on behind it.
+- The end stops the capture at once; the last sentences are written beside, and a
+  new meeting may start meanwhile (folders never collide: `-2`, `-3`…).
+
+`tests/test_meeting_mode.py`; `tests/bench_meeting_mode.py --out DIR` (private
+niri, a picture of each step, the red dot checked against the recorders).
 
 ## Event rules (`services/events.py`, `services/rules.py`)
 

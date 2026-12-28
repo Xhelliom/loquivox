@@ -150,6 +150,8 @@ class AppState:
     #: active listening (``services/addressee.py``): never written to disk
     active_listening: bool = False
     companion_session: bool = False
+    #: meeting mode (``handlers/meeting.py``): "", "starting", "recording" or "paused"
+    meeting: str = ""
     # Whatever talk mode wants the audio callback to feed while it listens:
     # a VoiceActivityDetector between turns, an EchoGate while a reply plays
     # (both in services/vad.py). None outside talk mode.

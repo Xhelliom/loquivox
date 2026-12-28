@@ -520,6 +520,17 @@ class KeyboardHandler:
     @classmethod
     def _on_press(cls, mode: str) -> None:
         """Handle key press for a recognized mode."""
+        if mode == "meeting":
+            from loquivox.handlers import meeting  # lazy: avoid cycle
+            meeting.toggle()
+            return
+        # A meeting owns the room: these would send its sound to a cloud engine
+        # or speak over it.
+        if STATE.meeting and (mode in ("talk", "ai") or cls._is_recording_mode(mode)):
+            from loquivox.handlers import meeting
+            meeting.refuse()
+            return
+
         # Talk mode: a whole spoken conversation, driven by its own worker,
         # which owns the precondition (it owns the flag).
         # F4 is the same session with nothing written at the end: a conversation

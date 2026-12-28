@@ -112,7 +112,7 @@ class TTSService:
         card, which is when the microphone is hearing the speakers and not one
         moment earlier: talk mode arms its barge-in detector on it.
         """
-        if not text or not (force or STATE.tts_enabled):
+        if not text or STATE.meeting or not (force or STATE.tts_enabled):
             if started is not None:
                 started.set()  # nothing will ever play — never leave a waiter hanging
             return

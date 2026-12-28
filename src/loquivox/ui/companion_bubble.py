@@ -406,7 +406,7 @@ def input_region(w: int, drop: float, dock: float, edge: str,
 
 def paint_listening(cr: cairo.Context, w: int, dock: float, e: int, vertical: bool,
                     edge_x: float, shown: int) -> None:
-    """The mark of active listening, whatever the style: a ringed red dot on the drop's
+    """The mark of active listening and of a meeting's recording, whatever the style: a ringed red dot on the drop's
     shoulder, which follows the tab when the bubble is stowed."""
     corner, mid = w / 2 + DROP * w / SIZE * 0.34, w / 2
     across, along = edge_x - e * min(shown, w) / 2, mid - DROP * w / SIZE * 0.34
@@ -1198,7 +1198,7 @@ class CompanionBubble(Gtk.Window):
                      dock=sp["dock"].value, edge=e, vertical=vertical, edge_x=edge_x, pulse=pulse,
                      draw=lambda c, look: draw_current(c, look, snap),   # the shipped drop unless
                      tab=current_tab(snap), shown=shown_px(_theme().reach, self._w))  # another is chosen
-        if STATE.active_listening and self._state != "silent":
+        if STATE.meeting == "recording" or (STATE.active_listening and self._state != "silent"):
             paint_listening(cr, self._w, sp["dock"].value, e, vertical, edge_x,
                             shown_px(_theme().reach, self._w))
         return True

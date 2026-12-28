@@ -154,6 +154,7 @@ pin        = ["F9"]
 tts        = ["F10"]
 companion  = ["F7"]
 companion_wake = ["F8"]     # opens / ends a companion session without the wake word
+# meeting = ["CTRL+ALT+M"]  # meeting notes: start / end (unbound by default)
 
 [companion]
 # The always-present bubble: local wake-word listening, cloud session (Live
@@ -657,7 +658,7 @@ chat_auto_hide = 3
 # # snapshot of the group failed (HTTP 500). If a lamp still cannot be restored,
 # # use turn_on with explicit rgb_color / brightness instead.
 
-# --- Meeting notes (no interface starts one yet) ---
+# --- Meeting notes (started from the bubble's menu or [hotkeys] meeting) ---
 # Transcribed by the local whisper.cpp only, whatever the dictation backend.
 # [meeting]
 # model = "base"    # or "small": better, ~465 MB, slower. Never downloaded on

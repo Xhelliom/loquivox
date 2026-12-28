@@ -3302,8 +3302,9 @@ class SettingsDialog:
         body = cls._group(
             vbox, _("Meeting notes"),
             _("A meeting is transcribed on this machine only, whatever the dictation "
-              "engine, and each sentence's sound is erased once written. Nothing "
-              "starts one yet."))
+              "engine, and each sentence's sound is erased once written. To start or "
+              "end one: right-click the bubble, or give it a key in Hotkeys. If the "
+              "screen locks or the computer sleeps, it pauses until you resume it."))
         model = config_module.CFG.MEETING_MODEL
         cls._meeting_combo = Gtk.ComboBoxText()
         cls._meeting_combo.append("base", _("base — lighter and faster (148 MB)"))
@@ -3506,6 +3507,7 @@ class SettingsDialog:
         "cancel": N_("Cancel"), "pause": N_("Pause / Resume"),
         "refine": N_("Stop + choose level"),
         "companion": N_("Companion — silence"), "companion_wake": N_("Companion — wake"),
+        "meeting": N_("Meeting — start / end"),
     }
 
     _SCOPE_LABELS = (("all", N_("All")), ("chords", N_("With modifier only")),
@@ -3537,14 +3539,14 @@ class SettingsDialog:
         # (a recording, a conversation, the companion) and the ones that act on
         # whatever is already running. Reading ten bindings as one flat list is
         # what hid the difference.
-        opens = ("dictation", "companion_wake")
+        opens = ("dictation", "companion_wake", "meeting")
         labels = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         bodies = {
             True: cls._group(
                 vbox, _("Start something"),
                 _("Dictation records while its key is down — or press once to "
-                "start and again to stop, see the Dictation tab. The other opens "
-                "the companion's conversation.")),
+                "start and again to stop, see the Dictation tab. The others open "
+                "the companion's conversation and the notes of a meeting.")),
             False: cls._group(
                 vbox, _("Act on a session"),
                 _("Pressed once, acting on whatever is already running.")),
