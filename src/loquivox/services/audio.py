@@ -4,6 +4,8 @@ Audio recording and transcription service.
 from __future__ import annotations
 
 import queue
+import threading
+import time
 from typing import Any, Callable, Optional
 
 import numpy as np
@@ -13,7 +15,7 @@ from loquivox import config as config_module
 from loquivox.config import CFG
 from loquivox.decorators import safe_execute
 from loquivox.state import STATE
-from loquivox.services import media
+from loquivox.services import dictation_grab, media
 from loquivox.transcription import get_dispatcher
 
 
@@ -56,12 +58,39 @@ def resolve_input_device():
     return None
 
 
+#: guards the hand-over of a session opened in the background
+_opening_lock = threading.Lock()
+
+
+class _Opening:
+    """A live session being opened on a thread of its own. It goes to the
+    recording still running, else to whoever stopped it, else it is closed."""
+
+    def __init__(self, open_session: Callable[[], Any]) -> None:
+        self.session = None
+        self.discarded = False
+        self.thread = threading.Thread(target=self._run, args=(open_session,), daemon=True)
+
+    def _run(self, open_session: Callable[[], Any]) -> None:
+        session = open_session()
+        with _opening_lock:
+            if STATE.stream_opening is self:
+                STATE.stream_opening, STATE.stream_session = None, session
+                return
+            if not self.discarded:
+                self.session = session      # the stopper is waiting for it
+                return
+        if session is not None:
+            session.close()
+
+
 class AudioService:
     """Audio recording and transcription service."""
 
     @staticmethod
     def audio_callback(indata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
         """Capture audio chunks into buffer while recording (skipped if paused)."""
+        STATE.audio_at = time.monotonic()   # paused or not: the mic is there
         if not STATE.recording or STATE.paused:
             return
 
@@ -119,6 +148,7 @@ class AudioService:
     @staticmethod
     def start_recording(*, semantic_turns: bool = False, stream: bool = True,
                         prefix: Optional[np.ndarray] = None,
+                        background_stream: bool = False,
                         detector: Optional[Callable[[int], Any]] = None) -> None:
         """
         Start audio recording stream (and a live session if the backend streams).
@@ -137,6 +167,10 @@ class AudioService:
         started — the words that interrupted a reply, which belong to the turn
         about to be recorded, not to the one that was cut off.
 
+        ``background_stream`` opens the live session on a thread and returns at
+        once: for the keyboard listener, which must go on reading keys (and
+        hold them) while a cloud backend connects.
+
         ``detector`` builds the turn detector from the capture rate, and is
         installed here rather than by the caller because WHEN matters: see the
         comment below.
@@ -144,6 +178,7 @@ class AudioService:
         STATE.audio_buffer = [prefix.reshape(-1, 1)] if prefix is not None else []
         STATE.stream_fed = 0
         STATE.stream_session = None
+        STATE.stream_opening = None
         STATE.paused = False
         AudioService._clear_viz_queue()
 
@@ -163,6 +198,7 @@ class AudioService:
             callback=AudioService.audio_callback
         )
         STATE.stream.start()
+        STATE.audio_at = time.monotonic()
         STATE.recording = True
         STATE.recording_generation += 1
         AudioService._tray_icon()
@@ -179,10 +215,15 @@ class AudioService:
         # Open the live session AFTER recording is armed so early audio is
         # buffered (and replayable via fallback) even if the session is slow.
         if stream and streaming_backend is not None:
-            session = dispatcher.start_stream(
-                rate, AudioService._on_partial, semantic_turns=semantic_turns
-            )
-            STATE.stream_session = session  # None → silently uses batch fallback
+            def open_session():
+                return dispatcher.start_stream(
+                    rate, AudioService._on_partial, semantic_turns=semantic_turns
+                )
+            if background_stream:
+                STATE.stream_opening = opening = _Opening(open_session)
+                opening.thread.start()
+            else:
+                STATE.stream_session = open_session()  # None → silently uses batch fallback
 
     @staticmethod
     def _tray_icon() -> None:
@@ -190,9 +231,19 @@ class AudioService:
         TrayManager.refresh_icon()
 
     @staticmethod
-    def stop_recording() -> Optional[np.ndarray]:
-        """Stop recording and return audio data."""
-        STATE.recording = False
+    def stop_recording(discard: bool = False) -> Optional[np.ndarray]:
+        """
+        Stop recording and return audio data.
+
+        A live session still opening is waited for, so that it gets the audio;
+        ``discard`` (a cancel) drops it instead, without waiting.
+        """
+        with _opening_lock:
+            STATE.recording = False
+            opening, STATE.stream_opening = STATE.stream_opening, None
+            if opening is not None:
+                opening.discarded = discard
+        dictation_grab.release()   # first: nothing below is typed with the keyboard held
         STATE.paused = False
         AudioService._tray_icon()
         if STATE.stream:
@@ -200,6 +251,9 @@ class AudioService:
             STATE.stream.close()
             STATE.stream = None
             media.mic_closed()
+            if opening is not None and not discard:
+                opening.thread.join()   # keyboard already released
+                STATE.stream_session = opening.session
             AudioService._feed_session()  # the stream is stopped: no callback races us
             if STATE.stream_session is not None:
                 rate = STATE.capture_rate or 1

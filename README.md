@@ -133,6 +133,14 @@ with a modifier (`active = "chords"`) or no global hotkey at all (`"none"`); Esc
 still work during a recording. `Refine` ships unbound —
 assign a key to use it.
 
+The dictation window has a **✕ Cancel** button, while recording and while transcribing;
+clicking it does not move the focus. In *Toggle mode* the keyboard is held while you
+dictate, so `Esc` and `Space` do not also reach the application behind (and typing, or your
+compositor's shortcuts, wait until the recording stops). In hold-to-talk a key is down, so
+the keyboard cannot be held: `Esc` and `Space` still reach the application, as does `Esc`
+during transcription — use the button there. The keyboard is held once the start keys are
+released and the microphone is open, not before.
+
 Both conversations (`F4` and `F6`) can **look things up**: when the model needs a fact it
 hands the question to a web-searching model (Settings → Tools → Search) and keeps talking;
 the answer is spoken as soon as it is back. Inside a conversation, `S` looks at the screen
