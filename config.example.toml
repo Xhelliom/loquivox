@@ -213,11 +213,11 @@ bubble_style = "goutte"
 # gesture; Settings → Appearance has an animated preview.
 cursor_style = "goutte"
 cursor_size = 36
-# Trial, off by default: the Desktop control cursor comes out of the bubble and goes
-# back into it, and the bubble (which stays put) looks its way: "regard" turns its
+# The Desktop control cursor comes out of the bubble, waits beside it while it does not
+# know where to act, and goes back into it at the end, and the bubble (which stays put) looks its way: "regard" turns its
 # eyes, "radar" points its sweep, "goutte"/"orbe"/"plasma" stretch a little,
 # "reacteur" lights that side, "signal" does nothing. Settings → Appearance.
-cursor_from_bubble = false
+cursor_from_bubble = true
 # The companion always talks through the Live engine, and has its own settings
 # for it. Each key below is commented out = "like the conversation": the
 # [talk] value of the same name (live_voice, live_delegation, live_backend_model,

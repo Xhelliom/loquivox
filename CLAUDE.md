@@ -1256,9 +1256,12 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
 - **A task cut short** (`_report`) reads the window again first (`look_back`, read-only). What ran
   is never put back to the user to confirm; only a dialog the code sees is said « still open »; a
   voice that rewords the report gets `REPORT_HINT`.
-- **The cursor is there for the whole request** (operator, 24/12/2026): from the
-  first desktop tool (`_looks`, on a thread of its own: a reading waits for
-  nothing) to the end, waiting (« Thinking… », the style's waiting drawing)
+- **The cursor is there for the whole request** (operator, 24 and 28/12/2026): from
+  the first tool that acts, or that prepares an action (`for_action`, an argument of
+  `desktop_windows` / `desktop_read` the model fills in: a question the user only wants
+  answered shows no cursor; missing = no cursor until an action). `_looks` brings it out
+  beside the bubble, on a thread of its own (a reading waits for nothing), after the first
+  capture so that it does not blink, then to the window being read; it stays to the end, waiting (« Thinking… », the style's waiting drawing)
   between two calls (`Pilot._waits`, after every `perform`). The end is told by
   the agent loop (`Plugin.work.enter` / `leave`, in a `finally`) and by
   `Desks.close` (`vanish`); a voice model that calls the tools itself says
@@ -1266,8 +1269,10 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   off at once, task or not. No timer of it runs outside a request.
   One capture as long as nothing moves (`_place`: same windows, columns, bars,
   and none focused since; our own surfaces left out), since it is erased for
-  each: a change of window or a picture still makes it blink. `desktop_windows`
-  points at nothing: text alone.
+  each: a change of window or a picture still makes it blink, for the capture alone
+  (`window_origin(after_capture=)`, `_picture`: `_waits` puts it back at the same place
+  while the search or the model works; 0.1-0.3 s). `desktop_windows` points at nothing: it
+  waits by the bubble.
 - **A broken cursor never stops an action** (`_lost`), not even one that does not
   come in time: one note per session, in the talk bubble (`summon=False`: opening
   it would take the focus) or beside the companion's.
@@ -1284,9 +1289,10 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   none, never a guess. The search compares only the pixels it reads (≈ 55 ms
   of CPU on a 4K capture, `_differ` in uint8) and runs on a thread of its own
   (`Pilot._unless_halted`): a halt leaves it behind instead of waiting for it,
-  and what is left behind only looks. Unknown place: the text alone, held `LABEL_SEC` (1 s)
-  before anything is sent. One journal line per gesture says what was drawn and
-  why (`pointer shown` / `text only: …` / `no pointer: …`), never the content.
+  and what is left behind only looks. Unknown place: the cursor waits by the bubble
+  with the text (gesture "label", `cc.perch`), or the text alone at the bottom of the screen
+  without a bubble there; `LABEL_SEC` (1 s) before anything is sent, the flight included. One journal line per gesture says what was drawn and
+  why (`pointer shown` / `waiting by the bubble: …` / `text only: …` / `no pointer: …`), never the content.
   `tests/bench_desktop_pointer.py` checks it on a private 4K niri (with wallpaper, bar and
   dock, `bench_desktop_shell.py`). Control rects
   come from our own AT-SPI probe (the driver omits them there); GTK4 is off by
@@ -1351,7 +1357,7 @@ typing, frames of the cursor).
 ## The companion's cursor (`ui/companion_cursor.py`)
 
 Shows where the companion is about to act; only the desktop plugin calls it
-(gesture `label` = a line of text alone, for an unknown place). It clicks nothing and looks for nothing: `act(position, gesture,
+(gesture `label` = an unknown place: it waits by the bubble with the text, see below). It clicks nothing and looks for nothing: `act(position, gesture,
 text)` → `Gesture.wait()` = `posed` (click now) / `absent` (no cursor: unknown
 position, no layer-shell, a theme or GTK failure) / `stopped` (do not click).
 `act(hold=s)` = part of a task: it then stays there, waiting; `rest(text)` changes
@@ -1387,9 +1393,13 @@ target in mid-flight carries over position, speed, heading and its rate, and com
 on an arc when it is behind. `lean` curves the tail in a turn. Animations off: a straight
 slide, heading unchanged. Near an edge the curve flattens (`within`), and `_place` never
 lets the window leave the screen whole: it would get no more frames and stay blank.
-**A trial, off** (`[companion] cursor_from_bubble`, Appearance › Companion bubble):
-the cursor leaves from the bubble and flies back into it, not drawn while it is
-over it (`clear_of`; except a target touching the bubble), and tells it where it
+**Out of the bubble** (`[companion] cursor_from_bubble`, on; Appearance › Companion bubble):
+the cursor leaves from the bubble, waits beside it while no place is known (`perch`: toward
+the middle of the screen, whole, the text on the far side; it aims at nothing) and flies back
+into it at the end. A stowed bubble: from its tab. Hidden, on another screen than the one in
+use, or the box unticked: the line of text alone at the bottom, and it comes and goes as
+without a bubble. Animations off: it is simply there. It is not drawn while it is
+over the bubble (`clear_of`; except a target touching the bubble), and tells it where it
 is (`cb.home` / `cb.look_at`). The bubble never moves: `Look.gaze` turns
 `regard`'s eyes, points `radar`'s sweep, stretches `goutte`/`orbe`/`plasma`,
 lights `reacteur`'s side; `signal` ignores it on purpose. Springs only: nothing

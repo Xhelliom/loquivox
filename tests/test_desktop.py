@@ -50,6 +50,8 @@ def quiet(fn, *a, **k):
 
 
 def tool(name, **args):
+    if name == "desktop_read":          # as before an action: the cursor is out
+        args.setdefault("for_action", True)
     return quiet(desktop.perform, name, args)
 
 
@@ -443,11 +445,12 @@ for kind, why in HALTS:
     assert over.wait(30)
     assert came_back_first, (kind, "the call waited for the search")
     assert got.startswith(plugins.FAILED) and "STOPPED" in got, (kind, got)
-    assert not TYPED.read_text() and not acted, (kind, acted)
+    assert not TYPED.read_text(), kind                    # it had come out, and pointed at nothing
+    assert not [a for a in acted if a[0] == "point" and a[1] != "label"], (kind, acted)
     assert not desktop.PILOT.evidence or not desktop.PILOT.evidence["did"], desktop.PILOT.evidence
 desktop.find_windows = real_find
 fresh()
-print("✓ a halt during the search comes back without waiting for it: nothing drawn, nothing sent")
+print("✓ a halt during the search comes back without waiting for it: nothing pointed at, nothing sent")
 desktop.subprocess.run, desktop.shutil.which, windows[:] = real_run, real_which, real_windows
 
 # -- bounds ------------------------------------------------------------------------------------------

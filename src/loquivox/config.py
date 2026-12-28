@@ -534,9 +534,9 @@ class Config:
     COMPANION_INSTRUCTIONS: str = ""
     #: Look of the bubble: "goutte" (the drop), "plasma", "radar", "reacteur", "signal", "orbe" or "regard".
     COMPANION_BUBBLE_STYLE: str = "goutte"
-    #: Trial: the desktop plugin's cursor leaves from the bubble and returns to it,
-    #: and the bubble (which does not move) looks its way, each style in its own manner.
-    COMPANION_CURSOR_FROM_BUBBLE: bool = False
+    #: The desktop plugin's cursor leaves from the bubble, waits beside it and returns to
+    #: it, and the bubble (which does not move) looks its way, each style in its own manner.
+    COMPANION_CURSOR_FROM_BUBBLE: bool = True
     #: Look of that cursor: "goutte" (the drop), "comete", "orbite", "cerfvolant",
     #: "plume" or "fleche" (the classic arrow), any other name = the drop; and its length in px (20-72).
     COMPANION_CURSOR_STYLE: str = "goutte"

@@ -31,10 +31,10 @@ def fly(m: cc.Motion, seconds: float = 2.0, frame: float = FRAME):
 
 
 def test_from_the_bubble() -> None:
-    """The trial: off by default, hidden over the bubble, and the bubble's gaze."""
+    """On by default, hidden over the bubble, and the bubble's gaze."""
     from loquivox.config import Config
     from loquivox.ui import companion_bubble as cb
-    assert not Config().COMPANION_CURSOR_FROM_BUBBLE
+    assert Config().COMPANION_CURSOR_FROM_BUBBLE
     r = cb.DROP / 2
     assert cc.clear_of(0, r) == 0 and cc.clear_of(r + 5, r) == 0, "over the bubble: not drawn"
     assert cc.clear_of(r + cc.SHOWN_PAST, r) == 1 and 0 < cc.clear_of(r + 18, r) < 1
