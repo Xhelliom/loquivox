@@ -723,6 +723,24 @@ the answer is written gets one more pass. Gemini may cancel a running call when 
 two turns as client content (`ORPHAN_FRAME`). Not covered: Gemini `native` and Live `responses`, where
 the loop is the provider's (tools still serialized one gesture at a time).
 
+**A word while it works** (`services/progress.py`, no setting). Whatever really
+acts calls `progress.step(phrase)` at that moment (desktop: before the gesture is
+sent or a window read; MCP: « Je m'en occupe. »; research); `consult()` owns the
+`Narrator` it reaches. A phrase is built by code, present tense, never « done »,
+a tool name, a path or typed text (`click_phrase`: a control is named only for an
+application's short plain button / menu item, never a web page's). Nothing under
+`FIRST_AFTER` (4 s), then one in `EVERY` (9 s), the latest step only, never
+queued. `LiveAudio.push_progress` (polled by the loop) says one only while nobody
+speaks and no action waits for a yes; the user's turn drops it. Gemini: an
+intermediate `FunctionResponse` on the pending call (`will_continue`,
+`WHEN_IDLE`); gpt-live-1 client: `commentary.append` on the delegation. What the
+voice says of a note is not a turn, and not `Consent.saying()` (`_comment`).
+Measured: Gemini then often calls the function again — silent, and it starts
+nothing once the task is over. Not covered: Gemini `native`, gpt-live-1
+`responses`, Realtime, cascade (their tools run on the provider's side or with
+the microphone shut). `tests/test_progress.py`,
+`tests/bench_gemini_progress.py` (real, private niri).
+
 **A plugin with bounds of its own** (`Plugin.work`: `going` / `cut` / `mark` / `done` / `seconds`, the
 desktop's `Pilot`): a round that used its tool is not cut by `agent_max_turns` / `agent_max_sec` while it
 goes on, and `work_max()` follows `seconds`. The loop names no plugin; other tools keep their bounds.

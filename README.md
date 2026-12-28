@@ -530,6 +530,12 @@ of the companion's bubble as soon as it prepares to act, and stays on screen to 
 where it acts, and that it is reading or thinking in between. When it cannot tell where, it
 waits beside the bubble; at the end it goes back in (it can be switched off).
 
+When a task lasts, it says in a few words what it is doing ("I am opening Files.", "I am typing
+in Text Editor."), at most once every 9 seconds, never as done; a task over in a few seconds gets
+only its result, and your voice silences it. This works with the Live voices (Gemini, and
+gpt-live-1 with the thinking done here), not with the standard speech-to-text conversation or
+OpenAI Realtime.
+
 What you ask for runs at once, even a deletion. It asks **one** question when it
 meets a step that cannot be undone and that you did not ask for, or when the
 target is unclear (`[desktop] confirm` = `auto`, `always` or `never`). That

@@ -57,7 +57,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import loquivox.config as config_module
 from loquivox.i18n import N_, _
-from loquivox.services import consent, desktop_eyes, interrupt
+from loquivox.services import consent, desktop_eyes, interrupt, progress
 from loquivox.services.desktop_driver import BINARY_SHA256, VERSION, driver_path, install, sha256
 from loquivox.services.mcp_tools import RESULT_FRAME
 from loquivox.services.plugins import FAILED, LONG_WORK_SEC, Plugin, register
@@ -223,6 +223,24 @@ def excluded_rows(installed: List[str], opened: List[str], excluded: Tuple[str, 
 
 def app_name(app_id: str) -> str:
     return _desktop_entry(app_id)[0] or app_id.rsplit(".", 1)[-1]
+
+
+#: a control's name fit to be said: a few plain words, so no path, address, figure
+#: or sentence off the screen ever reaches the voice
+_PLAIN = re.compile(r"[^\W\d_]+(?:[ '’-][^\W\d_]+){0,3}")
+
+
+def click_phrase(app_id: str, role: str, name: str, typed: List[str]) -> str:
+    """
+    « I am clicking … » for the ear. A control is named only when it is a button
+    or a menu item of an application (a web page writes its own), with a short
+    plain name that nothing typed in this task holds.
+    """
+    name = name.strip().rstrip(".… ")
+    if (role in ("button", "menu item") and len(name) <= 30 and _PLAIN.fullmatch(name)
+            and not browser(app_id) and not any(name.casefold() in t.casefold() for t in typed)):
+        return _("I am clicking “{what}” in {app}.").format(what=name, app=app_name(app_id))
+    return _("I am clicking in {app}.").format(app=app_name(app_id))
 
 
 # -- the applications offered in Settings ---------------------------------------------
@@ -1405,6 +1423,8 @@ class Task:
 
     def __init__(self, session: Any) -> None:
         self.session, self.actions, self.stopped = session, 0, ""
+        #: the texts typed, so that none is ever said back
+        self.typed: List[str] = []
         #: a call has been refused since it was stopped: the request was cut short
         self.refused = False
         self.started = self.progressed = time.monotonic()
@@ -2173,6 +2193,7 @@ class Pilot:
                              "nothing launched, leave it to the user")
         before = {w["id"] for w in niri("windows") or []}
         label = _("Open {app}").replace("{app}", title)
+        progress.step(lambda: _("I am opening {app}.").format(app=title))
         with step("pointer"):
             self._announce(task, label)
         self._guard(task)
@@ -2264,7 +2285,8 @@ class Pilot:
     def focus(self, app: str, reading: bool = True) -> str:
         def send(driver: Driver, win: Dict[str, Any]) -> str:
             return "ok, it is in front"
-        return self._act(app, "wait", _("Switch to {app}"), send, reading=reading)
+        return self._act(app, "wait", _("Switch to {app}"), send, reading=reading,
+                         doing=lambda: _("I am switching to {app}.").format(app=app_name(app)))
 
     def click(self, app: str, row: int) -> str:
         task = self._begin()
@@ -2284,7 +2306,8 @@ class Pilot:
                     raise
                 raise ValueError(f"{e} — desktop_click_seen can click it from a picture")
         label = _("Click “{what}” in {app}").replace("{what}", (name or role)[:24])
-        return self._act(app, "click", label, send, target=(role, name))
+        return self._act(app, "click", label, send, target=(role, name),
+                         doing=lambda: click_phrase(app, role, name, task.typed))
 
     def click_seen(self, app: str, target: str) -> str:
         """Click what no row does, found in a picture of the window."""
@@ -2337,7 +2360,8 @@ class Pilot:
                 raise ValueError(text[:300])
             return "clicked"
         label = _("Click “{what}” in {app}").replace("{what}", target[:24])
-        return self._act(app, "click", label, send, point=point)
+        return self._act(app, "click", label, send, point=point,
+                         doing=lambda: _("I am clicking in {app}.").format(app=app_name(app)))
 
     def type(self, app: str, text: str, row: Optional[int] = None) -> str:
         text = "".join(c for c in str(text) if c in "\n\t" or c.isprintable())
@@ -2361,7 +2385,9 @@ class Pilot:
                               **({} if "element_token" in args else {"delivery_mode": "foreground"}), **args)
         shown = " ".join(text.split())
         label = _("Type “{what}” in {app}").replace("{what}", shown[:18] + ("…" if len(shown) > 18 else ""))
-        return self._act(app, "type", label, send, target=target)
+        self._begin().typed.append(shown)
+        return self._act(app, "type", label, send, target=target,
+                         doing=lambda: _("I am typing in {app}.").format(app=app_name(app)))
 
     def keys(self, app: str, keys: List[str]) -> str:
         keys = check_keys(keys)
@@ -2371,7 +2397,8 @@ class Pilot:
                 return self._send(driver, win, "press_key", key=keys[0], delivery_mode="foreground")
             return self._send(driver, win, "hotkey", keys=keys, delivery_mode="foreground")
         label = _("Press {what} in {app}").replace("{what}", "+".join(keys))
-        return self._act(app, "type", label, send)
+        return self._act(app, "type", label, send,
+                         doing=lambda: _("I am using the keyboard in {app}.").format(app=app_name(app)))
 
     def _send(self, driver: Driver, win: Dict[str, Any], tool: str, **args: Any) -> str:
         target = {"pid": win["pid"], "window_id": win["id"]}
@@ -2385,7 +2412,7 @@ class Pilot:
     def _act(self, app: str, gesture: str, label: str, send: Callable[[Driver, Dict[str, Any]], str],
              target: Optional[Tuple[str, str]] = None,
              point: Optional[Tuple[float, float]] = None,
-             reading: bool = True) -> str:
+             reading: bool = True, doing: Optional[Callable[[], str]] = None) -> str:
         """
         One action: count it, bring the window up, show it, check again, send, and
         read what it left, handed back unless ``reading`` is off.
@@ -2414,6 +2441,8 @@ class Pilot:
         before = self.state(app, nodes or None)      # read just above: not twice
         was = self._trace(win, nodes or None)
         evidence["before"].setdefault(app, before)
+        if doing:
+            progress.step(doing)            # said only if the task lasts; nothing waits for it
         try:
             done = send(driver, win)
         except (Stopped, ValueError) as e:
@@ -2682,6 +2711,9 @@ def _plugin(name: str) -> Plugin:
 
     def run(args: Dict[str, Any]) -> str:
         if not acts:
+            app = str(args.get("app", ""))
+            if name == "desktop_read" and allowed(app):     # often the first thing a task does
+                progress.step(lambda: _("I am looking at {app}.").format(app=app_name(app)))
             return perform(name, args)
         # an argument the tool does not take changes nothing, and opens no other way
         args = {k: v for k, v in args.items() if k in properties or k in ("spoken_action", "user_doubt")}

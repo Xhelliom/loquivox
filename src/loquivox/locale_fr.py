@@ -1600,4 +1600,13 @@ CATALOG = {
         'Ouvrir les réunions passées',
     '<small>❌ The notes model is not a file on this machine.</small>':
         "<small>❌ Le modèle des notes n'est pas un fichier de cette machine.</small>",
+    "I am opening {app}.": "J’ouvre {app}.",
+    "I am looking at {app}.": "Je regarde {app}.",
+    "I am switching to {app}.": "Je passe sur {app}.",
+    "I am clicking “{what}” in {app}.": "Je clique sur « {what} » dans {app}.",
+    "I am clicking in {app}.": "Je clique dans {app}.",
+    "I am typing in {app}.": "J’écris dans {app}.",
+    "I am using the keyboard in {app}.": "Je travaille au clavier dans {app}.",
+    "I am working on it.": "Je m’en occupe.",
+    "I am searching the web.": "Je cherche sur le web.",
 }

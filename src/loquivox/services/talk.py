@@ -46,7 +46,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import loquivox.config as config_module
 from loquivox.services.ai import TEXT_ONLY, AIService
-from loquivox.services import interrupt, memory
+from loquivox.services import interrupt, memory, progress
 from loquivox.i18n import _
 from loquivox.services.consent import STILL_WAITING
 from loquivox.services.plugins import ACT_DIRECTLY, FAILED, NO_FALSE_DONE, Desks
@@ -318,6 +318,8 @@ class TalkSession:
         #: one agent loop at a time (``consult``), and the user turns it has read
         self._gate = threading.Lock()
         self._busy = False
+        #: what the running task is doing, for an engine that can say it aloud
+        self.narrator: Optional[progress.Narrator] = None
         self._taken = 0
         #: where a task cut before its end stood, for « continue »
         self.unfinished = ""
@@ -414,6 +416,9 @@ class TalkSession:
     def add_user(self, text: str) -> None:
         """Record a spoken turn without asking for a reply. Every engine's user turns land here."""
         self.turns.append({"role": "user", "content": text})
+        narrator = self.narrator
+        if narrator is not None:
+            narrator.hush()                 # the user has the floor
         interrupt.user_turn(text)           # « stop » halts, anything else is a new request
         self.desks.consent.heard(text)      # may settle an action waiting for a yes
 
@@ -736,6 +741,8 @@ class TalkSession:
                 print("🧠 A task is already in progress: nothing started for this call")
                 return ALREADY_WORKING
             self._busy = True
+        self.narrator = progress.Narrator()
+        progress.bind(self.narrator)
         released, answer = False, None
         try:
             while True:
@@ -750,6 +757,8 @@ class TalkSession:
                         return answer
                 # said while the answer was being written: it is not left unanswered
         finally:
+            self.narrator.close()       # the result follows: nothing is said after it
+            progress.bind(None)
             if not released:    # the loop raised
                 with self._gate:
                     self._busy = False
