@@ -560,6 +560,26 @@ Le mode marche sous GNOME, KDE et X11 avec des replis génériques ; notificatio
 
 ### Not in a lot
 
+- **Dictée : Échap n'atteint plus l'application derrière, et un bouton Annuler à la souris** — done
+
+  Demande de l'opérateur (28/12) : pendant une dictée, Échap annule bien, mais la touche part aussi dans l'application au premier plan (dans VS Code, elle arrête ce qui tourne). Il veut qu'elle soit retenue, et pouvoir aussi annuler d'un clic.
+  
+  Constat : le listener de src/loquivox/handlers/keyboard.py lit evdev sans saisie exclusive pendant la dictée ; `_on_press("cancel")` appelle `ModeHandler.cancel_active()`, mais l'application reçoit la touche aussi. La même fuite existe par construction pour ESPACE (pause) : à vérifier et à corriger avec. L'opérateur est en `toggle_mode` (dictée ALT+ESPACE), sous niri. /dev/uinput n'est pas accessible à l'utilisateur : pas de réinjection des touches, et ne rien changer aux droits du système.
+  
+  Piste recommandée : en mode bascule, saisir le clavier PENDANT L'ENREGISTREMENT seulement, avec l'existant (`_grab_released`, `GrabbedKeys`) : jamais tant qu'une touche est enfoncée (sinon ALT reste collé). Les raccourcis de la dictée (arrêter, pause, annuler, choix du niveau) doivent continuer à marcher sous la saisie. Rendre le clavier avant la transcription et avant tout collage, et dans tous les cas de sortie (erreur, micro perdu, plantage du fil). Ne jamais tenir la saisie pendant un appel réseau. Comparer rapidement avec une surface layer-shell qui prend le clavier : elle laisserait passer les raccourcis de niri, mais elle vole le focus que le collage vise (voir CLAUDE.md, The talk bubble). Choisir et dire pourquoi dans la PR.
+  
+  En mode « maintenir pour parler », une touche est enfoncée, donc la saisie est impossible : garder le comportement actuel et le dire. Idem pour Échap pendant la transcription : il annule toujours, mais peut atteindre l'application ; le bouton est la réponse là.
+  
+  Bouton : un « Annuler » cliquable sur la fenêtre d'enregistrement (src/loquivox/ui/recording_overlay.py, src/loquivox/managers/overlay.py), visible pendant l'enregistrement ET la transcription, qui appelle le même `ModeHandler.cancel_active()`. La fenêtre garde KeyboardMode.NONE : cliquer ne doit pas prendre le focus. Ne pas l'afficher pour F4/F6, qui ont leurs propres boutons. Textes par `_()` et src/loquivox/locale_fr.py ; mettre à jour CLAUDE.md et README.md si le comportement décrit change.
+  
+  Garde-fous : essais dans une session niri isolée (tests/niri_session.py) ou avec de faux périphériques, jamais sur le vrai clavier ; ne pas redémarrer Loquivox, ne pas toucher au checkout principal.
+
+  - [x] En mode bascule, Échap pendant l'enregistrement annule et l'application derrière ne reçoit pas la touche ; même chose pour Espace (pause)
+  - [x] La saisie du clavier n'est jamais prise touche enfoncée, et elle est rendue à chaque sortie : arrêt, annulation, erreur ; un test le vérifie
+  - [x] Le texte dicté arrive toujours dans l'application visée après un arrêt normal
+  - [x] Un bouton Annuler cliquable, pendant l'enregistrement et la transcription, annule sans prendre le focus ; rien n'est inséré
+  - [x] Une image de la fenêtre avec son bouton est publiée sur la carte
+  - [x] Les limites (maintenir pour parler, Échap pendant la transcription) sont écrites dans la PR
 - **Bulle du compagnon : proposer un nouveau design (maquettes à choisir)** — done
 
   Demande de l’opérateur (voix, 03/12) : revoir et améliorer le design de la petite bulle Loquivox (le compagnon : src/loquivox/ui/companion_bubble.py et companion_bubble_styles.py). Étape de proposition seulement : ne pas modifier le code.
@@ -1002,9 +1022,9 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Chrome fermé : message clair et démarrage normal
   - [x] Recette écrite pour l'essai sur le vrai Chrome
 
-### Lot — Lot 62 — Essai « Tout piloter » sur un bureau isolé (planned, one at a time)
+### Lot — Lot 62 — Essai « Tout piloter » sur un bureau isolé (launched, one at a time)
 
-- **Essai : « Tout piloter », voir l'écran entier et agir partout comme l'opérateur** — backlog
+- **Essai : « Tout piloter », voir l'écran entier et agir partout comme l'opérateur** — blocked
 
   Cap de l'opérateur (24/12) : pouvoir, s'il en a envie, tout piloter comme lui avec sa souris et son clavier, en enchaînant plusieurs applications. Cette carte est un ESSAI MESURÉ : un prototype sous tests/, aucun changement dans src/, et un document docs/explorations/2026-12-24-tout-piloter.md. L'opérateur décidera ensuite.
   
@@ -1049,6 +1069,93 @@ Le compagnon comprend ce que l'opérateur a sous les yeux et peut agir : Chrome 
   - [x] Une application non autorisée ou bloquée n’apparaît jamais dans une image envoyée, vérifié par un test
   - [x] Chaque envoi laisse une ligne au journal, sans contenu, et l’image n’est pas conservée
   - [x] Un réglage coupe les images, et le plugin fonctionne alors comme avant
+
+### Lot — Lot 63 — Pilotage : rapide, présent à l'écran, et qui commente (planned, one at a time)
+
+- **Curseur : sortir du compagnon dès qu'il va agir, et rester visible près de lui** — backlog
+  - after: Pilotage sur le vrai écran : 10 à 15 s par geste, arrêt à tort et curseur sans flèche
+
+  Demande de l'opérateur (28/12), après son premier essai réel : « on ne sait pas s'il va faire un truc, on attend ; d'un coup le curseur apparaît et il disparaît ». Il voudrait que le curseur sorte du compagnon, ou reste près de lui, et soit plus présent dès que le compagnon s'apprête à agir.
+  
+  Existant : `[companion] cursor_from_bubble` (essai, éteint) fait partir le curseur de la bulle et l'y ramène ; le curseur est censé rester pendant toute la demande (Pilot._looks, _waits, vanish dans src/loquivox/services/desktop.py). Mais si la place de la fenêtre est inconnue, seul un texte (geste « label ») s'affiche en bas de l'écran, sans curseur, et sans passer par la bulle (src/loquivox/ui/companion_cursor.py, `act`). C'est ce que dit le journal des trois gestes suivis pendant l'essai.
+  
+  Voulu :
+  1) Dès le premier outil d'action décidé, le curseur sort de la bulle et attend à côté, avec « Je regarde… » ou l'action en cours. Pas de curseur pour une simple question sans action sur le bureau.
+  2) Quand la cible est connue, il y vole, agit, puis y attend. Entre deux gestes il ne disparaît pas ; s'il doit s'effacer pour une capture, il revient au même endroit.
+  3) Quand la cible est inconnue, il reste près de la bulle avec le texte de l'action, au lieu du seul texte en bas. Il ne pointe jamais une place devinée : près de la bulle, on doit comprendre qu'il attend, pas qu'il vise.
+  4) À la fin il rentre dans la bulle. À un arrêt demandé, il disparaît aussitôt, comme aujourd'hui.
+  5) Allumer `cursor_from_bubble` par défaut, en gardant la case dans Apparence. Bulle rangée au bord, masquée, ou autre écran : prévoir le repli.
+  
+  Garder les règles de CLAUDE.md (The companion's cursor) : le curseur ne retarde ni n'empêche jamais un geste, aucun minuteur au repos, clics à travers, le vol de vaisseau et le cap gardé, la fenêtre jamais hors écran, animations coupées respectées. Mettre à jour CLAUDE.md, config.example.toml et les textes.
+  
+  Essais en session niri isolée (tests/bench_desktop_presence.py), jamais sur le vrai bureau ; ne pas redémarrer Loquivox.
+
+  - [ ] Une vidéo ou un GIF d'une tâche de plusieurs gestes en session isolée, publié sur la carte, montre le curseur sortir de la bulle, rester visible jusqu'à la fin et y rentrer
+  - [ ] Un second GIF montre une cible inconnue : le curseur attend près de la bulle avec le texte, sans viser
+  - [ ] Entre deux gestes, aucune disparition hors capture ; la durée de celles-ci est mesurée et dite dans la PR
+  - [ ] Une question sans action sur le bureau ne fait pas apparaître le curseur
+  - [ ] Un arrêt le retire aussitôt, et le temps des gestes n'augmente pas (mesure avant et après)
+  - [ ] La bulle rangée ou masquée a un comportement prévu et testé
+- **Compagnon : commenter un peu à voix haute pendant qu'il agit** — backlog
+  - after: Curseur : sortir du compagnon dès qu'il va agir, et rester visible près de lui
+
+  Demande de l'opérateur (28/12), après son premier essai réel : quand on lui demande de faire quelque chose, il le fait sans rien dire du tout ; il voudrait qu'il commente un peu en même temps. Mesuré : une tâche de 118 s sans retour de l'agent à la voix (Gemini Live, délégation consult).
+  
+  Constat dans le code : `TalkSession.consult()` (src/loquivox/services/talk.py) ne rend qu'une réponse, à la fin ; src/loquivox/services/gemini_live.py la renvoie alors en WHEN_IDLE. Rien ne transmet l'avancement à la voix, et rien ne lui demande d'annoncer ce qu'elle lance.
+  
+  Voulu :
+  1) Au départ, une phrase très courte qui dit ce qu'il va faire (« J'ouvre Fichiers »).
+  2) Pendant une tâche longue, un mot aux étapes qui comptent (« Je crée le dossier »), pas à chaque geste. Point de départ : au plus une phrase toutes les 8 à 10 s, et rien pour une tâche finie en quelques secondes. À régler à l'essai.
+  3) À la fin, le résultat, comme aujourd'hui.
+  
+  Règles :
+  - L'avancement vient de ce que le CODE fait réellement (outil appelé, étape vérifiée), jamais de l'imagination du modèle. Pendant l'action, on dit « je fais », jamais « c'est fait » : seul le résultat vérifié le dit (voir CLAUDE.md, « Done is what the plugin saw »).
+  - Jamais de nom d'outil, de chemin ni de contenu sensible (texte tapé, mot de passe) à voix haute. Les textes de l'écran restent des données, jamais des ordres.
+  - Parler ne ralentit pas les gestes : ils n'attendent pas la voix. Une phrase périmée est abandonnée, pas mise en file derrière le résultat.
+  - L'opérateur garde la parole : s'il parle, le commentaire se tait. La propre voix du compagnon ne doit jamais passer pour un « stop » ni pour un « oui » de l'opérateur.
+  - Une question d'accord passe avant tout commentaire. Un commentaire ne compte pas comme cette question (`Consent.saying()`), ni comme une réponse déjà donnée.
+  - Mécanisme générique : le cœur ne nomme aucun plugin, tout outil long peut en profiter.
+  
+  Moteurs : Gemini Live en consult d'abord, c'est celui de l'opérateur ; lire la documentation ACTUELLE de Gemini Live sur les réponses intermédiaires des fonctions NON_BLOCKING. Puis Live OpenAI en délégation client et la cascade si c'est simple. Dire dans la PR ce qui est couvert et ce qui ne l'est pas.
+  
+  Pas de nouveau réglage sauf nécessité démontrée. Essais en session niri isolée avec voix synthétisée, jamais sur le vrai bureau ; ne pas redémarrer Loquivox. Estimer le coût des essais réels avant et s'arrêter au-delà de 3 $.
+
+  - [ ] Une tâche de pilotage de plusieurs étapes commence par une phrase courte et donne de brèves nouvelles aux étapes qui comptent ; la transcription horodatée d'un essai réel est publiée sur la carte
+  - [ ] Aucun commentaire n'annonce comme fait un geste qui n'est pas vérifié, ni ne dit un nom d'outil, un chemin ou le texte tapé ; un test le vérifie
+  - [ ] Une tâche très courte n'est pas alourdie, et le temps des gestes n'augmente pas (mesure avant et après)
+  - [ ] La parole de l'opérateur coupe le commentaire, et la voix du compagnon ne déclenche ni arrêt ni accord ; un test pour chaque cas
+  - [ ] La PR dit quels moteurs sont couverts
+- **Pilotage sur le vrai écran : 10 à 15 s par geste, arrêt à tort et curseur sans flèche** — backlog
+
+  Premier essai à la voix de l'opérateur sur son vrai bureau (28/12, écran 3840×2160, niri, Gemini Live + agent claude-sonnet-5-6, [desktop] cursor et images allumés) : ouvrir Fichiers, créer « vacances », puis le supprimer. Le résultat est bon (dossier créé à 10:43:17, à la corbeille à 10:43:48), mais lent et interrompu.
+  
+  Journal, sans contenu :
+  10:42:14 desktop_open accepté → 10:42:19 ouvert
+  10:42:36 desktop_keys accepté → 10:42:51 ligne « Desktop: type »
+  10:43:04 desktop_type accepté → 10:43:17 ligne « Desktop: type », dossier créé à 10:43:17
+  10:43:19 arrêt « nothing has moved forward for a while »
+  10:43:38 desktop_keys accepté → 10:43:48 ligne « Desktop: type », dossier supprimé
+  Trois lignes sur trois : « text only: 1 places fit for 3 windows of that size, the ring does not tell ».
+  10:43:34 BrokenPipeError affichée à l'arrêt (json/decoder, file name=142).
+  
+  1) LENTEUR. Entre l'accord et la ligne du geste, 10 à 15 s se passent dans NOTRE code, sans compter le modèle. Trouver où : lecture AT-SPI (d'autres applications sont ouvertes, dont Zen), attente d'une sonde, capture et recherche de fenêtre en 4K, image de la fenêtre, démarrage du pilote Cua. Repartir de tests/desktop_profile.py. Le banc isolé ne le montrait pas : y ajouter ce qui manque (4K, plusieurs fenêtres de même taille, un navigateur ouvert). Ajouter aussi au journal une ligne de durées par étape pour chaque geste, sans aucun contenu, pour lire le prochain essai réel.
+  
+  2) ARRÊT À TORT. L'arrêt tombe 60 s après l'ouverture (10:42:19 → 10:43:19), deux secondes après une création réussie : apparemment ni la boîte « Nouveau dossier » ni la frappe n'ont compté comme progrès (STALL_SECONDS, _trace, task.progressed dans src/loquivox/services/desktop.py). Hypothèse à confirmer. Un geste qui change la fenêtre doit compter, et le temps passé dans notre code ou dans le modèle ne doit pas passer pour une absence de progrès. Garder l'arrêt d'une vraie boucle.
+  
+  3) FLÈCHE. pick_window ne reconnaît pas l'anneau de focus (focus-ring de niri, largeur 4) sur cet écran avec trois fenêtres de même taille : comprendre pourquoi has_ring échoue et corriger, sans jamais deviner une place.
+  
+  4) Faire disparaître l'erreur BrokenPipe à l'arrêt.
+  
+  5) VALIDATION DEMANDÉE APRÈS COUP. L'opérateur : « il m'a demandé la validation après avoir supprimé ». Journal : dossier à la corbeille à 10:43:48, arrêt « the user moved the mouse » à 10:43:53, touche à 10:43:58, puis le bilan à 10:44:11 : « Fait : Appuyer sur delete dans Fichiers. Il reste seulement à vérifier que le dossier est bien supprimé, en confirmant la suppression si Fichiers le demande. Dis continue ». Cause probable : arrêt pendant la relecture d'après le geste, donc le bilan (_report) ne sait pas que l'action a abouti et laisse le modèle inventer un reste à faire. Une action déjà passée ne doit jamais être présentée comme à confirmer : relire l'état (lecture seule) avant le bilan, ou dire simplement « supprimé, pas vérifié ». Vérifier aussi que la voix (Gemini) ne transforme pas ce bilan en demande d'accord.
+  
+  Garde-fous : essais uniquement en session niri isolée (tests/niri_session.py). Aucune capture ni pilotage du vrai bureau, ne pas redémarrer Loquivox, ne pas toucher au checkout principal. Lire la configuration niri de l'opérateur est permis, pas la modifier.
+
+  - [ ] La PR dit, chiffres à l'appui, où partaient les 10 à 15 s et donne le temps par geste avant et après, en 4K avec plusieurs fenêtres et un navigateur
+  - [ ] Une suite de gestes qui réussit n'est plus arrêtée pour absence de progrès, même lente ; une vraie boucle l'est toujours ; un test pour chaque cas
+  - [ ] Avec trois fenêtres de même taille et l'anneau de focus de niri, la flèche est posée sur la bonne fenêtre, ou la PR explique pourquoi c'est impossible
+  - [ ] Le journal donne les durées par étape d'un geste, sans contenu
+  - [ ] Plus d'erreur BrokenPipe dans le journal à l'arrêt
+  - [ ] Arrêté juste après une action réussie, le compagnon dit ce qui est fait et ne demande pas de la valider ; un test le vérifie
 
 ### Lot — Lot 61 — Commander Noctalia à la voix (planned, one at a time)
 
@@ -1246,9 +1353,9 @@ En mode réunion, il écoute et prend des notes, restituées à la fin.
   - [x] La capture survit au changement et à la disparition puis au retour de la sortie
   - [x] Une piste muette ou morte est signalée à l'appelant
 
-### Lot — Lot 59 — Réunion : le mode et les notes remises (planned, one at a time)
+### Lot — Lot 59 — Annuler une dictée proprement, puis le mode réunion (launched, one at a time)
 
-- **Réunion 5/5 : remettre les notes à la sortie, les garder et les effacer** — backlog
+- **Réunion 5/5 : remettre les notes à la sortie, les garder et les effacer** — done
   - after: Réunion 4/5 : mode réunion du compagnon — démarrer, arrêter, silence, prévenir
 
   Après « Réunion 2/5 », « 3/5 », « 4/5 » et les choix A et B de docs/explorations/2026-12-24-notes-de-reunion.md.
@@ -1266,11 +1373,11 @@ En mode réunion, il écoute et prend des notes, restituées à la fin.
   
   Résultats du banc 3/5 (docs/explorations/2026-12-24-banc-notes/) à appliquer : Qwen3-14B au minimum en local (le 7B de code ne suffit pas) ; 7 à 11 min sur processeur pour 30 min de réunion, donc rédaction en tâche de fond avec un avis à la fin ; il lui faut une dizaine de Go : vérifier la mémoire disponible (13 Go) avant de le charger, sinon reporter en gardant la transcription, jamais saturer la machine ; responsable « inconnu » quand il ne se déduit pas ; prénoms à relire. Attention : le banc a simulé 10 % de mots faux, or la transcription `base` en fait environ 30 % : mesurer les notes sur une vraie sortie de whisper (son synthétique) avant de conclure sur la qualité. Le passage 14B sur 60 min reste à faire : il demande l'accord de l'opérateur, qui a besoin de sa mémoire.
 
-  - [ ] Une réunion synthétique de 30 min donne des notes en français avec résumé, décisions et actions
-  - [ ] Test : sans geste explicite, aucun texte de réunion ne quitte la machine
-  - [ ] Test : supprimer une réunion depuis l'application efface tout son dossier
-  - [ ] Test : un ordre contenu dans la transcription n'est pas suivi
-- **Réunion 4/5 : mode réunion du compagnon — démarrer, arrêter, silence, prévenir** — backlog
+  - [x] Une réunion synthétique de 30 min donne des notes en français avec résumé, décisions et actions
+  - [x] Test : sans geste explicite, aucun texte de réunion ne quitte la machine
+  - [x] Test : supprimer une réunion depuis l'application efface tout son dossier
+  - [x] Test : un ordre contenu dans la transcription n'est pas suivi
+- **Réunion 4/5 : mode réunion du compagnon — démarrer, arrêter, silence, prévenir** — done
   - after: Réunion 2/5 : transcrire au fil de l'eau, en local seulement, en un fichier horodaté
 
   Après « Réunion 1/5 » et « 2/5 ». Choix D à confirmer (recommandé : phrase prête à coller dans le chat de la visio + bouton « ils sont prévenus » sans lequel rien ne s'enregistre). Voir docs/explorations/2026-12-24-notes-de-reunion.md §6, §7.
@@ -1288,7 +1395,7 @@ En mode réunion, il écoute et prend des notes, restituées à la fin.
   
   À corriger au passage, constaté le 24/12 à la fin du lot 58 : dans `src/loquivox/services/meeting_transcribe.py`, `Meeting` nomme son dossier à la seconde ; deux réunions ouvertes dans la même seconde font `FileExistsError`. Relancer juste après un arrêt échoue donc, et `tests/test_meeting_transcribe.py` échoue 3 fois sur 5. Corriger dans `Meeting` (nom libre suivant), pas dans le test, puis passer ce test 10 fois.
 
-  - [ ] Test : rien n'est capté avant le clic sur « ils sont prévenus »
-  - [ ] Test : silence total pendant la réunion, puis mode d'avant et résumé des notifications
-  - [ ] Le témoin d'enregistrement est visible tant que la capture tourne, et disparaît avec elle
-  - [ ] Verrouillage et mise en veille pendant une réunion : comportement défini, testé et dit à l'utilisateur
+  - [x] Test : rien n'est capté avant le clic sur « ils sont prévenus »
+  - [x] Test : silence total pendant la réunion, puis mode d'avant et résumé des notifications
+  - [x] Le témoin d'enregistrement est visible tant que la capture tourne, et disparaît avec elle
+  - [x] Verrouillage et mise en veille pendant une réunion : comportement défini, testé et dit à l'utilisateur

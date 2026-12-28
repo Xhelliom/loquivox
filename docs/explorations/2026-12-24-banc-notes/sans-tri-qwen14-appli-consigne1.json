@@ -1,0 +1,16 @@
+[
+ {
+  "model": "Qwen3-14B-Q4_K_M (appli)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 361.8592476199992,
+  "words": 4434,
+  "wer": 0.0,
+  "load": 35.25537109375,
+  "text": "{\"resume\": [\"La réunion porte sur la mise en production de la version 2 de l'application de réservation, avec des problèmes techniques à résoudre comme le décalage horaire et l'écran de confirmation. Des décisions sont prises sur l'inscription par SMS, l'hébergement, et le report de la date de mise en production.\", \"Les participants discutent des tests de charge, de la documentation pour les partenaires, et des ajustements nécessaires pour la version 2. Des actions sont assignées à plusieurs personnes, notamment la correction d'un bug avant vendredi et la préparation de maquettes.\", \"Le calendrier et l'écran de réservation sont examinés, avec des problèmes liés aux jours fériés et aux réservations en conflit. La communication autour du lancement est également abordée.\"], \"decisions\": [\"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7 janvier.\", \"L'inscription par SMS est supprimée, et seules les inscriptions par courriel sont conservées.\", \"L'hébergement actuel est conservé, et aucun changement n'est prévu avant juin.\", \"Le bug lié au décalage horaire doit être corrigé avant vendredi.\"], \"actions\": [{\"qui\": \"caril\", \"quoi\": \"Corriger le bug lié au décalage horaire\", \"echeance\": \"vendredi\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation\", \"echeance\": \"mardi\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge la semaine du 4 janvier\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production\", \"echeance\": \"\"}, {\"qui\": \"Thomas\", \"quoi\": \"Rédiger la documentation pour les partenaires\", \"echeance\": \"\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": 0.0,
+  "lowest_free_gb": 10.0
+ }
+]

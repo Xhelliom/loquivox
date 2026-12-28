@@ -1,0 +1,16 @@
+[
+ {
+  "model": "claude-sonnet-5-6 (appli)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 9.772173178998855,
+  "words": 4394,
+  "wer": 0.0,
+  "load": 12.2939453125,
+  "text": "{\"resume\": [\"Calendrier : il fonctionne globalement, mais un bug de fuseau horaire est à corriger ; l'ouverture ou non des jours fériés à la réservation reste sans réponse.\", \"Parcours de réservation : les trois premières étapes sont validées, l'écran de confirmation est à refaire.\", \"L'inscription par SMS, le paiement en plusieurs fois et l'hébergement ont été tranchés.\", \"La mise en production passe au 14 janvier pour laisser le temps de faire les tests de charge et les corrections ; la reprise des données a été essayée avec succès sur une copie.\", \"Les courriels classés en indésirables chez certains fournisseurs restent une question ouverte.\", \"Les tarifs différenciés selon la résidence n'ont pas été votés par le conseil municipal : rien ne change pour l'instant.\"], \"decisions\": [\"La mise en production de la version 2 est reportée du 7 au 14 janvier.\", \"L'inscription par SMS est supprimée : l'inscription se fera uniquement par courriel.\", \"Pas de paiement en plusieurs fois dans la version 2.\", \"L'hébergeur actuel est conservé, sans migration avant juin au moins.\", \"Pas de mode sombre.\", \"La version 1 reste ouverte jusqu'à la mise en service de la version 2.\"], \"actions\": [{\"qui\": \"Karine\", \"quoi\": \"Corriger le bug de fuseau horaire à l'affichage des réservations (décalage appliqué deux fois sur certains appareils).\", \"echeance\": \"avant vendredi\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation (récapitulatif et mention claire que la demande est en attente de validation).\", \"echeance\": \"mardi\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge sur l'environnement de recette, en simulant le paiement.\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production au 14 janvier et en expliquer les raisons.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Relire le contrat d'hébergement (reconduction tacite, engagement de disponibilité, sauvegardes).\", \"echeance\": \"\"}, {\"qui\": \"Karine\", \"quoi\": \"Rédiger la documentation de l'API pour les partenaires, en expliquant le champ « Dispo 2 ».\", \"echeance\": \"\"}, {\"qui\": \"les autres\", \"quoi\": \"Mettre à jour la foire aux questions pour la version 2 (captures d'écran, fin du code par SMS, montant de la caution).\", \"echeance\": \"\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": null,
+  "lowest_free_gb": 11.9
+ }
+]

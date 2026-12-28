@@ -1,0 +1,19 @@
+[
+ {
+  "model": "Qwen3-14B-Q4_K_M (appli)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 91.12393924200114,
+  "words": 4434,
+  "wer": 0.0,
+  "load": 5.751953125,
+  "text": "{\"resume\": [\"La réunion a porté sur la version 2 de l'application de réservation, avec des discussions sur les bugs, les tests de charge, la mise en production reportée au 14 janvier, l'inscription par courriel uniquement, et la documentation pour les partenaires.\", \"Un bug de décalage horaire a été identifié et doit être corrigé avant vendredi.\", \"Les maquettes de l'écran de confirmation doivent être prêtes pour le 14 janvier.\", \"Les tests de charge seront lancés la semaine du 4 janvier.\", \"La documentation pour les partenaires est en cours de rédaction.\", \"La mise en production est reportée au 14 janvier, et la mairie doit être informée.\"], \"decisions\": [\"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7 janvier.\", \"On supprime l'inscription par SMS et on garde uniquement l'inscription par courriel.\", \"On ne fait pas de paiement en plusieurs fois dans cette version.\", \"On reste avec l'hébergement actuel et on ne fait pas de migration avant juin.\"], \"actions\": [{\"qui\": \"Caril\", \"quoi\": \"Corriger le bug de décalage horaire avant vendredi.\", \"echeance\": \"vendredi\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation pour le 14 janvier.\", \"echeance\": \"mardi\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge la semaine du 4 janvier.\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production et relire le contrat des bergers.\", \"echeance\": \"\"}, {\"qui\": \"Thomas\", \"quoi\": \"Rédiger la documentation pour les partenaires.\", \"echeance\": \"\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": 0.0,
+  "lowest_free_gb": 10.6,
+  "left_out": [
+   "10:22:59"
+  ]
+ }
+]

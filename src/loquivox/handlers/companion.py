@@ -442,6 +442,11 @@ class Companion:
             self._set_mode_locked(mode, persist)
 
     def _set_mode_locked(self, mode: str, persist: bool) -> None:
+        if persist and "meeting" in self._away:   # nothing lifts a meeting's silence: for after
+            if mode in PRESENCE_MODES:
+                self._before = mode
+                SettingsManager.update("presence_mode", mode)
+            return
         if persist:
             self._away.clear()
         if mode not in PRESENCE_MODES or mode == STATE.presence_mode:
@@ -467,7 +472,18 @@ class Companion:
         log_companion_cut("touche", session.user_turns if session else 0)
         STATE.talk_click.put("cancel")   # the session's own exit restores the rest
 
+    def _in_meeting(self) -> bool:
+        """A key or a click that would change the mode by accident: refused, and said."""
+        if "meeting" not in self._away:
+            return False
+        self.bubble.say(_("The companion stays silent until the meeting ends."))
+        from loquivox.ui.tray import TrayManager  # lazy: GTK
+        TrayManager.update_menu()   # its box was just ticked or unticked
+        return True
+
     def toggle_silence(self) -> None:
+        if self._in_meeting():
+            return
         self.set_mode("silent" if STATE.presence_mode == "active" else "active")
 
     def click(self) -> None:
@@ -475,6 +491,8 @@ class Companion:
         (``talk``, silence included), or to that mode and back if already there."""
         target = config_module.CFG.COMPANION_CLICK_MODE
         interrupt.stop("click")     # a click halts whatever is being done, then does its own job
+        if STATE.meeting and self._in_meeting():
+            return
         if STATE.companion_session or target == "talk":
             self.wake_key()
         else:
@@ -616,7 +634,9 @@ class Companion:
             self._set_state(self._standby())
 
     def _say_refused(self) -> None:
-        if "lock" in self._away:
+        if "meeting" in self._away:
+            why = _("a meeting is being recorded")
+        elif "lock" in self._away:
             why = _("the screen is locked")
         elif self._away:
             why = _("the computer is idle")
@@ -633,6 +653,8 @@ class Companion:
         Silence is a state of its own, shown as such."""
         if STATE.presence_mode == "off":
             return _("Switched off: turn it back on in Settings → Companion")
+        if "meeting" in self._away:
+            return _("Silent until the meeting ends")
         if not self.presence_on() or STATE.companion_session:
             return ""
         if STATE.recording:
@@ -824,6 +846,7 @@ def bubble_menu() -> list:
     """Entries the bubble's right-click menu shows above the presence modes:
     ``("item", label, cb)``, ``("sub", label, [(label, active, cb)], hint)`` or
     ``("note", text)``, a line that says something."""
+    from loquivox.handlers import meeting  # lazy: it imports this module
     talk = _("End the conversation") if STATE.companion_session else _("Talk now")
     current = config_module.CFG.COMPANION_WAKE_WORD
 
@@ -838,6 +861,8 @@ def bubble_menu() -> list:
 
     return [("item", talk, wake_key),
             *([("note", why)] if why else []),
+            ("item", meeting.menu_label(), meeting.toggle),
+            ("item", _("Past meetings…"), meeting.open_window),
             ("sub", _("Wake word"),
              [(wake_label(w), w == current, lambda w=w: pick(w)) for w in wake_choices(current)],
              hint)]
@@ -882,6 +907,12 @@ def set_on(on: bool) -> None:
         _companion.set_mode(mode)
     else:
         SettingsManager.update("presence_mode", mode)
+
+
+def set_meeting(on: bool) -> None:
+    """``handlers/meeting.py``: silence from the click that records to the end."""
+    if _companion is not None:
+        _companion.set_away("meeting", on)
 
 
 def toggle_silence() -> None:

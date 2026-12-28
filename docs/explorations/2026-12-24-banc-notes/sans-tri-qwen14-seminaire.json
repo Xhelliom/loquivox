@@ -1,0 +1,16 @@
+[
+ {
+  "model": "Qwen3-14B-Q4_K_M (appli)",
+  "case": "seminaire",
+  "run": 1,
+  "seconds": 60.60774485000002,
+  "words": 5078,
+  "wer": 0.0,
+  "load": 4.37548828125,
+  "text": "{\"resume\": [\"La réunion a traité des détails logistiques du séminaire d'équipe, notamment le lieu, les dates, le budget et les activités prévues.\", \"Le séminaire aura lieu à Lyon les 18 et 19 mars avec un budget plafonné à 12 000 euros.\", \"Nadia s'occupe de réserver des hôtels et de proposer une activité d'équipe pour le jeudi soir.\", \"Benoît réservera les billets de train une fois l'hôtel confirmé.\", \"Sophie prépare un atelier sur la feuille de route, et un sondage sur les régimes alimentaires sera envoyé lundi.\"], \"decisions\": [\"Le séminaire d'équipe aura lieu à Lyon les 18 et 19 mars avec un budget plafonné à 12 000 euros.\", \"Aucun intervenant externe ne sera invité cette année, l'atelier sur la feuille de route sera animé par l'équipe.\"], \"actions\": [{\"qui\": \"Nadia\", \"quoi\": \"Demander des 2-3 hôtels à Lyon avant le 15 janvier et proposer une activité pour le jeudi soir.\", \"echeance\": \"Avant le 15 janvier\"}, {\"qui\": \"Benoît\", \"quoi\": \"Réserver les billets de train une fois que l'hôtel est confirmé.\", \"echeance\": \"\"}, {\"qui\": \"Sophie\", \"quoi\": \"Préparer l'atelier sur la feuille de route avec une demi-journée dédiée.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Envoyer un sondage sur les régimes alimentaires lundi.\", \"echeance\": \"Lundi\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": 0.0,
+  "lowest_free_gb": 11.3
+ }
+]

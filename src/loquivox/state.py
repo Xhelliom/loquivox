@@ -139,6 +139,8 @@ class AppState:
     # Monotonic counter bumped on each new recording; used to discard a
     # transcription whose recording was superseded before it returned.
     recording_generation: int = 0
+    stream_opening: Any = None  # a live session still connecting (services/audio.py)
+    audio_at: float = 0.0      # monotonic time of the microphone's last block
     # True while a recording is paused: audio is neither buffered nor streamed,
     # but the input stream stays open so capture can resume instantly.
     paused: bool = False
@@ -148,6 +150,8 @@ class AppState:
     #: active listening (``services/addressee.py``): never written to disk
     active_listening: bool = False
     companion_session: bool = False
+    #: meeting mode (``handlers/meeting.py``): "", "starting", "recording" or "paused"
+    meeting: str = ""
     # Whatever talk mode wants the audio callback to feed while it listens:
     # a VoiceActivityDetector between turns, an EchoGate while a reply plays
     # (both in services/vad.py). None outside talk mode.

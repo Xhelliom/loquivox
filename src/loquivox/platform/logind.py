@@ -23,6 +23,10 @@ class LogindAway(AwayBackend):
     _on_lock: Optional[Callable[[bool], None]] = None
 
     def watch_lock(self, on_locked: Callable[[bool], None]) -> bool:
+        first = self._on_lock
+        if first is not None:    # already subscribed: one more to tell
+            self._on_lock = lambda locked: (first(locked), on_locked(locked))
+            return True
         try:
             from gi.repository import Gio, GLib
             bus = self._bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)  # keep it: a dropped ref drops the match
@@ -40,6 +44,18 @@ class LogindAway(AwayBackend):
             print(f"⚠️  Lock watch unavailable (logind): {e}")
             return False
         self._on_lock = on_locked
+        return True
+
+    def watch_sleep(self, on_sleep: Callable[[bool], None]) -> bool:
+        try:
+            from gi.repository import Gio
+            bus = self._bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            bus.signal_subscribe(
+                BUS, BUS + ".Manager", "PrepareForSleep", MANAGER, None, Gio.DBusSignalFlags.NONE,
+                lambda _c, _s, _p, _i, _m, params, *_: on_sleep(params.unpack()[0]))
+        except Exception as e:
+            print(f"⚠️  Sleep watch unavailable (logind): {e}")
+            return False
         return True
 
     def _signal(self, member: str, args) -> None:

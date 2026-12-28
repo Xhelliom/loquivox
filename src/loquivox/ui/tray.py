@@ -46,7 +46,7 @@ class TrayManager:
     @staticmethod
     def _icon_path() -> Path:
         """Shipped icon for the current state; recording wins over silence."""
-        name = ("loquivox-recording-symbolic" if STATE.recording
+        name = ("loquivox-recording-symbolic" if STATE.recording or STATE.meeting == "recording"
                 else "loquivox-silent-symbolic" if STATE.presence_mode != "active"
                 else "loquivox-listening-symbolic" if STATE.active_listening
                 else "loquivox-symbolic")

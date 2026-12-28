@@ -1,7 +1,8 @@
 """
 A meeting written down as it goes: each track is cut into sentences on its
 pauses, each sentence is transcribed by the local whisper.cpp and appended to
-``transcript.md``, and its sound is erased at once. No interface yet.
+``transcript.md``, and its sound is erased at once. Driven by ``handlers/meeting.py``;
+``meeting_notes`` takes over from the file.
 
 Nothing goes through the transcription dispatcher (whose primary is a cloud
 one), nothing is downloaded, the sound never touches the disk, and no line of
@@ -10,8 +11,10 @@ text is ever printed: the log keeps what is printed.
 from __future__ import annotations
 
 import collections
+import itertools
 import os
 import queue
+import resource
 import threading
 import time
 from datetime import datetime
@@ -152,6 +155,12 @@ class MeetingTranscriber:
             if not self._closed:
                 self._tracks[track].feed(at, samples)
 
+    def flush(self) -> None:
+        """End the sentences in progress: nothing more is coming for now."""
+        with self._lock:
+            for segmenter in self._tracks.values():
+                segmenter.flush()
+
     def backlog(self) -> int:
         return self._queue.qsize()
 
@@ -206,6 +215,16 @@ class MeetingTranscriber:
                 part[:] = 0
 
 
+#: folders a meeting is still writing in
+OPEN: set = set()
+
+
+def no_core_dump() -> None:
+    """A crash must not leave the sound or the words in a core file: for this process and
+    what it starts from now on (systemd-coredump honours the limit)."""
+    resource.setrlimit(resource.RLIMIT_CORE, (0, resource.getrlimit(resource.RLIMIT_CORE)[1]))
+
+
 def meetings_dir() -> Path:
     base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
     return Path(base) / "loquivox" / "meetings"
@@ -233,13 +252,28 @@ class Meeting:
 
     def __init__(self, on_state: Callable[[str, str], None] = lambda track, state: None) -> None:
         backend = meeting_backend()
+        no_core_dump()
         root = meetings_dir()
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.folder = root / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        self.folder.mkdir(mode=0o700)
+        name = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        for n in itertools.count(1):   # two in the same second: the next free name
+            self.folder = root / (name if n == 1 else f"{name}-{n}")
+            try:
+                self.folder.mkdir(mode=0o700)
+                break
+            except FileExistsError:
+                continue
+        OPEN.add(self.folder)
         self.transcriber = MeetingTranscriber(self.folder / "transcript.md", backend,
                                               config_module.CFG.WHISPER_LANGUAGE)
-        self.capture = mc.MeetingCapture(self.transcriber.feed, on_state)
+        self._on_state = on_state
+        self.capture = self._new_capture()
+
+    def _new_capture(self, offset: float = 0.0) -> mc.MeetingCapture:
+        """``offset``: where its second 0 falls in the meeting."""
+        return mc.MeetingCapture(
+            lambda track, at, samples: self.transcriber.feed(track, offset + at, samples),
+            self._on_state)
 
     def start(self) -> None:
         self.transcriber.started = time.time()
@@ -249,7 +283,18 @@ class Meeting:
             self.stop()
             raise
 
+    def pause(self) -> None:
+        """End the capture; what was heard is still written. ``resume`` or ``stop`` follows."""
+        self.capture.stop()
+        self.transcriber.flush()
+
+    def resume(self) -> None:
+        """Capture again, the pause counted in the times. Raises like ``start``."""
+        self.capture = self._new_capture(time.time() - self.transcriber.started)
+        self.capture.start()
+
     def stop(self) -> None:
         """Blocks until the last sentence is written."""
         self.capture.stop()
         self.transcriber.close()
+        OPEN.discard(self.folder)

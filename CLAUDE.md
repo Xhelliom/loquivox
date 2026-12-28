@@ -29,6 +29,7 @@ shown in a GTK overlay, with optional TTS read-back.
 | `Esc`            | `cancel`     | Abort active recording / in-flight transcription         |
 | `Space`          | `pause`      | Pause / resume the current recording                     |
 | *(unbound)*      | `refine`     | Stop recording, then pick this dictation's refine level  |
+| *(unbound)*      | `meeting`    | Meeting notes: open the panel, or end the meeting        |
 
 - The first spec in each list is the primary key; the rest are aliases (incl.
   media keys). Specs support chords like `"ALT+SPACE"` or `"CTRL+SHIFT+D"`.
@@ -119,6 +120,24 @@ used to leave ALT in `KeyboardHandler._held` and let a bare SPACE dictate. So a
 chord only fires after `_purge_released` has checked `_held` against the
 kernel's `active_keys()` on the listened keyboards (unreadable: left as is), and
 a vanished device purges it too (`tests/test_phantom_modifier.py`).
+
+**Dictation keeps its keys** (toggle mode only, `services/dictation_grab.py`):
+while it records, the listener grabs its own devices (`follow`, each turn of
+its loop), so Esc / Space / the stop chord reach it and not the app behind.
+Same rule as everywhere: never grabbed with a key down (it stays pending).
+The listener never waits for the live session: it starts the recording with
+`background_stream=True` (`audio._Opening`), or nothing would be grabbed nor
+read while a streaming backend connects. A stop made meanwhile waits for it,
+keyboard released; a cancel drops it. Opening the microphone itself still runs
+on the listener: until it is open, keys reach the app.
+`AudioService.stop_recording` releases first — every way out goes through it,
+before transcription and paste; a dead listener or a microphone silent for
+`MIC_SILENT_SEC` releases too. Typing and niri's own shortcuts wait meanwhile.
+A grab, not a layer-shell surface taking the keyboard: that one would take the
+focus the paste aims at. Not covered, by construction: hold-to-talk (a key is
+down) and Esc during transcription. The overlay's **Cancel** button (dictation
+only, `ModeHandler.cancel_active`, `KeyboardMode.NONE`) is the answer there.
+`tests/test_dictation_grab.py`.
 
 ## Talk mode (`handlers/mode.py`, `services/talk.py`, `services/vad.py`)
 
@@ -1561,8 +1580,8 @@ it in sync with upstream instead of editing it.
 
 ## Meeting capture (`services/meeting_capture.py`)
 
-No interface yet, and nothing calls it (`meeting_transcribe.Meeting` composes
-it with the transcription below). `MeetingCapture(on_audio, on_state)`
+`meeting_transcribe.Meeting` composes it with the transcription below, and
+`handlers/meeting.py` drives both. `MeetingCapture(on_audio, on_state)`
 records two tracks, "me" (default microphone) and "others" (monitor of the
 default output: **everything** the computer plays, the operator's choice of
 24/12/2026, headphones advised), 16 kHz mono in memory, nothing on disk. One
@@ -1594,6 +1613,68 @@ Tools → Meetings; missing → `base`). **No text of a meeting is ever printed*
 (the log keeps stdout) nor given to `memory`. `tests/test_meeting_transcribe.py`
 pins all of it; `tests/bench_meeting_live.py` is the 10-minute real-time run
 (system Python: uv's has no `os.memfd_create`).
+
+## Meeting mode (`handlers/meeting.py`, `ui/meeting_panel.py`)
+
+By hand only: bubble menu or the `meeting` hotkey (unbound). `off → asking →
+recording ⇄ paused → off`, every step on one worker thread; `STATE.meeting` is
+what the rest reads. Rules to keep:
+
+- **Nothing is captured, no folder made, before « they have been told »**
+  (`confirm`, the only way in; operator's choice D, 24/12/2026).
+- **Total silence** = `set_away("meeting")` from that click: a mode picked
+  meanwhile is kept for after (`_set_mode_locked`), F7 and a click are refused and
+  say so, as are F4, F6, dictation (cloud engines) and TTS. On the way out the mode
+  from before returns and `Desks._digest` sums up what was held.
+- **The witness** (overlay layer, red dot, time, End) is on screen before the
+  capture opens and until it ended; not shown = not recorded; a destroyed window
+  is put back within a second. The bubble and the tray icon carry the mark too.
+- **Lock and sleep pause** (`watch_lock`, `watch_sleep` = logind's
+  `PrepareForSleep`); the way back starts nothing, only « Resume » does. The box
+  « silence on lock » does not matter here. A lock screen that emits no logind
+  `Lock` (Noctalia's own, see above) is not seen: the capture goes on behind it.
+- The end stops the capture at once; the last sentences are written beside, and a
+  new meeting may start meanwhile (folders never collide: `-2`, `-3`…).
+
+`tests/test_meeting_mode.py`; `tests/bench_meeting_mode.py --out DIR` (private
+niri, a picture of each step, the red dot checked against the recorders).
+
+## Meeting notes (`services/meeting_notes.py`, `ui/meetings_window.py`)
+
+At the end `MeetingMode._finish` hands the folder to `NotesDesk`: one draft at a
+time on its own thread, never while a meeting records, into `notes.md` (0600,
+French whatever the interface) beside `transcript.md`; a message says when it
+ended. Choices A, B and E of the operator (24/12/2026):
+
+- **Local by default**: `[meeting] notes_model` (a GGUF, empty = transcript
+  only), one `llama-server` per draft on 127.0.0.1, behind a random key (a web
+  page can reach that port), its log thrown away (it quotes prompts), no proxy.
+- **The cloud only through `NotesDesk.send`**, called by one confirmed click on
+  one meeting. Never make it a fallback nor a setting: `test_meeting_notes.py`
+  fails every local draft in turn and counts what leaves.
+- **Memory**: nothing is loaded under file size + `MARGIN_GB` (13 GB for
+  Qwen3-14B), the server is killed under `FLOOR_GB`; the draft then waits
+  (`RETRY_SEC`), three drops leave it to a click. Waiting drafts do not survive a
+  restart: the window drafts them.
+- **The transcript is data**: no tool, a JSON schema, what is said cannot close
+  the tag, and `render` writes the file from text stripped of markup and links. A
+  name never heard becomes « inconnu ». That is not enough: Qwen3-14B noted a false
+  decision it was told to add. So `sift` (local draft only) first takes out what
+  was said **to a program**, 12 lines at a time. It takes some requests between
+  colleagues too, on purpose: the notes give the times left out and the transcript
+  keeps them, whereas an order that stays is invisible (asking again of each line
+  alone let half the orders through). The agent's model gets the text
+  whole. A change to these prompts is measured again with
+  `tests/bench_meeting_orders.py` (orders followed, sentences wrongly taken out),
+  never on phrases quoted in them; the figures are in the report of the bench
+  (`docs/explorations/2026-12-24-banc-notes/rapport.md`).
+- **Deleting** erases the folder and stops its draft; refused while `mt.OPEN`.
+- The sound never touches the disk; `mt.no_core_dump()` keeps it (and the words)
+  out of a crash's core file as well.
+
+`bench_meeting_whisper.py` speaks the invented meetings (local Piper) through the
+real cutting and whisper; `bench_meeting_notes.py --transcripts DIR` drafts and
+scores them with the app's code; `bench_meeting_mode.py` pictures the window.
 
 ## Event rules (`services/events.py`, `services/rules.py`)
 

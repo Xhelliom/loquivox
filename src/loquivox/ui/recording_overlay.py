@@ -85,17 +85,18 @@ class GtkOverlay(Gtk.Window):
         return Pango.FontDescription(fontname).get_family() or "Sans"
 
     @classmethod
-    def width(cls, badge: Optional[str] = None, hints=None) -> int:
+    def width(cls, badge: Optional[str] = None, hints=None,
+              cancel: Optional[str] = None) -> int:
         """
         Overlay width: the configured one, plus the strips carved off its right
-        — the refinement badge, then the hotkey hints — when they're on.
+        — the refinement badge, the hotkey hints, then the Cancel button.
 
         Hints are measured on the WIDEST state (recording — every hotkey is
         listed), or on the fixed list the caller supplied, so the window is
         sized once and never resizes as they come and go mid-session.
         """
         items = cls._visible_hints(hints, transcribing=False, paused=False)
-        if not items and not badge:
+        if not items and not badge and not cancel:
             return CFG.OVERLAY_WIDTH
         # Measure by laying the strips out on a throwaway 1x1 surface — same code
         # path as the real paint, so the window can never be a few px too small.
@@ -105,7 +106,15 @@ class GtkOverlay(Gtk.Window):
         strips = cls._render_badge(cr, 0, 0, badge, font, scheme, 1.0) if badge else 0.0
         if items:
             strips += cls._render_hints(cr, 0, 0, items, font, scheme, 1.0)
+        if cancel:
+            strips += cls._render_cancel(cr, 0, 0, cancel, font, scheme, 1.0)[0]
         return CFG.OVERLAY_WIDTH + int(math.ceil(strips))
+
+    @staticmethod
+    def cancel_label_for(mode: str) -> Optional[str]:
+        """The Cancel button's label, for a dictation only: the conversations
+        (F4/F6) have their own buttons in the bubble."""
+        return "✕ " + _("Cancel") if mode == "dictation" else None
 
     @staticmethod
     def refine_badge_for(mode: str) -> Optional[str]:
@@ -134,7 +143,9 @@ class GtkOverlay(Gtk.Window):
         # Read once, when the recording starts — that's what will apply — and
         # before _setup_window, which sizes the window around it.
         self.refine_badge = self.refine_badge_for(mode)
-        self._base_w = self.width(self.refine_badge, self._hints)
+        self.cancel_label = self.cancel_label_for(mode)
+        self._cancel_rect = None        # where the last paint put the button
+        self._base_w = self.width(self.refine_badge, self._hints, self.cancel_label)
         self._setup_window()
         self._setup_ui()
         self.show_all()
@@ -217,6 +228,9 @@ class GtkOverlay(Gtk.Window):
         self.drawing_area = Gtk.DrawingArea()
         self.drawing_area.set_size_request(self._base_w, self._base_h)
         self.drawing_area.connect("draw", self._on_draw)
+        # The window takes no keyboard focus; a click does not give it any.
+        self.drawing_area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.drawing_area.connect("button-press-event", self._on_click)
         self.add(self.drawing_area)
         self.timeout_id = GLib.timeout_add(self.FRAME_MS, self._animate)
 
@@ -243,9 +257,20 @@ class GtkOverlay(Gtk.Window):
         transcript the user is watching themselves speak into.
         """
         self._hints = hints
-        self._base_w = self.width(self.refine_badge, self._hints)
+        self._base_w = self.width(self.refine_badge, self._hints, self.cancel_label)
         self._resize(self._base_w, self._base_h)
         self.drawing_area.queue_draw()
+
+    def _on_click(self, _widget, event) -> bool:
+        """A left click on Cancel: the same cancel as the hotkey."""
+        if event.button != 1 or self._cancel_rect is None or self.choosing or self._closing:
+            return False
+        x, y, w, h = self._cancel_rect
+        if not (x <= event.x <= x + w and y <= event.y <= y + h):
+            return False
+        from loquivox.handlers.mode import ModeHandler  # lazy: avoid cycle
+        ModeHandler.cancel_active()
+        return True
 
     def set_status(self, text: str) -> None:
         """Show a free-form state label (talk mode's thinking / speaking beats)."""
@@ -265,7 +290,7 @@ class GtkOverlay(Gtk.Window):
             if STATE.show_refine_badge:
                 self.refine_badge = _(dict(POSTPROCESS_LEVELS).get(self.choose_level)) \
                     if self.choose_level else None
-                self._base_w = self.width(self.refine_badge, self._hints)
+                self._base_w = self.width(self.refine_badge, self._hints, self.cancel_label)
             self._resize(self._base_w, self._base_h)
         self.transcribing = True
         self.status_text = ""
@@ -405,12 +430,12 @@ class GtkOverlay(Gtk.Window):
             text = self.config["text"]
 
         # Shared renderer → the settings preview looks identical to the real bubble.
-        self.render_content(
+        self._cancel_rect = self.render_content(
             cr, w, h, scheme=scheme, mode=self.mode, text=text,
             bars=self._bars, tick=self._tick, font_family=self._font_family,
             transcribing=self.transcribing, a=a, ellipsize_start=live,
             hints=self._visible_hints(self._hints, self.transcribing, self.paused),
-            badge=self.refine_badge,
+            badge=self.refine_badge, cancel=self.cancel_label,
         )
 
     @staticmethod
@@ -527,6 +552,32 @@ class GtkOverlay(Gtk.Window):
         return chip_w + 2 * cls.HINT_PAD_X
 
     @classmethod
+    def _render_cancel(cls, cr, x, cy, label, font_family, scheme, a):
+        """The clickable Cancel chip in its own strip at (x, cy): the width it
+        takes, and its rectangle. Draws and measures in one pass."""
+        txt = cls._hex_to_rgb(scheme["text"])
+        layout = PangoCairo.create_layout(cr)
+        fd = Pango.FontDescription()
+        fd.set_family(font_family)
+        fd.set_size(int(8 * Pango.SCALE))
+        fd.set_weight(Pango.Weight.SEMIBOLD)
+        layout.set_font_description(fd)
+        layout.set_text(label, -1)
+        tw, th = layout.get_pixel_size()
+
+        chip_x, chip_w, chip_h = x + cls.HINT_PAD_X, tw + 20, 26
+        cls._rounded_rect_path(cr, chip_x, cy - chip_h / 2, chip_w, chip_h, chip_h / 2)
+        cr.set_source_rgba(0.937, 0.267, 0.267, 0.22 * a)    # the record dot's red
+        cr.fill_preserve()
+        cr.set_source_rgba(0.937, 0.267, 0.267, 0.75 * a)
+        cr.set_line_width(1)
+        cr.stroke()
+        cr.set_source_rgba(*txt, a)
+        cr.move_to(chip_x + 10, cy - th / 2)
+        PangoCairo.show_layout(cr, layout)
+        return chip_w + 2 * cls.HINT_PAD_X, (chip_x, cy - chip_h / 2, chip_w, chip_h)
+
+    @classmethod
     def _draw_keycap(cls, cr, x, cy, label, base, text_rgb, a) -> float:
         """
         One physical-looking key pill: a shadow lip peeking below a gradient
@@ -576,7 +627,8 @@ class GtkOverlay(Gtk.Window):
     @classmethod
     def render_content(cls, cr, w, h, *, scheme, mode, text, bars, tick,
                        font_family, transcribing=False, a=1.0,
-                       ellipsize_start=False, style=None, hints=(), badge=None):
+                       ellipsize_start=False, style=None, hints=(), badge=None,
+                       cancel=None):
         """
         Paint the overlay bubble at (0, 0, w, h). Pure of widget state so the
         settings dialog can render an identical preview by passing its own
@@ -586,15 +638,15 @@ class GtkOverlay(Gtk.Window):
         user's current STATE.overlay_style, so the live overlay and the settings
         preview stay in sync. ``badge`` (refinement level) and ``hints`` (see
         ``hint_items``) each claim a strip on the right — ``w`` is expected to
-        already include them (see ``width()``).
+        already include them (see ``width()``), and ``cancel`` (the button's
+        label). Returns the button's rectangle, or None without one.
         """
         if (style or STATE.overlay_style) == "pill":
-            cls._render_pill(cr, w, h, scheme=scheme, mode=mode, text=text,
+            return cls._render_pill(cr, w, h, scheme=scheme, mode=mode, text=text,
                              bars=bars, tick=tick, font_family=font_family,
                              transcribing=transcribing, a=a,
                              ellipsize_start=ellipsize_start, hints=hints,
-                             badge=badge)
-            return
+                             badge=badge, cancel=cancel)
 
         config = CFG.MODES.get(mode, CFG.MODES["dictation"])
         bg_rgb = cls._hex_to_rgb(scheme.get(config["bg"], scheme["bg"]))
@@ -617,14 +669,18 @@ class GtkOverlay(Gtk.Window):
             cls._draw_icon(cr, mode, 30, h / 2, fg_rgb, a)
         # The badge + hints strips claim the extra width; content lays out to
         # their left, inside the configured overlay width.
-        if badge or hints:
+        button = None
+        if badge or hints or cancel:
             x = w = CFG.OVERLAY_WIDTH
             if badge:
                 cls._draw_separator(cr, x, h / 2, fg_rgb, a)
                 x += cls._render_badge(cr, x, h / 2, badge, font_family, scheme, a)
             if hints:
                 cls._draw_separator(cr, x, h / 2, fg_rgb, a)
-                cls._render_hints(cr, x, h / 2, hints, font_family, scheme, a)
+                x += cls._render_hints(cr, x, h / 2, hints, font_family, scheme, a)
+            if cancel:
+                cls._draw_separator(cr, x, h / 2, fg_rgb, a)
+                button = cls._render_cancel(cr, x, h / 2, cancel, font_family, scheme, a)[1]
         text_left, text_right = 46, w - 8
         text_w = max(40, text_right - text_left)
         # cy is the *center* of the text band; a one-line label sits centered,
@@ -637,12 +693,13 @@ class GtkOverlay(Gtk.Window):
             cls._draw_pulse(cr, 58, w - 8, 42, fg_rgb, a, tick)
         else:
             cls._draw_bars(cr, 58, w - 8, 42, fg_rgb, a, bars)
+        return button
 
     # ---------------------------------------------------------------- pill
     @classmethod
     def _render_pill(cls, cr, w, h, *, scheme, mode, text, bars, tick,
                      font_family, transcribing, a, ellipsize_start, hints=(),
-                     badge=None):
+                     badge=None, cancel=None):
         """
         Capsule look (mirrors the landing-page mock-up): a pulsing red dot, a
         horizontal waveform, and the state label — laid out left→right inside a
@@ -682,14 +739,18 @@ class GtkOverlay(Gtk.Window):
         dot_x = px + 18
         # Width left for the dot/waveform/label once the right-hand strips are
         # carved off — so the waveform keeps its size instead of stretching.
-        cw = pw - (w - CFG.OVERLAY_WIDTH) if (hints or badge) else pw
+        cw = pw - (w - CFG.OVERLAY_WIDTH) if (hints or badge or cancel) else pw
         x = px + cw
         if badge:
             cls._draw_separator(cr, x, cy, accent, a)
             x += cls._render_badge(cr, x, cy, badge, font_family, scheme, a)
         if hints:
             cls._draw_separator(cr, x, cy, accent, a)
-            cls._render_hints(cr, x, cy, hints, font_family, scheme, a)
+            x += cls._render_hints(cr, x, cy, hints, font_family, scheme, a)
+        button = None
+        if cancel:
+            cls._draw_separator(cr, x, cy, accent, a)
+            button = cls._render_cancel(cr, x, cy, cancel, font_family, scheme, a)[1]
 
         # Left indicator: rotating spinner while transcribing, else a pulsing
         # red record dot (the universal "recording" cue from the mock-up).
@@ -737,6 +798,7 @@ class GtkOverlay(Gtk.Window):
         cr.set_source_rgba(*txt_rgb, 0.9 * a)
         cr.move_to(label_x, cy - lh / 2)
         PangoCairo.show_layout(cr, layout)
+        return button
 
     # ---------------------------------------------------------------- text
     @staticmethod

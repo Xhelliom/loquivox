@@ -120,6 +120,7 @@ network, no key, API error.
 | `Esc` | **Cancel** | Abort the active recording / transcription (nothing inserted) |
 | `Space` | **Pause** | Pause / resume the current recording |
 | *(unbound)* | **Refine** | Stop, then pick this dictation's refinement level |
+| *(unbound)* | **Meeting** | Start or end the notes of a meeting (also in the bubble's right-click menu): nothing is recorded until you click *They have been told*, the companion is silent until the end, and a red sign stays on screen while it records. A locked screen or a sleep pauses it until you resume. The notes (summary, decisions, actions) are then drafted by a model on your computer (Settings → Tools → Meetings), and *Past meetings…* in the same menu reads, deletes or, only if you confirm it for that meeting, sends one to your agent's cloud model |
 | `F4` | **Chat** | Talk about what's on screen and the text you selected — say *"write it"* to turn it into a text |
 | `F6` | **Talk** | Talk it through with the AI, then get the text it was all about — select text first to rework it, or press `T` mid-conversation to send a selection |
 
@@ -132,6 +133,14 @@ needed in other apps, the same tab (or the tray menu → *Hotkeys*) can keep onl
 with a modifier (`active = "chords"`) or no global hotkey at all (`"none"`); Esc and Space
 still work during a recording. `Refine` ships unbound —
 assign a key to use it.
+
+The dictation window has a **✕ Cancel** button, while recording and while transcribing;
+clicking it does not move the focus. In *Toggle mode* the keyboard is held while you
+dictate, so `Esc` and `Space` do not also reach the application behind (and typing, or your
+compositor's shortcuts, wait until the recording stops). In hold-to-talk a key is down, so
+the keyboard cannot be held: `Esc` and `Space` still reach the application, as does `Esc`
+during transcription — use the button there. The keyboard is held once the start keys are
+released and the microphone is open, not before.
 
 Both conversations (`F4` and `F6`) can **look things up**: when the model needs a fact it
 hands the question to a web-searching model (Settings → Tools → Search) and keeps talking;
