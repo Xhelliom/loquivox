@@ -1,0 +1,19 @@
+[
+ {
+  "model": "Qwen3-14B-Q4_K_M (appli)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 92.62431726400064,
+  "words": 4394,
+  "wer": 0.0,
+  "load": 4.27099609375,
+  "text": "{\"resume\": [\"La réunion a porté sur la version 2 de l'application de réservation, avec des points sur le calendrier, l'écran de réservation, l'hébergement, les dates de mise en production et la communication.\", \"Un bug de fuseau horaire a été identifié et doit être corrigé avant vendredi.\", \"L'écran de confirmation a besoin d'être amélioré et des maquettes doivent être prêtes pour mardi.\", \"Les tests de charge doivent être lancés la semaine du 4 janvier pour éviter un crash comme l'an dernier.\", \"La mise en production est reportée au 14 janvier, et l'inscription par SMS est supprimée au profit du courriel.\", \"L'hébergement actuel est conservé, et la migration n'aura lieu qu'après juin.\"], \"decisions\": [\"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7 janvier.\", \"On supprime l'inscription par SMS et on garde uniquement le courriel.\", \"On ne fait pas de paiement en plusieurs fois dans cette version.\", \"On reste sur l'hébergement actuel et on ne migre pas avant juin.\"], \"actions\": [{\"qui\": \"Karine\", \"quoi\": \"Corriger le bug de fuseau horaire avant vendredi.\", \"echeance\": \"vendredi\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation.\", \"echeance\": \"mardi\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge la semaine du 4 janvier.\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"Karine\", \"quoi\": \"Rédiger la documentation de l'API pour les partenaires.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production et relire le contrat d'hébergement.\", \"echeance\": \"\"}, {\"qui\": \"Julie\", \"quoi\": \"Mettre à jour la FAQ pour la version 2.\", \"echeance\": \"\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": 0.0,
+  "lowest_free_gb": 13.4,
+  "left_out": [
+   "10:29:44"
+  ]
+ }
+]

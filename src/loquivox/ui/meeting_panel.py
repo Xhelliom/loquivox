@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 
 from loquivox.decorators import run_on_main_thread
 from loquivox.i18n import N_, _
@@ -27,6 +27,7 @@ if HAS_LAYER_SHELL:
 
 TOP = 12                    # px under the bars; a message goes below the panel
 NOTE_SEC = 10
+ACTION_SEC = 60
 SHOW_WAIT = 3.0             # s for a view to be on screen
 
 #: what the user pastes in the call's chat
@@ -119,12 +120,21 @@ class MeetingPanel:
             self._warning.set_visible(bool(text))
 
     @run_on_main_thread
-    def message(self, text: str) -> None:
-        """A sentence that leaves by itself, beside whatever is shown."""
+    def message(self, text: str, action: Optional[Tuple[str, Callable[[], None]]] = None) -> None:
+        """A sentence that leaves by itself, beside whatever is shown; with an
+        ``action`` (label, callback) it has a button and stays longer."""
         if self._note is not None:
             self._note.destroy()
         below = self._win.get_allocated_height() + 8 if self._win is not None else 0
-        win = self._note = self._window(_label(text, chars=60), TOP + below)
+        row = Gtk.Box(spacing=12)
+        row.add(_label(text, chars=60))
+        win = self._note = self._window(row, TOP + below)
+        if action:
+            def act() -> None:
+                gone()
+                action[1]()
+            row.pack_end(_button("✕", lambda: gone()), False, False, 0)
+            row.pack_end(_button(action[0], act, main=True), False, False, 0)
         win.show_all()
 
         def gone() -> bool:
@@ -132,7 +142,7 @@ class MeetingPanel:
                 self._note = None
                 win.destroy()
             return False
-        GLib.timeout_add_seconds(NOTE_SEC, gone)
+        GLib.timeout_add_seconds(ACTION_SEC if action else NOTE_SEC, gone)
 
     # -- GTK thread -----------------------------------------------------------------
     def _close(self) -> None:

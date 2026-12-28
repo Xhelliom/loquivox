@@ -207,6 +207,9 @@ class Config:
     # own ([meeting] model). Never downloaded on its own: Settings has a button.
     MEETING_MODEL: str = "base"
     MEETING_MODELS: Tuple[str, ...] = ("base", "small")
+    # The GGUF model that drafts the notes on this machine, through llama-server
+    # (Qwen3-14B at least: smaller ones missed a quarter). "" = transcript only.
+    MEETING_NOTES_MODEL: str = ""
 
     # --- Post-processing (dictation text → LLM, opt-in) ---
     # Refinement intensity: 0 = off, 1 = correct … 4 = strong (POSTPROCESS_LEVELS).
@@ -1038,6 +1041,8 @@ def _build_config() -> Config:
     meeting = data.get("meeting", {})
     if str(meeting.get("model", "")).strip():
         overrides["MEETING_MODEL"] = str(meeting["model"]).strip()
+    if "notes_model" in meeting:
+        overrides["MEETING_NOTES_MODEL"] = str(meeting["notes_model"]).strip()
 
     post = data.get("postprocess", {})
     # Back-compat: map the old `mode` (none/correct/reformulate/translate) onto

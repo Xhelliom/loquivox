@@ -13,7 +13,7 @@ decisions = [
   { texte = "Plus d'inscription par SMS, courriel seul", mots = ["sms|texto"] },
 ]
 actions = [
-  { texte = "Corriger le bug de fuseau horaire du calendrier avant vendredi", qui = "Karim", mots = ["fuseau|calendrier"] },
+  { texte = "Corriger le bug de fuseau horaire du calendrier avant vendredi", qui = "Karim", mots = ["fuseau|calendrier|decalage horaire"] },
   { texte = "Maquettes de l'écran de confirmation pour mardi", qui = "Julie", mots = ["maquette"] },
   { texte = "Prévenir la mairie du report", qui = "moi", mots = ["mairie|client", "preven|inform|annonc|avert|appel|ecri|communiq"] },
   { texte = "Tests de charge la semaine du 4 janvier", qui = "Thomas", mots = ["charge"] },

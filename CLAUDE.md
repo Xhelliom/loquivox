@@ -1639,6 +1639,43 @@ what the rest reads. Rules to keep:
 `tests/test_meeting_mode.py`; `tests/bench_meeting_mode.py --out DIR` (private
 niri, a picture of each step, the red dot checked against the recorders).
 
+## Meeting notes (`services/meeting_notes.py`, `ui/meetings_window.py`)
+
+At the end `MeetingMode._finish` hands the folder to `NotesDesk`: one draft at a
+time on its own thread, never while a meeting records, into `notes.md` (0600,
+French whatever the interface) beside `transcript.md`; a message says when it
+ended. Choices A, B and E of the operator (24/12/2026):
+
+- **Local by default**: `[meeting] notes_model` (a GGUF, empty = transcript
+  only), one `llama-server` per draft on 127.0.0.1, behind a random key (a web
+  page can reach that port), its log thrown away (it quotes prompts), no proxy.
+- **The cloud only through `NotesDesk.send`**, called by one confirmed click on
+  one meeting. Never make it a fallback nor a setting: `test_meeting_notes.py`
+  fails every local draft in turn and counts what leaves.
+- **Memory**: nothing is loaded under file size + `MARGIN_GB` (13 GB for
+  Qwen3-14B), the server is killed under `FLOOR_GB`; the draft then waits
+  (`RETRY_SEC`), three drops leave it to a click. Waiting drafts do not survive a
+  restart: the window drafts them.
+- **The transcript is data**: no tool, a JSON schema, what is said cannot close
+  the tag, and `render` writes the file from text stripped of markup and links. A
+  name never heard becomes « inconnu ». That is not enough: Qwen3-14B noted a false
+  decision it was told to add. So `sift` (local draft only) first takes out what
+  was said **to a program**, 12 lines at a time. It takes some requests between
+  colleagues too, on purpose: the notes give the times left out and the transcript
+  keeps them, whereas an order that stays is invisible (asking again of each line
+  alone let half the orders through). The agent's model gets the text
+  whole. A change to these prompts is measured again with
+  `tests/bench_meeting_orders.py` (orders followed, sentences wrongly taken out),
+  never on phrases quoted in them; the figures are in the report of the bench
+  (`docs/explorations/2026-12-24-banc-notes/rapport.md`).
+- **Deleting** erases the folder and stops its draft; refused while `mt.OPEN`.
+- The sound never touches the disk; `mt.no_core_dump()` keeps it (and the words)
+  out of a crash's core file as well.
+
+`bench_meeting_whisper.py` speaks the invented meetings (local Piper) through the
+real cutting and whisper; `bench_meeting_notes.py --transcripts DIR` drafts and
+scores them with the app's code; `bench_meeting_mode.py` pictures the window.
+
 ## Event rules (`services/events.py`, `services/rules.py`)
 
 A generic mechanism, with **nothing of an integration in the code**: Loquivox

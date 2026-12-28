@@ -204,6 +204,12 @@ def test_the_meeting_model_is_downloaded_only_on_the_button():
         cls._meeting_combo.set_active_id("small")
         cls._on_apply_meeting(None)
         assert config_module.CFG.MEETING_MODEL == "small" and fetched == []
+        cls._meeting_notes_model.set_text("/nowhere.gguf")
+        cls._on_apply_meeting(None)
+        assert config_module.CFG.MEETING_NOTES_MODEL == "", "a file that is not there was saved"
+        cls._meeting_notes_model.set_text(__file__)
+        cls._on_apply_meeting(None)
+        assert config_module.CFG.MEETING_NOTES_MODEL == __file__
         assert cls._meeting_download.get_sensitive()
         cls._meeting_download.clicked()
         end = time.monotonic() + 5
@@ -215,6 +221,7 @@ def test_the_meeting_model_is_downloaded_only_on_the_button():
             Gtk.main_iteration()
         wc.download_file = real
         cls._meeting_combo.set_active_id("base")
+        cls._meeting_notes_model.set_text("")
         restore()
     print("✓ the meeting model is fetched by the button alone")
 

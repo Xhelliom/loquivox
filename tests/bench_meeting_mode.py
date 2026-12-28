@@ -7,6 +7,9 @@ private niri, recorders that write zeros, a picture of each step.
 It clicks the panel's own buttons (their « clicked » signal) and checks on the
 pictures that the red dot is there while recorders run and at no other moment,
 also above a full-screen window and after the panel's window was destroyed.
+Then the notes: the message that they are ready, and the window of past meetings
+(read, send, delete), on the invented meeting of docs/explorations/2026-12-24-banc-notes
+whose notes a real local model drafted (``NOTES``); no model runs here.
 No microphone, no sound server: the sandbox has neither.
 """
 from __future__ import annotations
@@ -33,6 +36,70 @@ def red(path: Path) -> int:
     a = np.ndarray((image.get_height(), image.get_width(), 4), np.uint8, image.get_data(),
                    strides=(image.get_stride(), 4, 1))[:90, 600:1320].astype(int)
     return int(((a[..., 2] > 230) & (abs(a[..., 1] - 77) < 25) & (abs(a[..., 0] - 79) < 25)).sum())
+
+
+BENCH = ROOT / "docs/explorations/2026-12-24-banc-notes"
+NOTES = BENCH / "whisper-small-qwen14-appli.json"
+
+
+def notes_steps(s, out: Path, on_gtk, mode, panel) -> bool:
+    """What the user sees of the notes; True if sending and deleting ask first."""
+    import shutil
+    from gi.repository import Gtk
+    from loquivox.services import meeting_notes as mn, meeting_transcribe as mt
+    from loquivox.ui.meetings_window import MeetingsWindow
+
+    def shot(name: str) -> None:
+        time.sleep(0.8)
+        s.screenshot(out / f"{name}.png")
+
+    def press(root, text: str) -> None:
+        def walk(widget):
+            if isinstance(widget, Gtk.Button) and widget.get_label() == text:
+                widget.clicked()
+                return True
+            return isinstance(widget, Gtk.Container) and any(walk(c) for c in widget.get_children())
+        assert on_gtk(lambda: walk(root())), text
+
+    for folder in mt.meetings_dir().iterdir():
+        shutil.rmtree(folder)
+    folders = [mt.meetings_dir() / name for name in ("2026-12-22_14-30-00", "2026-12-28_10-00-00")]
+    for folder in folders:
+        folder.mkdir()
+        (folder / "transcript.md").write_text((BENCH / "whisper-small/appli.md").read_text())
+    sent: list = []
+    mn.local_model = lambda: Path("Qwen3-14B-Q4_K_M.gguf")
+    mn.needed_gb = lambda _model: 0.0
+    mn.draft_local = lambda *_a: (lambda r: (r["text"], r["left_out"]))(json.loads(NOTES.read_text())[0])
+    mn.draft_agent = lambda request: sent.append(request) or mn.draft_local()
+    mn.agent_name = lambda: ("anthropic", "claude-sonnet-5-6")
+    mode.notes.write(folders[1])
+    shot("9-notes-pretes")
+    press(lambda: panel._note, "Ouvrir")
+    shot("10-les-notes")
+    window = lambda: MeetingsWindow._instance
+    press(window, "Transcription")
+    shot("11-la-transcription")
+    press(window, "Notes")
+    press(window, "Envoyer pour de meilleures notes…")
+    shot("12-envoyer-demande-d-abord")
+    asked = not sent
+    press(window, "Annuler")
+    press(window, "Supprimer…")
+    shot("13-supprimer-demande-d-abord")
+    asked = asked and folders[1].exists()
+    press(window, "Supprimer cette réunion")
+    shot("14-supprimee")
+
+    def settings() -> None:
+        from loquivox.ui.settings_dialog import SettingsDialog
+        SettingsDialog.show()
+        tabs = SettingsDialog._instance.get_child().get_children()[0]
+        tabs.set_current_page(3)
+        tabs.get_nth_page(3).set_current_page(6)
+    on_gtk(lambda: (window().destroy(), settings()))
+    shot("15-reglages")
+    return asked and not sent and not folders[1].exists() and folders[0].exists()
 
 
 def scenario(s, out: Path, report: dict) -> None:
@@ -92,6 +159,7 @@ def scenario(s, out: Path, report: dict) -> None:
     want = {"2": 1, "3": 1, "4": 1, "5": 1, "7": 1}
     report["ok"] = all((v["red"] > 20) == (v["recorders"] == 2) == (k[0] in want)
                        and v["recorders"] in (0, 2) for k, v in report.items())
+    report["notes_ok"] = notes_steps(s, out, on_gtk, mode, panel)
 
 
 def main() -> int:
@@ -132,7 +200,7 @@ def main() -> int:
         threading.Thread(target=work, daemon=True).start()
         Gtk.main()
     print(json.dumps(report, indent=1))
-    return 0 if report.get("ok") else 1
+    return 0 if report.get("ok") and report.get("notes_ok") else 1
 
 
 if __name__ == "__main__":

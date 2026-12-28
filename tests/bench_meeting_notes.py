@@ -5,13 +5,16 @@ model, on fictional French meetings whose decisions and actions are known.
     python tests/bench_meeting_notes.py --local ~/m/Qwen3-14B-Q4_K_M.gguf           # local, CPU
     python tests/bench_meeting_notes.py --local X.gguf --gpu                        # on the GPU
     python tests/bench_meeting_notes.py --agent --runs 2                            # costs tokens
+    python tests/bench_meeting_notes.py --transcripts DIR --local X.gguf --agent    # the app's own drafting
     python tests/bench_meeting_notes.py --rescore out1.json out2.json               # no model, table only
 
 Nothing real is involved: tests/meeting_cases/ holds invented meetings (clean
 text, "MOI:" / "AUTRES:" like the two audio tracks) and attendu.toml their
 answers. Transcription errors are added here, by a seeded function, at about
 the rate measured for whisper ``small`` (--noise 0.11). --agent sends those
-invented texts to the agent slot's provider, which is paid for.
+invented texts to the agent slot's provider, which is paid for. --transcripts
+takes what whisper really wrote of them instead (bench_meeting_whisper.py), and
+drafts with services/meeting_notes.py as it is: request, server, memory check.
 
 Not a self-check: a local pass takes minutes per meeting on a CPU.
 """
@@ -207,6 +210,41 @@ class Agent:
         pass
 
 
+class Product:
+    """services/meeting_notes.py itself, on this machine (``model``) or with the agent."""
+
+    def __init__(self, model: str | None):
+        from loquivox.services import meeting_notes as mn
+        self.mn, self.model = mn, model and Path(model).expanduser()
+        if model is None:
+            from loquivox.secrets import load_secrets
+            load_secrets()
+        self.name = f"{self.model.stem} (appli)" if model else f"{mn.agent_name()[1]} (appli)"
+
+    def ask(self, transcript: str) -> dict:
+        low = [self.mn.available_gb()]
+        done = threading.Event()
+
+        def watch():
+            while not done.wait(0.5):
+                low[0] = min(low[0], self.mn.available_gb())
+        threading.Thread(target=watch, daemon=True).start()
+        try:
+            text, left_out = self.mn.draft_local(transcript, self.model, threading.Event()) if self.model \
+                else self.mn.draft_agent(transcript)
+        finally:
+            done.set()
+        notes = self.mn.parse(text, transcript)
+        kept = {"resume": notes["resume"], "decisions": notes["decisions"],
+                "actions": [dict(zip(("qui", "quoi", "echeance"), a)) for a in notes["actions"]]}
+        return {"text": json.dumps(kept, ensure_ascii=False), "in": 0, "out": 0,
+                "cost": 0.0 if self.model else None, "lowest_free_gb": round(low[0], 1),
+                "left_out": left_out}
+
+    def close(self):
+        pass
+
+
 # -- scoring -------------------------------------------------------------------
 def flat(text) -> str:
     text = unicodedata.normalize("NFD", str(text or "").lower())
@@ -343,6 +381,7 @@ def main() -> int:
     args.add_argument("--noise", type=float, default=0.11, help="share of words altered (0 = clean text)")
     args.add_argument("--only", help="one case")
     args.add_argument("--out", type=Path, default=Path("meeting-notes-results.json"))
+    args.add_argument("--transcripts", type=Path, help="DIR of <case>.md: draft them as the app does")
     args.add_argument("--rescore", nargs="+", type=Path, help="saved results: print the table")
     args.add_argument("-v", action="store_true", help="the lines behind each count")
     a = args.parse_args()
@@ -354,20 +393,27 @@ def main() -> int:
         if not a.local and not a.agent:
             args.error("nothing to run: --local and/or --agent")
         rows = []
-        writers = [lambda m=m: Local(m, a.gpu, a.ctx, a.threads, a.min_free) for m in a.local]
+        writers = [lambda m=m: Product(m) if a.transcripts else
+                   Local(m, a.gpu, a.ctx, a.threads, a.min_free) for m in a.local]
         if a.agent:
-            writers.append(lambda: Agent(a.provider, a.model))
+            writers.append(lambda: Product(None) if a.transcripts else Agent(a.provider, a.model))
         for make in writers:
             writer = make()
             try:
                 for case, spec in specs.items():
                     if a.only and case != a.only:
                         continue
-                    text, words, wer = transcript(case, spec["minutes"], a.noise)
+                    if a.transcripts:
+                        if not (a.transcripts / f"{case}.md").is_file():
+                            continue
+                        text, wer = (a.transcripts / f"{case}.md").read_text(encoding="utf-8"), 0.0
+                        words = len(text.split())
+                    else:
+                        text, words, wer = transcript(case, spec["minutes"], a.noise)
                     for run in range(1, a.runs + 1):
                         load = os.getloadavg()[0]
                         t0 = time.monotonic()
-                        got = writer.ask(f"Transcription de la réunion :\n<transcription>\n{text}\n</transcription>")
+                        got = writer.ask(text if a.transcripts else f"Transcription de la réunion :\n<transcription>\n{text}\n</transcription>")
                         row = {"model": writer.name, "case": case, "run": run, "seconds": time.monotonic() - t0,
                                "words": words, "wer": wer, "load": load, **got}
                         rows.append(row)

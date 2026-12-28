@@ -663,6 +663,9 @@ chat_auto_hide = 3
 # [meeting]
 # model = "base"    # or "small": better, ~465 MB, slower. Never downloaded on
 #                   # its own: the button in Settings → Tools → Meetings does.
+# notes_model = "~/models/Qwen3-14B-Q4_K_M.gguf"   # drafts the notes on this
+#                   # machine, through llama-server: needs ~13 GB of free memory
+#                   # (else postponed) and ~10 minutes. Empty = transcript only.
 
 # ---------------------------------------------------------------------------
 # Desktop control (off by default, niri only) — all of it is set in

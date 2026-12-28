@@ -1478,8 +1478,6 @@ CATALOG = {
         "La réunion n'a pas démarré et rien n'a été enregistré. Le journal dit pourquoi (Réglages → Support).",
     'Meeting ended: nothing is recorded any more. The last sentences are being written.':
         "Réunion terminée : plus rien n'est enregistré. Les dernières phrases s'écrivent.",
-    'Meeting transcript written in {folder}':
-        'Transcription de la réunion écrite dans {folder}',
     'Sentences that could not be transcribed: {n}':
         "Phrases qui n'ont pas pu être transcrites : {n}",
     'Nothing from your microphone.':
@@ -1514,4 +1512,90 @@ CATALOG = {
         'Réunion enregistrée en ce moment',
     'Nothing is being recorded.':
         "Rien n'est enregistré.",
+    'Past meetings…':
+        'Réunions passées…',
+    'The meeting is written down.':
+        'La réunion est mise par écrit.',
+    'Its notes are being drafted on this computer: it can take ten minutes or more, and a message will say when they are ready.':
+        'Ses notes se rédigent sur cet ordinateur : comptez dix minutes ou plus, un message dira quand elles sont prêtes.',
+    "The meeting's notes are ready: a draft to read over.":
+        'Les notes de la réunion sont prêtes : un brouillon à relire.',
+    "The meeting's notes are postponed: not enough free memory. They will be drafted when there is, and the transcript is kept.":
+        "Les notes de la réunion sont reportées : pas assez de mémoire libre. Elles seront rédigées dès qu'il y en aura, et la transcription est gardée.",
+    "The meeting's notes were given up: the computer ran short of memory. The transcript is kept.":
+        "Les notes de la réunion ont été abandonnées : l'ordinateur manquait de mémoire. La transcription est gardée.",
+    "No model is set to draft the meeting's notes on this computer (Settings → Tools → Meetings). The transcript is kept.":
+        "Aucun modèle n'est choisi pour rédiger les notes sur cet ordinateur (Réglages → Outils → Réunions). La transcription est gardée.",
+    'Nothing was said in this meeting: there are no notes to draft.':
+        "Rien n'a été dit pendant cette réunion : il n'y a pas de notes à rédiger.",
+    'This meeting is too long for the model of this computer. The transcript is kept.':
+        'Cette réunion est trop longue pour le modèle de cet ordinateur. La transcription est gardée.',
+    'The model did not answer: no notes were drafted. The transcript is kept.':
+        "Le modèle n'a pas répondu : aucune note rédigée. La transcription est gardée.",
+    "The model's answer could not be read: no notes were drafted. The transcript is kept.":
+        'La réponse du modèle est illisible : aucune note rédigée. La transcription est gardée.',
+    'Notes: soon':
+        'Notes : bientôt',
+    'Notes being drafted here…':
+        'Notes en cours de rédaction ici…',
+    'Sent, waiting for the notes…':
+        'Envoyée, notes en attente…',
+    'Notes postponed: not enough memory':
+        'Notes reportées : pas assez de mémoire',
+    'No notes: short of memory':
+        'Pas de notes : mémoire insuffisante',
+    'No notes: no model set':
+        'Pas de notes : aucun modèle choisi',
+    'Nothing was said':
+        "Rien n'a été dit",
+    'No notes: too long for the local model':
+        'Pas de notes : trop longue pour le modèle local',
+    'No notes: the model did not answer':
+        "Pas de notes : le modèle n'a pas répondu",
+    'No notes: unreadable answer':
+        'Pas de notes : réponse illisible',
+    'Loquivox — Past meetings':
+        'Loquivox — Réunions passées',
+    'No meeting yet.':
+        "Aucune réunion pour l'instant.",
+    'Notes':
+        'Notes',
+    'Transcript':
+        'Transcription',
+    'Being written down…':
+        'Mise par écrit en cours…',
+    'Notes ready':
+        'Notes prêtes',
+    'No notes yet':
+        'Pas encore de notes',
+    'Draft again here':
+        'Rédiger à nouveau ici',
+    'Draft the notes here':
+        'Rédiger les notes ici',
+    'On this computer: nothing leaves it':
+        "Sur cet ordinateur : rien n'en sort",
+    'Send for better notes…':
+        'Envoyer pour de meilleures notes…',
+    'Delete…':
+        'Supprimer…',
+    'Open the folder':
+        'Ouvrir le dossier',
+    'All the text of this meeting, what the others said included, will leave this computer for {provider} ({model}). Only this meeting.':
+        'Tout le texte de cette réunion, paroles des autres comprises, quittera cet ordinateur pour {provider} ({model}). Cette réunion seulement.',
+    'Send this meeting':
+        'Envoyer cette réunion',
+    'The notes and the transcript of this meeting will be erased for good.':
+        'Les notes et la transcription de cette réunion seront effacées pour de bon.',
+    'Delete this meeting':
+        'Supprimer cette réunion',
+    'Choose…':
+        'Choisir…',
+    'Notes model':
+        'Modèle des notes',
+    'A GGUF file run by llama-server, on this machine: Qwen3-14B at least. It needs about 13 GB of free memory and ten minutes; short of memory, the notes wait. Empty: the transcript alone. With small above, half as many words are wrong, and the notes are better for it.':
+        'Un fichier GGUF lancé par llama-server, sur cette machine : Qwen3-14B au minimum. Il lui faut environ 13 Go de mémoire libre et dix minutes ; si la mémoire manque, les notes attendent. Vide : la transcription seule. Avec small ci-dessus, il y a deux fois moins de mots faux, et les notes y gagnent.',
+    'Open past meetings':
+        'Ouvrir les réunions passées',
+    '<small>❌ The notes model is not a file on this machine.</small>':
+        "<small>❌ Le modèle des notes n'est pas un fichier de cette machine.</small>",
 }
