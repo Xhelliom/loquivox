@@ -4,6 +4,7 @@ Audio recording and transcription service.
 from __future__ import annotations
 
 import queue
+import time
 from typing import Any, Callable, Optional
 
 import numpy as np
@@ -13,7 +14,7 @@ from loquivox import config as config_module
 from loquivox.config import CFG
 from loquivox.decorators import safe_execute
 from loquivox.state import STATE
-from loquivox.services import media
+from loquivox.services import dictation_grab, media
 from loquivox.transcription import get_dispatcher
 
 
@@ -62,6 +63,7 @@ class AudioService:
     @staticmethod
     def audio_callback(indata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
         """Capture audio chunks into buffer while recording (skipped if paused)."""
+        STATE.audio_at = time.monotonic()   # paused or not: the mic is there
         if not STATE.recording or STATE.paused:
             return
 
@@ -163,6 +165,7 @@ class AudioService:
             callback=AudioService.audio_callback
         )
         STATE.stream.start()
+        STATE.audio_at = time.monotonic()
         STATE.recording = True
         STATE.recording_generation += 1
         AudioService._tray_icon()
@@ -193,6 +196,7 @@ class AudioService:
     def stop_recording() -> Optional[np.ndarray]:
         """Stop recording and return audio data."""
         STATE.recording = False
+        dictation_grab.release()   # first: nothing below is typed with the keyboard held
         STATE.paused = False
         AudioService._tray_icon()
         if STATE.stream:

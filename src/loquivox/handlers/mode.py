@@ -104,7 +104,8 @@ class ModeHandler:
 
     @staticmethod
     def process_audio_async(mode: str, audio_data: np.ndarray,
-                            level_override: Optional[int] = None) -> None:
+                            level_override: Optional[int] = None,
+                            generation: Optional[int] = None) -> None:
         """
         Transcribe and process audio off the calling thread.
 
@@ -113,7 +114,8 @@ class ModeHandler:
         marshalled back to the GTK main loop via GLib.idle_add.
         ``level_override`` forces a refinement level for this dictation.
         """
-        generation = STATE.recording_generation
+        if generation is None:
+            generation = STATE.recording_generation
         threading.Thread(
             target=ModeHandler._process_worker,
             args=(mode, audio_data, generation, level_override),
@@ -149,7 +151,8 @@ class ModeHandler:
 
     @staticmethod
     def process_stream_async(mode: str, session, audio_data: Optional[np.ndarray],
-                             level_override: Optional[int] = None) -> None:
+                             level_override: Optional[int] = None,
+                             generation: Optional[int] = None) -> None:
         """
         Finalize a live streaming session off-thread, then process the result.
 
@@ -157,7 +160,8 @@ class ModeHandler:
         if the live stream produced nothing (handled inside the dispatcher).
         ``level_override`` forces a refinement level for this dictation.
         """
-        generation = STATE.recording_generation
+        if generation is None:
+            generation = STATE.recording_generation
         threading.Thread(
             target=ModeHandler._stream_worker,
             args=(mode, session, audio_data, generation, level_override),

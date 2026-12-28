@@ -27,7 +27,7 @@ from loquivox.managers.chat import ChatManager
 from loquivox.managers.overlay import OverlayManager
 from loquivox.services.audio import AudioService
 from loquivox.services.clipboard import ClipboardService
-from loquivox.services import interrupt
+from loquivox.services import dictation_grab, interrupt
 from loquivox.services.tts import TTSService
 from loquivox.state import STATE
 
@@ -642,6 +642,8 @@ class KeyboardHandler:
         transcription + processing run in a worker thread.
         """
         OverlayManager.set_transcribing()
+        # Read before stopping: the overlay's Cancel button acts on another thread.
+        mode, generation = STATE.current_mode, STATE.recording_generation
         audio_data = AudioService.stop_recording()
 
         # Route the live session (if any) or the buffered audio, like the
@@ -650,9 +652,9 @@ class KeyboardHandler:
         STATE.stream_session = None
 
         if session is not None:
-            ModeHandler.process_stream_async(STATE.current_mode, session, audio_data)
+            ModeHandler.process_stream_async(mode, session, audio_data, generation=generation)
         elif audio_data is not None:
-            ModeHandler.process_audio_async(STATE.current_mode, audio_data)
+            ModeHandler.process_audio_async(mode, audio_data, generation=generation)
         else:
             OverlayManager.hide()
 
@@ -667,11 +669,10 @@ class KeyboardHandler:
         """
         import threading
 
+        mode, generation = STATE.current_mode, STATE.recording_generation
         audio_data = AudioService.stop_recording()
         session = STATE.stream_session
         STATE.stream_session = None
-        mode = STATE.current_mode
-        generation = STATE.recording_generation
         if session is None and audio_data is None:
             OverlayManager.hide()
             return
@@ -692,9 +693,11 @@ class KeyboardHandler:
             return
         OverlayManager.set_transcribing()
         if session is not None:
-            ModeHandler.process_stream_async(mode, session, audio_data, level_override=level)
+            ModeHandler.process_stream_async(mode, session, audio_data, level_override=level,
+                                            generation=generation)
         elif audio_data is not None:
-            ModeHandler.process_audio_async(mode, audio_data, level_override=level)
+            ModeHandler.process_audio_async(mode, audio_data, level_override=level,
+                                            generation=generation)
         else:
             OverlayManager.hide(generation)
 
@@ -956,7 +959,14 @@ class KeyboardHandler:
         last_scan = time.monotonic()
         try:
             while not cls._stop:
-                for key, _mask in sel.select(timeout=cls._RESCAN_INTERVAL_SEC):
+                # A toggle-mode dictation holds the keyboard. Looked at often
+                # while recording: a pending grab waits for the keys' release.
+                if STATE.recording:
+                    dictation_grab.follow(
+                        lambda: [d for d in registered.values() if not cls._is_pointer(d)],
+                        _grab_released)
+                for key, _mask in sel.select(
+                        timeout=0.02 if STATE.recording else cls._RESCAN_INTERVAL_SEC):
                     device = key.fileobj
                     try:
                         for event in device.read():
@@ -975,6 +985,7 @@ class KeyboardHandler:
         except Exception as e:
             logger.error("Keyboard listener error: %s", e)
         finally:
+            dictation_grab.release()
             cls._listened = {}
             for dev in list(registered.values()):
                 try:

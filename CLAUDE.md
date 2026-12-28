@@ -120,6 +120,19 @@ chord only fires after `_purge_released` has checked `_held` against the
 kernel's `active_keys()` on the listened keyboards (unreadable: left as is), and
 a vanished device purges it too (`tests/test_phantom_modifier.py`).
 
+**Dictation keeps its keys** (toggle mode only, `services/dictation_grab.py`):
+while it records, the listener grabs its own devices (`follow`, each turn of
+its loop), so Esc / Space / the stop chord reach it and not the app behind.
+Same rule as everywhere: never grabbed with a key down (it stays pending).
+`AudioService.stop_recording` releases first — every way out goes through it,
+before transcription and paste; a dead listener or a microphone silent for
+`MIC_SILENT_SEC` releases too. Typing and niri's own shortcuts wait meanwhile.
+A grab, not a layer-shell surface taking the keyboard: that one would take the
+focus the paste aims at. Not covered, by construction: hold-to-talk (a key is
+down) and Esc during transcription. The overlay's **Cancel** button (dictation
+only, `ModeHandler.cancel_active`, `KeyboardMode.NONE`) is the answer there.
+`tests/test_dictation_grab.py`.
+
 ## Talk mode (`handlers/mode.py`, `services/talk.py`, `services/vad.py`)
 
 A whole conversation, not a single utterance — so it does NOT use the
