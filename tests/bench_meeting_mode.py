@@ -70,7 +70,7 @@ def notes_steps(s, out: Path, on_gtk, mode, panel) -> bool:
     sent: list = []
     mn.local_model = lambda: Path("Qwen3-14B-Q4_K_M.gguf")
     mn.needed_gb = lambda _model: 0.0
-    mn.draft_local = lambda *_a: (json.loads(NOTES.read_text())[0]["text"], [])
+    mn.draft_local = lambda *_a: (lambda r: (r["text"], r["left_out"]))(json.loads(NOTES.read_text())[0])
     mn.draft_agent = lambda request: sent.append(request) or mn.draft_local()
     mn.agent_name = lambda: ("anthropic", "claude-sonnet-5-6")
     mode.notes.write(folders[1])

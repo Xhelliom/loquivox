@@ -1,0 +1,30 @@
+[
+ {
+  "model": "claude-sonnet-5-6 (appli)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 13.45582326100066,
+  "words": 4434,
+  "wer": 0.0,
+  "load": 31.82177734375,
+  "text": "{\"resume\": [\"Calendrier et réservation : un bug d'affichage des horaires doit être corrigé, et l'écran de confirmation est à refaire.\", \"Le paiement en une fois a été testé, et la reprise des données a réussi au second essai sur une copie.\", \"La mise en production est décalée au 14 janvier pour laisser le temps de corriger après les tests de charge et de former les agents de la mairie.\", \"L'hébergeur est conservé et l'inscription passera uniquement par courriel.\", \"Restent ouverts : la gestion des jours fériés et l'arrivée de certains courriels de confirmation dans les indésirables.\", \"Les tarifs différenciés pour les habitants ne changent pas, faute de vote du conseil municipal.\"], \"decisions\": [\"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7.\", \"L'inscription par SMS est supprimée : l'inscription se fera uniquement par courriel.\", \"Pas de paiement en plusieurs fois dans la version 2 : le paiement se fait en une fois.\", \"L'hébergeur actuel est conservé, sans migration avant juin au moins.\", \"Pas de mode sombre.\"], \"actions\": [{\"qui\": \"Karine\", \"quoi\": \"Corriger le bug de fuseau horaire qui décale l'heure affichée des créneaux sur certains téléphones, en gérant proprement le fuseau Europe/Paris.\", \"echeance\": \"avant vendredi\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation (téléphone et ordinateur) avec récapitulatif, bouton d'ajout à l'agenda et mention claire que la demande est en attente de validation par la mairie.\", \"echeance\": \"mardi\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge par paliers (50, 100, 200, 500 personnes) sur l'environnement de recette, sans solliciter le prestataire de paiement.\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"Karine\", \"quoi\": \"Rédiger la documentation de l'API pour les partenaires, en expliquant notamment le champ « Dispo 2 ».\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production au 14 janvier et lui en expliquer les raisons.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Relire le contrat d'hébergement (reconduction tacite, engagement de disponibilité, sauvegardes).\", \"echeance\": \"\"}, {\"qui\": \"les autres\", \"quoi\": \"Mettre à jour la foire aux questions en ligne pour la version 2 (captures d'écran, code par SMS, montant de la caution).\", \"echeance\": \"\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": null,
+  "lowest_free_gb": 6.4
+ },
+ {
+  "model": "claude-sonnet-5-6 (appli)",
+  "case": "seminaire",
+  "run": 1,
+  "seconds": 9.11778922800022,
+  "words": 5078,
+  "wer": 0.0,
+  "load": 34.3291015625,
+  "text": "{\"resume\": [\"La réunion a fixé les grandes lignes du séminaire d'équipe : Lyon, les 18 et 19 mars, avec un plafond de 12 000 € à faire valider par Marc, absent.\", \"Le programme prévoit un atelier sur la feuille de route et une activité le jeudi soir, à choisir entre deux propositions ; il n'y aura pas d'intervenant externe.\", \"Le voyage se fera en train, avec réservation des billets après confirmation de l'hôtel.\", \"Côté assurance, les déplacements et les activités sont déjà couverts par le contrat de la société.\", \"Restent ouverts : les chambres individuelles ou partagées, une éventuelle préparation demandée aux participants et l'heure de fin le vendredi.\"], \"decisions\": [\"Le séminaire aura lieu à Lyon (Annecy est écarté).\", \"Dates fixées aux jeudi 18 et vendredi 19 mars.\", \"Budget plafonné à 12 000 € tout compris (hôtel, repas, trains, salle, activité), sous réserve de validation par Marc.\", \"Le trajet se fera en train, sans location de minibus.\", \"Pas d'intervenant externe cette année.\", \"Le programme comprendra un atelier sur la feuille de route, en petits groupes, avec une demi-journée réservée.\"], \"actions\": [{\"qui\": \"Nadia\", \"quoi\": \"Demander des devis à trois hôtels à Lyon, avec la salle de réunion incluse\", \"echeance\": \"avant le 15 janvier\"}, {\"qui\": \"Nadia\", \"quoi\": \"Proposer deux options d'activité d'équipe pour le jeudi soir, avec les prix, en pensant aussi à ceux qui ne boivent pas (pas de karaoké)\", \"echeance\": \"\"}, {\"qui\": \"Benoît\", \"quoi\": \"Réserver les billets de train, échangeables, seulement une fois l'hôtel confirmé\", \"echeance\": \"après confirmation de l'hôtel\"}, {\"qui\": \"Sophie\", \"quoi\": \"Préparer l'atelier sur la feuille de route\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Envoyer le sondage sur les régimes alimentaires et les allergies\", \"echeance\": \"lundi qui vient\"}, {\"qui\": \"moi\", \"quoi\": \"Faire valider le budget de 12 000 € par Marc\", \"echeance\": \"\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": null,
+  "lowest_free_gb": 5.5
+ }
+]

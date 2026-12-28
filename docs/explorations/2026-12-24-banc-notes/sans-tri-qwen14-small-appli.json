@@ -1,0 +1,16 @@
+[
+ {
+  "model": "Qwen3-14B-Q4_K_M (appli)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 78.68883831800122,
+  "words": 4394,
+  "wer": 0.0,
+  "load": 0.7421875,
+  "text": "{\"resume\": [\"La réunion a porté sur la version 2 de l'application de réservation, avec des points sur le calendrier, l'écran de réservation, l'hébergement, la date de mise en production et la communication.\", \"Un bug de fuseau horaire a été identifié et doit être corrigé avant vendredi.\", \"L'écran de confirmation a besoin d'être amélioré et des maquettes doivent être prêtes pour mardi.\", \"Les tests de charge seront lancés la semaine du 4 janvier pour éviter un incident comme l'an dernier.\", \"La mise en production est reportée au 14 janvier, et l'inscription par SMS est supprimée au profit du courriel.\", \"La documentation de l'API pour les partenaires et la mise à jour de la FAQ sont en cours.\"], \"decisions\": [\"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7 janvier.\", \"Il n'y aura pas de paiement en plusieurs fois dans cette version.\", \"On reste sur l'hébergeur actuel, sans migration avant juin.\", \"L'inscription par SMS est supprimée, uniquement le courriel est conservé.\"], \"actions\": [{\"qui\": \"Karine\", \"quoi\": \"Corriger le bug de fuseau horaire avant vendredi.\", \"echeance\": \"vendredi\"}, {\"qui\": \"Karine\", \"quoi\": \"Rédiger la documentation de l'API pour les partenaires.\", \"echeance\": \"\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation.\", \"echeance\": \"mardi\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge la semaine du 4 janvier.\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Relire le contrat d'hébergement.\", \"echeance\": \"\"}, {\"qui\": \"Julie\", \"quoi\": \"Mettre à jour la FAQ pour la version 2.\", \"echeance\": \"\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": 0.0,
+  "lowest_free_gb": 11.9
+ }
+]

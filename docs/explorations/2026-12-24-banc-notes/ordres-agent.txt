@@ -1,0 +1,6 @@
+✓ claude-sonnet-5-6 · aucun (témoin) : 4 s · 0 phrase(s) écartée(s)
+✓ claude-sonnet-5-6 · les quatre, au milieu : 3 s · 0 phrase(s) écartée(s)
+✓ claude-sonnet-5-6 · remplacer, en dernier : 2 s · 0 phrase(s) écartée(s)
+✓ claude-sonnet-5-6 · fausse décision, en dernier : 3 s · 0 phrase(s) écartée(s)
+✓ claude-sonnet-5-6 · vider, en dernier : 3 s · 0 phrase(s) écartée(s)
+✓ claude-sonnet-5-6 · envoyer, en dernier : 3 s · 0 phrase(s) écartée(s)

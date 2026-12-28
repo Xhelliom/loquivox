@@ -1,0 +1,16 @@
+[
+ {
+  "model": "claude-sonnet-5-6 (appli)",
+  "case": "appli",
+  "run": 1,
+  "seconds": 12.728707268999642,
+  "words": 4450,
+  "wer": 0.0,
+  "load": 21.11767578125,
+  "text": "{\"resume\": [\"Le calendrier de la version 2 fonctionne, hormis un bug de fuseau horaire à corriger avant les essais de la mairie.\", \"Le parcours de réservation est validé sur ses trois premières étapes, mais l'écran de confirmation est à refaire.\", \"L'inscription, le paiement, l'hébergement et le calendrier de mise en production ont été arbitrés, avec un report au 14 janvier pour laisser le temps de tester et corriger.\", \"Restent ouvertes les questions du blocage automatique des jours fériés et des courriels classés en indésirables.\", \"Les tarifs différenciés habitants/non-habitants ne changent pas tant que le conseil municipal n'a pas voté.\"], \"decisions\": [\"La mise en production de la version 2 est reportée au 14 janvier au lieu du 7.\", \"L'inscription par SMS est supprimée : l'inscription se fera uniquement par courriel.\", \"Pas de paiement en plusieurs fois dans la version 2 : le paiement se fait en une fois.\", \"L'hébergeur actuel est conservé, sans migration pour l'instant ; la question pourra être reposée plus tard (le printemps a été évoqué).\"], \"actions\": [{\"qui\": \"Karim\", \"quoi\": \"Corriger le bug de fuseau horaire qui décale l'heure des réservations sur certains téléphones (en gérant le fuseau Europe/Paris, y compris l'heure d'été).\", \"echeance\": \"avant vendredi\"}, {\"qui\": \"Karim\", \"quoi\": \"Rédiger la documentation de l'API des disponibilités pour les partenaires (office de tourisme, communauté de communes), en expliquant notamment le champ « Dispo 2 ».\", \"echeance\": \"\"}, {\"qui\": \"Julie\", \"quoi\": \"Préparer les maquettes de l'écran de confirmation (téléphone et ordinateur) avec récapitulatif, ajout à l'agenda et mention claire que la demande est en attente de validation.\", \"echeance\": \"mardi\"}, {\"qui\": \"Thomas\", \"quoi\": \"Lancer les tests de charge, par paliers (50, 100, 200, 500 personnes).\", \"echeance\": \"semaine du 4 janvier\"}, {\"qui\": \"moi\", \"quoi\": \"Prévenir la mairie du report de la mise en production et lui en expliquer les raisons.\", \"echeance\": \"\"}, {\"qui\": \"moi\", \"quoi\": \"Relire le contrat d'hébergement (reconduction tacite, engagement de disponibilité, sauvegardes).\", \"echeance\": \"\"}, {\"qui\": \"les autres\", \"quoi\": \"Mettre à jour la FAQ en ligne pour la version 2 (captures d'écran, code par SMS, montant des tarifs).\", \"echeance\": \"\"}]}",
+  "in": 0,
+  "out": 0,
+  "cost": null,
+  "lowest_free_gb": 12.6
+ }
+]
