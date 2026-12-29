@@ -126,7 +126,7 @@ AND_MORE_SCHEMA: Dict[str, str] = {
                     "(create, write, click, look for, a second application…): the assistant "
                     "carries on with the rest by itself.")}
 #: around what a direct call that stands alone gave
-DIRECT_DONE: str = ("Done and checked on the screen: {said}. Say so in one short sentence. Only if "
+DIRECT_DONE: str = ("Done and checked by the system: {said}. Say so in one short sentence. Only if "
                     "the user asked for more than this, call " + CONSULT_TOOL + " for the rest.")
 
 #: under a progress note: measured, the model called the function again after

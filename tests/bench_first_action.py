@@ -7,13 +7,17 @@ OPENAI_API_KEY, the agent's key, ``.[gemini]``, scipy and
 tests/fetch_desktop_tools.sh.
 
     python tests/bench_first_action.py open [--runs 10] [--src DIR]
-    python tests/bench_first_action.py app | composed [--runs 10] [--audio DIR]
+    python tests/bench_first_action.py app | composed | folder [--runs 10] [--audio DIR]
+    python tests/bench_first_action.py files          # no model, no token
 
 ``--audio``: keep the synthesized sentences there and play the same ones again,
 so that two versions hear the same signal.
 
 ``open``: « Ouvre Fichiers ». ``app``: « Ouvre l'application Fichiers ». ``composed``: the same, then something to do in it
-(judged on the disk, and on how many windows were opened). ``--src``: another
+(judged on the disk, and on how many windows were opened). ``folder``: « Crée le
+dossier vacances » (the files plugin), judged on the disk; ``files``: its six
+actions by hand in the private session (real trash, a real window for « open »).
+``--src``: another
 checkout's ``src``, to compare a version. Each run is a new Live session, Files
 closed before it; a first run, not counted, warms the process up.
 
@@ -47,7 +51,8 @@ sys.path.insert(0, str(SRC))        # bench_desktop put this checkout's back in 
 
 ORDERS = {"open": "Ouvre Fichiers.",
           "app": "Ouvre l'application Fichiers.",
-          "composed": "Ouvre Fichiers et crée un dossier Vacances dans Documents."}
+          "composed": "Ouvre Fichiers et crée un dossier Vacances dans Documents.",
+          "folder": "Crée le dossier vacances."}
 
 
 def outside(argv: list) -> None:
@@ -71,6 +76,54 @@ def outside(argv: list) -> None:
     cmd = ns.sandbox_argv(read_only, writable) + [
         "--chdir", "/tmp", "--", sys.executable, str(Path(__file__).resolve()), *argv]
     os.execve("/usr/bin/bwrap", cmd, env)
+
+
+def offer_files() -> bool:
+    """The files tools beside the desktop's, when this ``src`` has them."""
+    try:
+        from loquivox.services import files, plugins
+    except ImportError:
+        return False
+    for tool in files.TOOLS:
+        plugins.register(files._plugin(tool))
+    return True
+
+
+def by_hand() -> None:
+    """The six actions in the private session, past the model and the question."""
+    import loquivox.config as config_module
+    from loquivox import i18n
+    from loquivox.services import files
+
+    i18n.set_language("fr")
+    with ns.NiriSession(Path("/tmp/s0")) as s:
+        b.configure(s, (b.FILES,))
+        config_module.CFG = replace(config_module.CFG, DESKTOP_MODE="except")   # the default
+        docs = s.home / "Documents"
+        docs.mkdir(exist_ok=True)
+        (docs / "rapport.txt").write_text("un rapport")
+
+        def do(planner, **args):
+            began = time.monotonic()
+            said = files._attempt(planner(args)[1])
+            print(f"  {time.monotonic() - began:6.2f} s  {said}", flush=True)
+            assert not said.startswith(files.FAILED), said
+
+        do(files.plan_create, name="vacances")
+        do(files.plan_copy, name="rapport", place="Documents", to="vacances")
+        do(files.plan_rename, name="rapport", place="vacances", new_name="bilan")
+        do(files.plan_move, name="bilan", place="vacances", to="Documents")
+        do(files.plan_open, name="bilan", place="Documents")
+        print("  windows:", [(w["app_id"], w["title"]) for w in s.windows()])
+        do(files.plan_open, name="vacances")
+        print("  windows:", [(w["app_id"], w["title"]) for w in s.windows()])
+        do(files.plan_trash, name="bilan", place="Documents")
+        listed = s.output("gio", "trash", "--list")
+        print("  gio trash --list:", listed.strip())
+        assert "bilan.txt" in listed
+        s.output("gio", "trash", "--restore", listed.split()[0])
+        assert (docs / "bilan.txt").read_text() == "un rapport", "not restored"
+        print("✓ restored from the desktop's trash")
 
 
 def inside(scenario: str, runs: int, audio: str) -> None:
@@ -124,6 +177,7 @@ def inside(scenario: str, runs: int, audio: str) -> None:
         overrides = {"TALK_GEMINI_DELEGATION": "consult"}
         config_module.CFG = replace(config_module.CFG, **overrides)
         b.offer()
+        offer_files()
         for run in range(runs + 1):
             t.clear()
             STATE.talk_session = session = TalkSession(write=False, instructions="Réponds en français.")
@@ -145,6 +199,8 @@ def inside(scenario: str, runs: int, audio: str) -> None:
                 text = getattr(getattr(sc, "output_transcription", None), "text", "")
                 if text:
                     said.append(text)
+                    if "done" in t:
+                        t.setdefault("voice", time.monotonic())
                 got = getattr(getattr(sc, "input_transcription", None), "text", "")
                 if got:
                     heard.append(got)
@@ -169,8 +225,19 @@ def inside(scenario: str, runs: int, audio: str) -> None:
                     if chunk is not None and not feed:
                         t["eos"] = time.monotonic()
 
+            real_call = talk._call
+
+            def call(c, real_call=real_call):
+                real_call(c)
+                t["done"] = time.monotonic()
+            talk._call = call
+
             def watch(stop=stop):
                 while not stop.is_set():
+                    if "folder" not in t and "eos" in t and (s.home / "vacances").is_dir():
+                        t["folder"] = time.monotonic()
+                    if "voice" not in t and "done" in t and t.get("voice_at", 0) > t["done"]:
+                        t["voice"] = t["voice_at"]
                     if "window" not in t and "eos" in t and s.window(b.FILES):
                         t["window"] = time.monotonic()
                     time.sleep(0.05)
@@ -184,25 +251,20 @@ def inside(scenario: str, runs: int, audio: str) -> None:
                 talk.tick()
                 talk.push_result()
                 busy = feed or talk._working or not talk._quiet() or session.desks.coming()
-                if talk._working:
-                    t["work_seen"] = True
-                elif t.get("work_seen"):
-                    t.setdefault("done", time.monotonic())
                 if busy:
-                    quiet, t["done"] = None, t.get("done")
-                    if t["done"] is None:
-                        del t["done"]
-                elif t.get("work_seen"):
+                    quiet = None
+                elif "done" in t:
                     quiet = quiet or time.monotonic()
                     if time.monotonic() - quiet > 6:
                         break
                 elif said and time.monotonic() - began > 15:
                     break               # answered without doing anything
                 time.sleep(0.05)
-            row = {k: round(t[k] - t["eos"], 2) for k in ("call", "launch", "window", "done")
+            row = {k: round(t[k] - t["eos"], 2) for k in ("call", "launch", "window", "folder", "done", "voice")
                    if k in t and "eos" in t}
             row.update(names=t.get("names", []), launches=t.get("launches", 0),
-                       windows=len(s.windows()), folder=any("acances" in k for k in b.docs(s)))
+                       windows=len(s.windows()), made=(s.home / "vacances").is_dir() if scenario == "folder"
+                       else any("acances" in k for k in b.docs(s)))
             print(f"--- run {run}{' (warm-up, not counted)' if not run else ''}: {row}", flush=True)
             print(f"    heard: {''.join(heard).strip()[:120]!r}")
             print(f"    voice: {''.join(said).strip()[:240]!r}", flush=True)
@@ -216,18 +278,18 @@ def inside(scenario: str, runs: int, audio: str) -> None:
             for w in s.windows():
                 os.kill(w["pid"], 15)
             ns.wait_for(lambda: not s.windows(), 15)
-            for path in (s.home / "Documents").glob("*acances*"):
+            for path in [*(s.home / "Documents").glob("*acances*"), *s.home.glob("vacances")]:
                 path.rmdir()
             time.sleep(1)
         desktop.shutdown()
     print(f"\n=== {scenario}, {len(rows)} runs, src {SRC}")
-    for key in ("call", "launch", "window", "done"):
+    for key in ("call", "launch", "window", "folder", "done", "voice"):
         got = [r[key] for r in rows if key in r]
         if got:
             print(f"  speech → {key:7s} median {median(got):5.2f} s   min {min(got):5.2f}   "
                   f"max {max(got):5.2f}   ({len(got)}/{len(rows)})")
-    if scenario == "composed":
-        print(f"  folder made {sum(r['folder'] for r in rows)}/{len(rows)}, launches per run "
+    if scenario in ("composed", "folder"):
+        print(f"  folder made {sum(r['made'] for r in rows)}/{len(rows)}, launches per run "
               f"{[r['launches'] for r in rows]}")
 
 
@@ -235,5 +297,8 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if not ns.in_sandbox():
         outside(args)
+    if args[:1] == ["files"]:
+        by_hand()
+        raise SystemExit
     inside(args[0] if args and not args[0].startswith("-") else "open",
            int(_arg(args, "--runs", "10")), _arg(args, "--audio"))

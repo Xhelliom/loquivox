@@ -2781,8 +2781,8 @@ _DIRECT = {
     "desktop_open": (
         "Open an application on the user's computer, or bring it to the front when it is already "
         "open. name: as the user says it. « Fichiers » is the file manager, « Éditeur de texte » "
-        "the text editor: « ouvre Fichiers » means that application, not a document. Not for "
-        "opening a document or a folder by its name: the assistant does that."),
+        "the text editor: « ouvre Fichiers » means that application, not a document. Never "
+        "for a document or a folder called by its name: that is not this function."),
 }
 
 
@@ -2872,6 +2872,14 @@ def _settings(dialog, vbox, labels) -> None:
     check = Gtk.CheckButton(label=_("Let the conversation act in my applications"))
     check.set_active(bool(cfg.DESKTOP))
     dialog._field(body, _("Act on the desktop"), check, labels)
+    files = Gtk.CheckButton(label=_("Create, rename, move, copy, open and trash files directly"))
+    files.set_active(bool(cfg.DESKTOP_FILES))
+    files.set_sensitive(check.get_active())
+    check.connect("toggled", lambda *_a: files.set_sensitive(check.get_active()))
+    dialog._field(body, _("Your files"), files, labels)
+    dialog._note(body, _("Without driving the file manager, in your personal folder only: never "
+                         "hidden files, never an overwrite, never a permanent deletion (the trash), "
+                         "and opening never runs a program."))
     if not os.environ.get("NIRI_SOCKET"):
         dialog._note(body, _("⚠️ This session is not niri: it stays off here."))
 
@@ -3113,7 +3121,7 @@ def _settings(dialog, vbox, labels) -> None:
 
         try:
             update_section("desktop", {
-                "enabled": check.get_active(), "mode": mode.get_active_id(), "apps": list(ticked),
+                "enabled": check.get_active(), "files": files.get_active(), "mode": mode.get_active_id(), "apps": list(ticked),
                 "excluded": list(excluded), "editors_allowed": list(lifted),
                 "confirm": confirm.get_active_id(), "cursor": cursor.get_active(),
                 "images": images.get_active()})

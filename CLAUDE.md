@@ -1179,6 +1179,20 @@ screenshot, network or console).
 server, throwaway headless Chrome; the user's Chrome is never touched),
 scenarios « Chrome » of `tests/bench_mcp_scenarios.toml`.
 
+### Files (`services/files.py`)
+
+Create folder, rename, move, copy, open, trash — by the code, without driving the
+file manager: six `direct` tools, on while `[desktop] enabled` and `files`
+(default true, Settings → Tools → Desktop). Every path is resolved and must stay
+in the personal folder, nothing hidden, never an overwrite, **no deletion call at
+all** (« delete » = `Gio` trash), opening never runs anything and obeys
+`desktop.launch_refusal` for the handler. Several candidates = a question. Each
+action is re-checked just before it runs and said done only when the disk (or,
+for open, a window) shows it: no picture, no `checker`. File contents are not
+read. `tests/test_files.py`; `tests/bench_first_action.py files` (by hand,
+private niri) and `folder` (voice): 29/12/2026, folder on disk 1.12 s after the
+sentence (median of 10), spoken confirmation at 1.52 s.
+
 ### Desktop control (`services/desktop.py`)
 
 The plugin that acts in other applications: `[desktop] enabled` (off), `mode`
