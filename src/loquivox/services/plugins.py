@@ -33,6 +33,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from loquivox.services import request_timing
 from loquivox.services.consent import FAILED, STILL_WAITING, Consent, Held, Notice
 
 #: the in-tree plugin modules, imported once on first use. Each one calls
@@ -228,6 +229,13 @@ class Plugin:
     #: are on the table for the rest of the session, because the notification
     #: is what they will be used for.
     loads: str = ""
+    #: non-empty: a simple, unambiguous action a voice model may call itself,
+    #: without the agent loop, and what that voice is told it does. ``run`` is
+    #: the same, consent and refusals included
+    direct: str = ""
+    #: what such a direct call hands back to the voice, from the raw result: one
+    #: short sentence of what the code saw, never the whole reading
+    brief: Optional[Callable[[str], str]] = None
     #: how pressing a source's message is, for a summary: higher is said first
     #: (a question waiting for an answer over a « done »). ``None`` = all equal.
     urgency: Optional[Callable[[Dict[str, str]], int]] = None
@@ -383,21 +391,28 @@ class Desk:
         """
         args = _arguments(arguments)
         self._note(args)
-        return self._answer(args)
+        request_timing.call()
+        try:
+            return self._answer(args)
+        finally:
+            request_timing.end()
 
-    def execute(self, arguments: str) -> Tuple[str, str, str]:
+    def execute(self, arguments: str, raw: Optional[list] = None) -> Tuple[str, str, str]:
         """
         Run the call here and say how it really went: ``(status, content,
         question)``. ``status`` is ``done``, ``ask`` (held for the user's yes —
         ``question`` is what to say), ``not_run`` (the reason is for the model)
         or ``failed``, read from the result itself,
         never from what a model says of it. ``content`` is what goes back to
-        the model as the tool's result. Never raises.
+        the model as the tool's result. Never raises. ``raw`` receives what
+        ``run`` returned, unframed.
         """
+        said = raw if raw is not None else []
         args = _arguments(arguments)
         self._note(args)
         try:
             result = self.plugin.run(args)
+            said.append(str(result or ""))
             if isinstance(result, Held):
                 return "ask", str(result), result.question
             if isinstance(result, Notice):
@@ -433,7 +448,9 @@ class Desk:
             return None
 
     def _work(self, args: Dict[str, Any]) -> None:
+        request_timing.call()
         message = self._answer(args)
+        request_timing.end()
         # nothing to say while the user's answer is awaited: a message would make the voice talk
         if message is not None and message["content"] != STILL_WAITING:
             self._results.put(message)
@@ -540,6 +557,9 @@ class Desks:
         self.closed.set()
         for work in {id(w): w for d in self._desks.values() if (w := d.plugin.work) is not None}.values():
             work.vanish()
+            release = getattr(work, "unprepare", None)
+            if release:
+                release()
 
     def _offered(self) -> List[Desk]:
         """The desks whose tool is on the table: a tool, and not still deferred."""
@@ -558,6 +578,21 @@ class Desks:
     def catalog(self) -> List[str]:
         """What the offered tools lead to (``Plugin.catalog``), one line each."""
         return [line for d in self._offered() for line in d.plugin.catalog]
+
+    @property
+    def direct(self) -> Dict[str, Plugin]:
+        """The offered tools a voice model may call itself (``Plugin.direct``)."""
+        return {d.plugin.name: d.plugin for d in self._offered() if d.plugin.direct}
+
+    def prepare(self) -> None:
+        """
+        The session is open: each plugin's ``work`` may get ready what a first
+        action would wait for. Nothing is shown and nothing acts.
+        """
+        for work in self.works():
+            ready = getattr(work, "prepare", None)
+            if ready:
+                threading.Thread(target=ready, daemon=True).start()
 
     @property
     def gemini_tools(self) -> List[Dict[str, Any]]:

@@ -46,7 +46,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import loquivox.config as config_module
 from loquivox.services.ai import TEXT_ONLY, AIService
-from loquivox.services import interrupt, memory, progress
+from loquivox.services import interrupt, memory, progress, request_timing
 from loquivox.i18n import _
 from loquivox.services.consent import STILL_WAITING
 from loquivox.services.plugins import ACT_DIRECTLY, FAILED, NO_FALSE_DONE, Desks
@@ -263,6 +263,10 @@ REPORT_HINT = ("\n\n(This is a report of what has already happened. Say it as a 
 #: an answer written just before the user spoke again: not lost
 UNSAID = ("You had this answer ready and have not said it yet: « {answer} ». Keep what "
           "still matters of it in your reply.")
+#: a direct action's result, for the loop that carries the request on
+HANDED_OVER = ("The system has just run one step of this request by itself; its result is below. "
+               "Do not run that step again, carry on with the rest only:\n")
+HANDOVER_SEC = 30.0
 #: the next request knows where a cut task stood
 UNFINISHED = ("An earlier task was cut before its end. If the user asks to "
               "continue, carry on from there without redoing what ran:\n")
@@ -318,6 +322,11 @@ class TalkSession:
         #: one agent loop at a time (``consult``), and the user turns it has read
         self._gate = threading.Lock()
         self._busy = False
+        #: direct actions under way (``act_directly``), which the loop waits for,
+        #: and what the last one gave, for the loop that carries the request on
+        self._directs = 0
+        self._no_direct = threading.Condition(self._gate)
+        self._handover: Optional[tuple] = None
         #: what the running task is doing, for an engine that can say it aloud
         self.narrator: Optional[progress.Narrator] = None
         self._taken = 0
@@ -521,6 +530,7 @@ class TalkSession:
         finally:
             for work in works:
                 work.leave()
+            request_timing.end()
 
     def _loop(self, base: List[Dict[str, Any]],
               stream: Optional[Callable[[str], None]],
@@ -629,6 +639,7 @@ class TalkSession:
                     exchange.append({"role": "tool", "tool_call_id": call["id"],
                                      "content": UNKNOWN_TOOL.format(name=call["name"])})
                     continue
+                request_timing.call()
                 status, content, question = desk.execute(call["arguments"])
                 if status == "ask":
                     return question
@@ -737,6 +748,8 @@ class TalkSession:
         one.
         """
         with self._gate:
+            while self._directs:        # a composed request: the direct gesture first
+                self._no_direct.wait()
             if self._busy:
                 print("🧠 A task is already in progress: nothing started for this call")
                 return ALREADY_WORKING
@@ -763,6 +776,48 @@ class TalkSession:
                 with self._gate:
                     self._busy = False
 
+    def reserve_direct(self) -> bool:
+        """
+        Take the floor for one direct action, in the order the calls arrive; False
+        while the agent loop works — it reads what was said, and does it itself.
+        Each True must be followed by ``act_directly``.
+        """
+        with self._gate:
+            if self._busy:
+                return False
+            self._directs += 1
+            return True
+
+    def release_direct(self) -> None:
+        """A floor ``reserve_direct`` took is given back."""
+        with self._gate:
+            self._directs -= 1
+            self._no_direct.notify_all()
+
+    def act_directly(self, name: str, arguments: str) -> tuple:
+        """
+        One ``Plugin.direct`` tool called by the voice itself: the same run as in
+        the loop (consent, refusals, halt), for a floor ``reserve_direct`` took.
+        ``(status, brief, question)`` as ``Desk.execute``, ``brief`` being the
+        short sentence for the voice.
+        """
+        try:
+            desk = self.desks.get(name)
+            if desk is None:
+                return "failed", UNKNOWN_TOOL.format(name=name), ""
+            raw: list = []
+            status, content, question = desk.execute(arguments, raw)
+            result = raw[0] if raw else content
+            if status in ("done", "failed"):
+                self._handover = (time.monotonic(), content)
+            if status == "done":
+                self.desks.settle_checks()      # the code saw it: nothing of it left to judge
+                if desk.plugin.brief:
+                    return status, desk.plugin.brief(result), question
+            return status, content, question
+        finally:
+            self.release_direct()
+
     def _consult_once(self, unsaid: Optional[str]) -> Optional[str]:
         if self.desks.consent.wait_answer():
             return STILL_WAITING    # asked, not answered: the caller keeps the voice quiet
@@ -775,6 +830,9 @@ class TalkSession:
                 + self._context_messages() + self._spoken_to())
         if unsaid:
             base.insert(1, {"role": "system", "content": UNSAID.format(answer=unsaid)})
+        handover, self._handover = self._handover, None
+        if handover and time.monotonic() - handover[0] < HANDOVER_SEC:
+            base.append({"role": "user", "content": HANDED_OVER + handover[1]})
         return self._with_tools(base, None)
 
     def add_assistant(self, answer: str) -> TalkReply:

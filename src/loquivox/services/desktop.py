@@ -44,6 +44,7 @@ import json
 import math
 import os
 import re
+import select
 import selectors
 import shutil
 import subprocess
@@ -57,7 +58,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import loquivox.config as config_module
 from loquivox.i18n import N_, _
-from loquivox.services import consent, desktop_eyes, interrupt, progress
+from loquivox.services import consent, desktop_eyes, interrupt, progress, request_timing
 from loquivox.services.desktop_driver import BINARY_SHA256, VERSION, driver_path, install, sha256
 from loquivox.services.mcp_tools import RESULT_FRAME
 from loquivox.services.plugins import FAILED, LONG_WORK_SEC, Plugin, register
@@ -248,6 +249,10 @@ def click_phrase(app_id: str, role: str, name: str, typed: List[str]) -> str:
 _SUGGESTED = ("org.gnome.Nautilus", "org.gnome.TextEditor", "libreoffice", "org.libreoffice")
 
 
+#: the menu's entries read when the session opened, None outside one
+_ENTRIES: Optional[List[Any]] = None
+
+
 def installed_entries() -> List[Any]:
     """The .desktop entries the desktop's menu would show."""
     from gi.repository import Gio
@@ -348,11 +353,14 @@ def find_app(name: Any) -> Any:
     ``name`` is only compared with names: it never reaches a command line.
     """
     said = _said_words(str(name or ""))
-    scored = []
-    for info in installed_entries():
-        close = max(_closeness(said, n) for n in _names(info))
-        if close[0]:
-            scored.append((close, info))
+
+    def fitting(entries: List[Any]) -> list:
+        found = [(max(_closeness(said, n) for n in _names(info)), info) for info in entries]
+        return [(close, info) for close, info in found if close[0]]
+
+    scored = fitting(_ENTRIES) if _ENTRIES is not None else []
+    if not scored:                  # not prepared, or installed since
+        scored = fitting(installed_entries())
     if not scored:
         raise ValueError(_("I found no application called “{name}”.").format(name=str(name or "")[:60]))
     tier, ratio = max(close for close, _info in scored)
@@ -1096,6 +1104,22 @@ class Driver:
 
 
 # -- the user's hands ----------------------------------------------------------------
+def _plugged() -> tuple:
+    try:
+        import evdev
+        return tuple(sorted(evdev.list_devices()))
+    except (ImportError, OSError):
+        return ()
+
+
+def _close(devices: List[Any]) -> None:
+    for dev in devices:
+        try:
+            dev.close()
+        except (OSError, AttributeError):
+            pass
+
+
 def input_devices() -> List[Any]:
     """Every keyboard and pointer, opened to READ: never grabbed."""
     import evdev
@@ -1469,6 +1493,10 @@ class Pilot:
         #: every gesture sent, as the user would be told it (``done``)
         self.log: List[str] = []
         self.cursor: Any = None                 # the one in use, once there is one
+        #: devices opened ahead of the next request: ``(their paths, them)``
+        self._ahead: Optional[Tuple[tuple, list]] = None
+        self._warm = False                      # a session is open
+        self._ahead_lock = threading.Lock()
         self._loops = 0                         # agent loops at work (``enter`` / ``leave``)
         self._scene = 0                         # one more each time something else is to be shown
         self._told: Any = self                  # the session that knows the cursor is broken
@@ -1529,6 +1557,50 @@ class Pilot:
         for thing in (task.watcher, task.ear):
             if thing:
                 thing.close()
+        if self._warm:                      # for the next request of this session
+            threading.Thread(target=self._open_ahead, daemon=True).start()
+
+    # ------------------------------------------------------------- ahead of a request
+    def prepare(self) -> None:
+        """
+        A session opens: get ready what a first action would wait for — the menu's
+        applications, and the devices the halt watches (0.7 s to open, measured).
+        Nothing is read from them, shown or done.
+        """
+        global _ENTRIES
+        self._warm = True
+        try:
+            _ENTRIES = installed_entries()
+            self._open_ahead()
+        except Exception as e:          # only a little later then
+            print(f"⚠️  Desktop: nothing prepared ({type(e).__name__})")
+
+    def unprepare(self) -> None:
+        global _ENTRIES
+        self._warm, _ENTRIES = False, None
+        with self._ahead_lock:
+            ahead, self._ahead = self._ahead, None
+        _close(ahead[1] if ahead else [])
+
+    def _open_ahead(self) -> None:
+        with self._ahead_lock:
+            if self._warm and self._ahead is None:
+                self._ahead = _plugged(), input_devices()
+
+    def _hands(self) -> List[Any]:
+        """The devices to watch: those opened ahead if nothing was plugged since."""
+        with self._ahead_lock:
+            ahead, self._ahead = self._ahead, None
+        if ahead and ahead[0] == _plugged():
+            for dev in ahead[1]:        # what was done before now is not a halt
+                while select.select([dev], [], [], 0)[0]:
+                    try:
+                        list(dev.read())
+                    except OSError:
+                        break
+            return ahead[1]
+        _close(ahead[1] if ahead else [])
+        return input_devices()
 
     def _begin(self) -> Task:
         from loquivox.state import STATE
@@ -1540,7 +1612,7 @@ class Pilot:
             if self.task is not None and self.task.session is not session:
                 self.end()
             if self.task is None:
-                devices = input_devices()
+                devices = self._hands()
                 if not devices:
                     raise ValueError("no keyboard or mouse can be read, so the user could not stop "
                                      "you: nothing is done (is the user in the 'input' group?)")
@@ -2198,6 +2270,7 @@ class Pilot:
             self._announce(task, label)
         self._guard(task)
         evidence = self._evidence()
+        request_timing.sent()
         # the only command: made of the entry found above, run by niri in the user's session
         niri("action", "spawn", "--", *launch_command(info, another))
         evidence["did"].append(label)
@@ -2222,6 +2295,7 @@ class Pilot:
             if other:
                 said += " " + _("A window of {other} appeared instead.").format(other=", ".join(other))
             raise ValueError(said)
+        request_timing.action()                 # its window is on screen
         app = new[-1]["app_id"]
         evidence["before"].setdefault(app, f"{app}: not open")
         evidence["app"], evidence["seen"] = app, False
@@ -2248,19 +2322,12 @@ class Pilot:
                     return f"{said} It cannot be read: {e}"
 
     def _announce(self, task: Task, label: str) -> None:
-        """What is about to happen, where no window can be pointed at."""
-        cursor, at = self._pointer(), None
-        if cursor is not None:
-            at = self._foot()
-        if at:
-            try:
-                missed = self._text(task, cursor, at, label)
-            except Stopped:
-                raise
-            except Exception as e:              # a broken cursor never blocks the action
-                missed = type(e).__name__
-            if missed:
-                self._lost(missed)
+        """
+        What is about to happen, where no window can be pointed at. Shown, never
+        waited for: opening an application undoes nothing, and the second it took
+        to be read was a second before anything happened.
+        """
+        self._looks(task, label)
 
     def _text(self, task: Task, cursor: Any, at: Tuple[float, float], label: str) -> str:
         """The words, by the bubble or alone, long enough to be read; why not, if not shown.
@@ -2424,6 +2491,8 @@ class Pilot:
             self._guard(task)
         task.actions += 1
         win = self._front(app)
+        if gesture == "wait":
+            request_timing.action()         # bringing it up was the action
         label = label.replace("{app}", app_name(app))
         if not task.out:                    # decided: it comes out while the window is read
             self._looks(task, label, None if task.moved else win, visit=False)
@@ -2443,6 +2512,7 @@ class Pilot:
         evidence["before"].setdefault(app, before)
         if doing:
             progress.step(doing)            # said only if the task lasts; nothing waits for it
+        request_timing.sent()
         try:
             done = send(driver, win)
         except (Stopped, ValueError) as e:
@@ -2452,6 +2522,7 @@ class Pilot:
             raise
         finally:
             self._waits()                         # there, while what it did is looked at
+        request_timing.action()
         evidence["did"].append(label)
         evidence["app"], evidence["seen"] = app, False     # a later action outdates a picture
         self.log.append(_("{what} (effect not seen)").format(what=label))
@@ -2704,6 +2775,17 @@ def _describe(name: str, args: Dict[str, Any]) -> Tuple[str, str]:
             f"{name}:{app}:{what}:{args.get('text', '')}")
 
 
+#: the tools a voice may call itself (``Plugin.direct``): simple and unambiguous
+#: without the screen having been read. What the voice is told of each.
+_DIRECT = {
+    "desktop_open": (
+        "Open an application on the user's computer, or bring it to the front when it is already "
+        "open. name: as the user says it. « Fichiers » is the file manager, « Éditeur de texte » "
+        "the text editor: « ouvre Fichiers » means that application, not a document. Not for "
+        "opening a document or a folder by its name: the assistant does that."),
+}
+
+
 def _plugin(name: str) -> Plugin:
     _method, acts, description, properties, required = TOOLS[name]
     schema: Dict[str, Any] = {"type": "object", "properties": properties, "required": required}
@@ -2747,6 +2829,8 @@ def _plugin(name: str) -> Plugin:
                 "content": str(result) if isinstance(result, consent.Notice) else frame(result)}
 
     return Plugin(
+        direct=f"{_DIRECT[name]} {consent.ACTS}" if name in _DIRECT else "",
+        brief=(lambda result: result.split("; its app id")[0]) if name in _DIRECT else None,
         name=name, description=f"{description} {_STEPS} {consent.ACTS}" if acts else description,
         checker=PILOT, work=PILOT,
         parameters=consent.with_params(schema) if acts else schema,

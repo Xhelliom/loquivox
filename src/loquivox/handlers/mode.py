@@ -21,7 +21,7 @@ from loquivox.managers.overlay import OverlayManager
 from loquivox.platform import get_clipboard
 from loquivox.services.ai import AIService
 from loquivox.services.audio import AudioService
-from loquivox.services import events, interrupt, memory
+from loquivox.services import events, interrupt, memory, request_timing
 from loquivox.services.clipboard import ClipboardService
 from loquivox.services.image import ImageService
 from loquivox.services.tts import TTSService
@@ -1003,6 +1003,9 @@ class ModeHandler:
                 if time.monotonic() >= deadline:
                     break
 
+        vad = STATE.vad
+        if vad is not None and vad.speech_started:      # where the sentence really ended
+            request_timing.speech_end(time.monotonic() - vad.quiet_for)
         STATE.vad = None
         audio = AudioService.stop_recording()
         if action != "cancel":
