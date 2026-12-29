@@ -71,7 +71,7 @@ import numpy as np
 
 import loquivox.config as config_module
 from loquivox.i18n import _
-from loquivox.services import media
+from loquivox.services import media, request_timing
 from loquivox.services.consent import STILL_WAITING, TRANSCRIPT_WAIT
 from loquivox.services.live_audio import (PROGRESS_FRAME, SPEECH_TAIL_TIMEOUT,  # noqa: F401
                                           LiveAudio)
@@ -109,6 +109,25 @@ CONSULT_CLAUSE: str = (
     "something is done unless its answer says so. While it works, it may send "
     "progress notes: say each in a few words, as something under way.")
 
+
+#: added when some plugins are ``direct``: the voice calls those itself
+DIRECT_CLAUSE: str = (
+    "\n\nYou also have {names} of your own, for simple actions. When what the "
+    "user asks for is one of them, call it at once, before saying anything and "
+    "without " + CONSULT_TOOL + ". When the request holds more than that one "
+    "action, call it first with " "and_more set to true: the assistant then "
+    "carries on by itself and the answer of that same call says what was done. "
+    "Never call " + CONSULT_TOOL + " for what one of them has already done.")
+#: the argument every direct function takes on top of its own
+AND_MORE: str = "and_more"
+AND_MORE_SCHEMA: Dict[str, str] = {
+    "type": "boolean",
+    "description": ("True when the user's request holds anything else than this one action "
+                    "(create, write, click, look for, a second application…): the assistant "
+                    "carries on with the rest by itself.")}
+#: around what a direct call that stands alone gave
+DIRECT_DONE: str = ("Done and checked on the screen: {said}. Say so in one short sentence. Only if "
+                    "the user asked for more than this, call " + CONSULT_TOOL + " for the rest.")
 
 #: under a progress note: measured, the model called the function again after
 #: each one, although the call it answers is still running
@@ -173,6 +192,10 @@ class GeminiLive(LiveAudio):
         self._calls_lock = threading.Lock()
         #: the consult call whose task is running, the one progress notes answer
         self._task_call: Optional[str] = None
+        self._task_name = CONSULT_TOOL
+        #: the direct functions declared at open, and the calls holding the floor for one
+        self._direct: set = set()
+        self._reserved: set = set()
         #: calls made on hearing a note
         self._echoes: set = set()
         #: latest ``session_resumption_update.new_handle``; a go_away reopens with it
@@ -218,6 +241,7 @@ class GeminiLive(LiveAudio):
         if self._conn is None or not self._started.is_set():
             raise RuntimeError("Gemini Live session did not start in time")
         self._session.live_look = self.look   # S and the look tool send frames here
+        self.prepare()
         media.mic_opened(duck=not STATE.companion_session)
         self._mic = sd.InputStream(samplerate=IN_RATE, channels=1, dtype="float32",
                                    device=resolve_input_device(), callback=self._on_audio)
@@ -231,6 +255,10 @@ class GeminiLive(LiveAudio):
                                        blocksize=1024, callback=self._on_play)
         self._out.start()
         print(f"🔊 Gemini Live — {self._model} / {self._voice}")
+
+    def prepare(self) -> None:
+        """Ahead of the first request: nothing shown, nothing done."""
+        self._session.desks.prepare()
 
     def close(self) -> None:
         """Stop everything. Safe to call twice."""
@@ -347,7 +375,7 @@ class GeminiLive(LiveAudio):
             self._comment = 1
             try:
                 asyncio.run_coroutine_threadsafe(self._conn.send_tool_response(
-                    function_responses=[{"id": key, "name": CONSULT_TOOL,
+                    function_responses=[{"id": key, "name": self._task_name,
                                          "response": {"output": PROGRESS_FRAME.format(phrase=phrase)
                                                       + NOTE_HINT},
                                          "will_continue": True,
@@ -433,16 +461,29 @@ class GeminiLive(LiveAudio):
         if self._delegation == "native":
             self._session.desks.load_all()   # nothing can be added after the setup
             return self._session.desks.gemini_tools
-        return [{"function_declarations": [{
-            "name": CONSULT_TOOL, "description": CONSULT_DESCRIPTION,
-            "behavior": "NON_BLOCKING"}]}]
+        declarations = [{"name": CONSULT_TOOL, "description": CONSULT_DESCRIPTION,
+                         "behavior": "NON_BLOCKING"}]
+        direct = self._session.desks.direct
+        self._direct = set(direct)
+        for name, plugin in direct.items():
+            schema = plugin.parameters
+            declarations.append({
+                "name": name, "description": plugin.direct, "behavior": "NON_BLOCKING",
+                "parameters_json_schema": {**schema, "properties": {
+                    **schema.get("properties", {}), AND_MORE: AND_MORE_SCHEMA}}})
+        return [{"function_declarations": declarations}]
 
     def _call(self, call) -> None:
         """One function call, on its own thread: nothing blocks the session's loop."""
         try:
             self._run_call(call)
         finally:
+            if id(call) in self._reserved:  # it never got to act: the floor is given back
+                self._reserved.discard(id(call))
+                self._session.release_direct()
             self._work_done(id(call))
+            if not self._working:       # the last call of the request: its ⏱️ line
+                request_timing.end()
 
     def _run_call(self, call) -> None:
         name, args = getattr(call, "name", ""), dict(getattr(call, "args", None) or {})
@@ -461,6 +502,8 @@ class GeminiLive(LiveAudio):
         try:
             if self._delegation == "consult" and name == CONSULT_TOOL and idle and echo:
                 output = NOTHING_NEW
+            elif self._delegation == "consult" and name in self._direct:
+                output = self._direct_call(call, key, name, args)
             elif self._delegation == "consult":
                 output = self._consult() if name == CONSULT_TOOL else "Error: unknown tool."
             else:
@@ -490,7 +533,7 @@ class GeminiLive(LiveAudio):
         try:
             with self._calls_lock:
                 if self._task_call == key:      # its result: no more notes
-                    self._task_call = None
+                    self._task_call, self._task_name = None, CONSULT_TOOL
                     if self._comment == 1:      # the note was never said
                         self._comment = 0
                 if scheduling != "SILENT":
@@ -506,6 +549,27 @@ class GeminiLive(LiveAudio):
                 self._asked_at = time.monotonic()   # the voice has yet to say it
         except Exception as e:
             print(f"⚠️  Call {name} result not sent to the Gemini session: {e}")
+
+    def _direct_call(self, call, key, name: str, args: Dict[str, Any]) -> str:
+        """
+        A ``Plugin.direct`` function: run at once, without the agent loop. With
+        ``and_more`` the loop then carries the request on, on this same call.
+        """
+        if id(call) not in self._reserved:
+            return ALREADY_WORKING          # the loop is at it, and reads what was said
+        self._reserved.discard(id(call))
+        more = str(args.pop(AND_MORE, "")).lower() == "true"
+        status, said, _question = self._session.act_directly(name, json.dumps(args))
+        if status == "ask":
+            return said + HELD_HINT
+        if status != "done":
+            return said
+        if not more:
+            return DIRECT_DONE.format(said=said)
+        with self._calls_lock:              # progress notes answer this call from here
+            if self._task_call is None:
+                self._task_call, self._task_name = key, name
+        return self._consult()
 
     def _consult(self) -> str:
         """Our agent loop over the conversation so far; its answer is the call's."""
@@ -585,6 +649,8 @@ class GeminiLive(LiveAudio):
         tools = self._tools()
         if tools:
             cfg["tools"] = tools
+        if self._direct:
+            cfg["system_instruction"] += DIRECT_CLAUSE.format(names=", ".join(sorted(self._direct)))
         if THINKING_MODEL_MARK in self._model:
             cfg["thinking_config"] = {
                 "thinking_level": config_module.CFG.TALK_GEMINI_THINKING}
@@ -701,10 +767,17 @@ class GeminiLive(LiveAudio):
         cancelled = getattr(getattr(message, "tool_call_cancellation", None), "ids", None)
         if cancelled:
             self._on_cancellation(cancelled)
-        for call in getattr(getattr(message, "tool_call", None), "function_calls", None) or []:
+        calls = getattr(getattr(message, "tool_call", None), "function_calls", None) or []
+        for call in calls:
+            request_timing.call()
             self._working[id(call)] = time.monotonic()
             if self._comment:       # made while a note is being said: nobody asked
                 self._echoes.add(getattr(call, "id", None))
+            # every floor is taken before any call runs: a loop asked for in the
+            # same message waits for the direct gesture, never the other way round
+            elif getattr(call, "name", "") in self._direct and self._session.reserve_direct():
+                self._reserved.add(id(call))
+        for call in calls:
             threading.Thread(target=self._call, args=(call,), daemon=True).start()
         content = getattr(message, "server_content", None)
         if content is None:

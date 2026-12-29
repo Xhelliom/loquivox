@@ -25,7 +25,7 @@ import numpy as np
 
 import loquivox.config as config_module
 from loquivox.state import STATE
-from loquivox.services import interrupt
+from loquivox.services import interrupt, request_timing
 from loquivox.services.talk import _strip_marker, echo_note, user_said_done, user_said_stop
 from loquivox.services.vad import EchoGate
 
@@ -182,6 +182,8 @@ class LiveAudio:
         sends nothing — never align the two; the self-check pins it.
         """
         cfg = config_module.CFG
+        if not self._playing:
+            request_timing.heard(mono)      # the user's own sentence, never the reply's echo
         if cfg.TALK_ECHO_GUARD == "off":
             return self._open_mic(mono)
         now = time.monotonic()

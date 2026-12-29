@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from loquivox.i18n import _
+from loquivox.services import request_timing
 
 #: how a failed call's result opens; ``Desk.execute`` reads the status from it
 FAILED = "ÉCHEC : "
@@ -320,11 +321,15 @@ class Consent:
                 self._held = None
 
     def _run(self, action: _Action) -> None:
+        request_timing.call()       # the yes was the request
         try:
             action.result = action.run() or f"{FAILED}the tool returned nothing."
         except Exception as e:
             action.result = f"{FAILED}{e}"
         self._note(action.name, action.args, action.result)
+        if not action.result.startswith(FAILED):
+            request_timing.action()
+        request_timing.end()
         action.at = time.monotonic()
         action.over.set()
 
@@ -481,6 +486,8 @@ class Consent:
         if not reason:
             print(f"🔧 {name}: run without a question")
             result = run()
+            if not isinstance(result, Notice) and not result.startswith(FAILED):
+                request_timing.action()     # unless the tool saw it happen earlier
             self._note(name, args or {}, result)
             return result
         question = _("I am about to {action}. Do you agree?").format(action=phrase)

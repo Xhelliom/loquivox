@@ -35,7 +35,7 @@ import sounddevice as sd
 
 import loquivox.config as config_module
 from loquivox.i18n import _
-from loquivox.services import interrupt, media
+from loquivox.services import interrupt, media, request_timing
 from loquivox.services.audio import resolve_input_device
 from loquivox.services.consent import TRANSCRIPT_WAIT
 from loquivox.services.talk import (FINISH_MARKER, _strip_marker, echo_note,
@@ -280,6 +280,8 @@ class RealtimeTalk:
         ``TALK_ECHO_GUARD = "off"`` has no gate at all.
         """
         cfg = config_module.CFG
+        if self._quiet():
+            request_timing.heard(mono)      # the user's own sentence, never the reply's echo
         if cfg.TALK_ECHO_GUARD == "off":
             return [mono]   # the server hears the user cut in and stops by itself
         now = time.monotonic()

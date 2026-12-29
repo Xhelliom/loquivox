@@ -690,6 +690,24 @@ real on 22/12/2026 (`yes consult`, server set to `always`, synthesized voice): o
 Still not tried:
 a session on a headset, `native` + source.
 
+**Direct actions (the mixed `consult` mode).** A plugin that declares `direct="…"` (what a voice is
+told it does; only `desktop_open` today) is also a function of Gemini's own, beside `ask_loquivox`:
+the voice runs it without the agent model. Same `run`, so consent, exclusions and halt are those of
+the loop. One task at a time: `reserve_direct()` refuses while the loop works (the loop reads the new
+sentence), and `consult()` waits for a direct gesture under way. `and_more` (added to every direct
+declaration) makes the loop carry the request on, on the same call, handed the result
+(`HANDED_OVER`) so nothing is done twice. The voice gets `Plugin.brief` (what the code saw), never
+the window's reading. Gemini `consult` only: not `native`, gpt-live-1, Realtime or the cascade.
+`Desks.prepare()` (session open) lets a plugin ready what a first action would wait for, showing and
+doing nothing (desktop: the menu's entries, the halt's input devices — 0.7 s to open, measured).
+`tests/test_direct.py`.
+
+**`⏱️  Request:`** (`services/request_timing.py`, every engine): speech end → call → gesture sent →
+first visible action → done, times only. Anything new that acts calls `request_timing.sent()` /
+`action()`. Bench: `tests/bench_first_action.py` (private niri, costs tokens). 29/12/2026 the launch
+leaves ≈ 1.3 s after the sentence, ≈ 1.15 s of it Gemini's own (end of speech + its decision); the
+window then takes the application's cold start (Nautilus alone: 1.2 s median).
+
 **The agent loop (`TalkSession._with_tools`, shared by the cascade's `_answer` and
 the Live client delegation's `consult()`).** Tools are not "started and swept
 later" on these two routes any more: each call runs in place (`Desk.execute`,
@@ -1231,8 +1249,10 @@ It is not an MCP server of `[mcp]`: its 63 tools never reach a model.
   keys): `gio launch <file>`, or for `DBusActivatable` a `gdbus` call to
   `Activate` — `gio launch` quits before that message leaves, so the application
   starts with no window (measured). The window has `OPEN_SEC` (20 s) to appear,
-  else it is said; then its reading is returned so the request goes on in it. It
-  goes through `consent.guarded`, counts as a gesture, and a halt prevents it (a
+  else it is said; then its reading is returned so the request goes on in it. Its
+  label is shown and never waited for (the second it took to be read was a second before anything
+  happened; other gestures still wait `LABEL_SEC`). It goes through `consent.guarded`, counts as a
+  gesture, and a halt prevents it (a
   launch already made is not undone). `tests/test_desktop_open.py`; order
   « deux applications » of `tests/bench_desktop.py` (`Task.closed` = allowed,
   not open).
