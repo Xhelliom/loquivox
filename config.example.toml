@@ -694,6 +694,9 @@ chat_auto_hide = 3
 # excluded = []         # mode "except", e.g. ["org.gnome.Nautilus", "obsidian"]
 # editors_allowed = []  # mode "except", e.g. ["cursor"]
 # apps = []             # mode "only", e.g. ["org.gnome.TextEditor"]
+# files = true          # create, rename, move, copy, open and trash files directly,
+#                       # in your home folder only, never hidden files, never an
+#                       # overwrite nor a permanent deletion
 # confirm = "auto"      # auto: what you ask for runs at once, one question when
 #                       # in doubt · always: before every action · never
 # cursor = true         # show a pointer of its own where it is about to act

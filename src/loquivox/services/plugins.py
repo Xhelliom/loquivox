@@ -44,6 +44,7 @@ _MODULES: Tuple[str, ...] = (
     "loquivox.services.write",
     "loquivox.services.look",
     "loquivox.services.desktop",
+    "loquivox.services.files",
     "loquivox.services.mcp_tools",
     "loquivox.services.chrome",
     "loquivox.services.rules",

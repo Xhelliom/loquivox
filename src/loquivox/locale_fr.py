@@ -1168,6 +1168,74 @@ CATALOG = {
         'Appuyer sur {what} dans {app}',
     'Let the conversation act in my applications':
         'Laisser la conversation agir dans mes applications',
+    'Create, rename, move, copy, open and trash files directly':
+        'Créer, renommer, déplacer, copier, ouvrir et jeter des fichiers directement',
+    'Your files':
+        'Vos fichiers',
+    'Without driving the file manager, in your personal folder only: never hidden files, never an overwrite, never a permanent deletion (the trash), and opening never runs a program.':
+        "Sans piloter le gestionnaire de fichiers, dans votre dossier personnel seulement : jamais de fichier caché, jamais d'écrasement, jamais d'effacement définitif (la corbeille), et ouvrir ne lance jamais un programme.",
+    'your personal folder':
+        'votre dossier personnel',
+    'that is outside your personal folder: I do not touch it.':
+        "c'est hors de votre dossier personnel : je n'y touche pas.",
+    'that is a hidden file or folder: I do not touch it.':
+        "c'est un fichier ou un dossier caché : je n'y touche pas.",
+    'there is no folder “{name}”.':
+        "il n'y a pas de dossier « {name} ».",
+    'which file or folder?':
+        'quel fichier ou dossier ?',
+    'there is no “{name}” in {place}.':
+        "il n'y a pas de « {name} » dans {place}.",
+    'that is one of your main folders: I leave it where it is.':
+        "c'est un de vos dossiers principaux : je le laisse où il est.",
+    'that is not a name a file can have.':
+        "ce n'est pas un nom de fichier possible.",
+    '{what} already exists: nothing is overwritten.':
+        "{what} existe déjà : rien n'est écrasé.",
+    'the disk does not show it: it is not done.':
+        "le disque ne le montre pas : ce n'est pas fait.",
+    '{what} is no longer there.':
+        "{what} n'est plus là.",
+    'Folder “{name}” created in {place}.':
+        'Dossier « {name} » créé dans {place}.',
+    'create the folder “{name}” in {place}':
+        'créer le dossier « {name} » dans {place}',
+    '“{old}” renamed to “{new}” in {place}.':
+        '« {old} » renommé en « {new} » dans {place}.',
+    'rename “{old}” to “{new}” in {place}':
+        'renommer « {old} » en « {new} » dans {place}',
+    'to which folder?':
+        'vers quel dossier ?',
+    'a folder cannot go into itself.':
+        'un dossier ne peut pas aller dans lui-même.',
+    '“{name}” moved from {old} to {new}.':
+        '« {name} » déplacé de {old} vers {new}.',
+    'move “{name}” to {place}':
+        'déplacer « {name} » vers {place}',
+    'it holds something that is not a file (a pipe, a socket).':
+        "il contient quelque chose qui n'est pas un fichier (un tube, un socket).",
+    '{name} (copy)':
+        '{name} (copie)',
+    'I am copying.':
+        'Je copie.',
+    '“{name}” copied to {place}, as “{new}”.':
+        '« {name} » copié dans {place}, sous le nom « {new} ».',
+    'copy “{name}” to {place}':
+        'copier « {name} » dans {place}',
+    '“{name}” from {place} is in the trash: it can be restored from there.':
+        "« {name} » ({place}) est dans la corbeille : on peut l'y restaurer.",
+    'put “{name}” from {place} in the trash':
+        'mettre « {name} » ({place}) à la corbeille',
+    'no application is set to open it.':
+        "aucune application n'est prévue pour l'ouvrir.",
+    'it was launched, but no window showing it appeared.':
+        "c'est lancé, mais aucune fenêtre ne le montre.",
+    'that file is a program or a script: I never run one.':
+        "ce fichier est un programme ou un script : je n'en lance jamais.",
+    '“{name}” is open.':
+        '« {name} » est ouvert.',
+    'open {what}':
+        'ouvrir {what}',
     'Act on the desktop':
         'Agir sur le bureau',
     'Ask before acting':

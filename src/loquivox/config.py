@@ -669,6 +669,9 @@ class Config:
     #: when a question is asked before it acts (services/consent.py): "auto" =
     #: the model judges, "always" = before every action, "never"
     DESKTOP_CONFIRM: str = "auto"
+    #: files made, renamed, moved, copied, opened and trashed directly, without
+    #: driving the file manager (services/files.py); only while DESKTOP is on
+    DESKTOP_FILES: bool = True
     #: show the companion's pointer (and the action's text) where it is about to act
     DESKTOP_CURSOR: bool = True
     #: a picture of the window when its text is not enough (``services/desktop_eyes``)
@@ -1322,6 +1325,8 @@ def _build_config() -> Config:
             overrides["DESKTOP_MODE"] = "only"
     if "confirm" in desktop:
         overrides["DESKTOP_CONFIRM"] = str(desktop["confirm"])
+    if "files" in desktop:
+        overrides["DESKTOP_FILES"] = desktop["files"] is not False
     if "cursor" in desktop:
         overrides["DESKTOP_CURSOR"] = desktop["cursor"] is not False
     if "images" in desktop:

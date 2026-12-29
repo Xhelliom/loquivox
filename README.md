@@ -546,6 +546,13 @@ verify. An action you agreed to is checked the same way on every voice engine
 actions the OpenAI Realtime, Live "responses" or Gemini "native" models call
 directly, without a question.
 
+**Your files, directly.** « Create the folder holidays », rename, move, copy, open, « throw it
+away »: done in about a second by Loquivox itself, without driving the file manager, and said done
+only when the disk shows it. In your personal folder only; never a hidden file, never an
+overwrite, never a permanent deletion (the desktop's trash, so you can restore), and opening never
+runs a program or a script. Several files fit a name: it asks. File contents are not read. On while
+desktop control is on; its box is in the same Settings card.
+
 ## 🐛 Reporting a bug
 
 Loquivox keeps a log at `~/.local/state/loquivox/loquivox.log` (everything it would
